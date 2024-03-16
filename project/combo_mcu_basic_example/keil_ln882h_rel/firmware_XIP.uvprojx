@@ -310,7 +310,7 @@
           </ArmAdsMisc>
           <Cads>
             <interw>1</interw>
-            <Optim>2</Optim>
+            <Optim>3</Optim>
             <oTime>0</oTime>
             <SplitLS>0</SplitLS>
             <OneElfS>1</OneElfS>
@@ -536,11 +536,6 @@
               <FilePath>..\..\..\components\utils\wrap_stdio.c</FilePath>
             </File>
             <File>
-              <FileName>system_parameter.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\..\..\components\utils\system_parameter.c</FilePath>
-            </File>
-            <File>
               <FileName>reboot_trace.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\..\components\utils\reboot_trace\reboot_trace.c</FilePath>
@@ -580,6 +575,11 @@
               <FileType>1</FileType>
               <FilePath>..\..\..\components\utils\linux_compat\linux_compat_time.c</FilePath>
             </File>
+            <File>
+              <FileName>fastpbkdf2.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\..\components\utils\fastpbkdf2\fastpbkdf2.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
@@ -599,66 +599,6 @@
               <FileName>usr_ble_app.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\app\usr_ble_app.c</FilePath>
-            </File>
-          </Files>
-        </Group>
-        <Group>
-          <GroupName>at_cmd</GroupName>
-          <Files>
-            <File>
-              <FileName>ln_at_adapt.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\..\..\components\ln_at\adapter\ln_at_adapt.c</FilePath>
-            </File>
-            <File>
-              <FileName>ln_at_cmd.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\..\..\components\ln_at\cmd\ln_at_cmd.c</FilePath>
-            </File>
-            <File>
-              <FileName>ln_at_cmd_basic.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\..\..\components\ln_at\cmd\ln_at_cmd_basic.c</FilePath>
-            </File>
-            <File>
-              <FileName>ln_at_parser.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\..\..\components\ln_at\parser\ln_at_parser.c</FilePath>
-            </File>
-            <File>
-              <FileName>ln_at_transfer.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\..\..\components\ln_at\transfer\ln_at_transfer.c</FilePath>
-            </File>
-            <File>
-              <FileName>ln_at.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\..\..\components\ln_at\ln_at.c</FilePath>
-            </File>
-            <File>
-              <FileName>ln_at_server.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\..\..\components\ln_at\ln_at_server.c</FilePath>
-            </File>
-            <File>
-              <FileName>ln_at_cmd_system.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\..\..\components\ln_at_cmd\system\ln_at_cmd_system.c</FilePath>
-            </File>
-            <File>
-              <FileName>ln_at_cmd_net_test.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\..\..\components\ln_at_cmd\net\ln_at_cmd_net_test.c</FilePath>
-            </File>
-            <File>
-              <FileName>ln_at_cmd_wifi.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\..\..\components\ln_at_cmd\wifi\ln_at_cmd_wifi.c</FilePath>
-            </File>
-            <File>
-              <FileName>ln_at_cmd_bt.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\..\..\components\ln_at_cmd\bluetooth\ln_at_cmd_bt.c</FilePath>
             </File>
           </Files>
         </Group>
@@ -814,11 +754,105 @@
               <FileName>ln_kv.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\..\components\fs\kv\kv\ln_kv.c</FilePath>
+              <FileOption>
+                <CommonProperty>
+                  <UseCPPCompiler>2</UseCPPCompiler>
+                  <RVCTCodeConst>0</RVCTCodeConst>
+                  <RVCTZI>0</RVCTZI>
+                  <RVCTOtherData>0</RVCTOtherData>
+                  <ModuleSelection>0</ModuleSelection>
+                  <IncludeInBuild>0</IncludeInBuild>
+                  <AlwaysBuild>2</AlwaysBuild>
+                  <GenerateAssemblyFile>2</GenerateAssemblyFile>
+                  <AssembleAssemblyFile>2</AssembleAssemblyFile>
+                  <PublicsOnly>2</PublicsOnly>
+                  <StopOnExitCode>11</StopOnExitCode>
+                  <CustomArgument></CustomArgument>
+                  <IncludeLibraryModules></IncludeLibraryModules>
+                  <ComprImg>1</ComprImg>
+                </CommonProperty>
+                <FileArmAds>
+                  <Cads>
+                    <interw>2</interw>
+                    <Optim>0</Optim>
+                    <oTime>2</oTime>
+                    <SplitLS>2</SplitLS>
+                    <OneElfS>2</OneElfS>
+                    <Strict>2</Strict>
+                    <EnumInt>2</EnumInt>
+                    <PlainCh>2</PlainCh>
+                    <Ropi>2</Ropi>
+                    <Rwpi>2</Rwpi>
+                    <wLevel>2</wLevel>
+                    <uThumb>2</uThumb>
+                    <uSurpInc>2</uSurpInc>
+                    <uC99>2</uC99>
+                    <useXO>2</useXO>
+                    <v6Lang>0</v6Lang>
+                    <v6LangP>0</v6LangP>
+                    <vShortEn>2</vShortEn>
+                    <vShortWch>2</vShortWch>
+                    <VariousControls>
+                      <MiscControls></MiscControls>
+                      <Define></Define>
+                      <Undefine></Undefine>
+                      <IncludePath></IncludePath>
+                    </VariousControls>
+                  </Cads>
+                </FileArmAds>
+              </FileOption>
             </File>
             <File>
               <FileName>ln_kv_port.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\..\components\fs\kv\kv_port\ln_kv_port.c</FilePath>
+              <FileOption>
+                <CommonProperty>
+                  <UseCPPCompiler>2</UseCPPCompiler>
+                  <RVCTCodeConst>0</RVCTCodeConst>
+                  <RVCTZI>0</RVCTZI>
+                  <RVCTOtherData>0</RVCTOtherData>
+                  <ModuleSelection>0</ModuleSelection>
+                  <IncludeInBuild>0</IncludeInBuild>
+                  <AlwaysBuild>2</AlwaysBuild>
+                  <GenerateAssemblyFile>2</GenerateAssemblyFile>
+                  <AssembleAssemblyFile>2</AssembleAssemblyFile>
+                  <PublicsOnly>2</PublicsOnly>
+                  <StopOnExitCode>11</StopOnExitCode>
+                  <CustomArgument></CustomArgument>
+                  <IncludeLibraryModules></IncludeLibraryModules>
+                  <ComprImg>1</ComprImg>
+                </CommonProperty>
+                <FileArmAds>
+                  <Cads>
+                    <interw>2</interw>
+                    <Optim>0</Optim>
+                    <oTime>2</oTime>
+                    <SplitLS>2</SplitLS>
+                    <OneElfS>2</OneElfS>
+                    <Strict>2</Strict>
+                    <EnumInt>2</EnumInt>
+                    <PlainCh>2</PlainCh>
+                    <Ropi>2</Ropi>
+                    <Rwpi>2</Rwpi>
+                    <wLevel>2</wLevel>
+                    <uThumb>2</uThumb>
+                    <uSurpInc>2</uSurpInc>
+                    <uC99>2</uC99>
+                    <useXO>2</useXO>
+                    <v6Lang>0</v6Lang>
+                    <v6LangP>0</v6LangP>
+                    <vShortEn>2</vShortEn>
+                    <vShortWch>2</vShortWch>
+                    <VariousControls>
+                      <MiscControls></MiscControls>
+                      <Define></Define>
+                      <Undefine></Undefine>
+                      <IncludePath></IncludePath>
+                    </VariousControls>
+                  </Cads>
+                </FileArmAds>
+              </FileOption>
             </File>
           </Files>
         </Group>

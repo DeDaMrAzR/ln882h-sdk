@@ -38,35 +38,35 @@ static kv_usr_data_t  g_bt_usr_data;
 
 static inline int btparam_delete(const char *key)
 {
-    int ret = ln_kv_del(key);
-    if (ret != KV_ERR_NONE) {
-        return BT_KV_ERR_STORE;
-    }
+//    int ret = ln_kv_del(key);
+//    if (ret != KV_ERR_NONE) {
+//        return BT_KV_ERR_STORE;
+//    }
     return BT_KV_ERR_NONE;
 }
 
 static inline int btparam_store(const char *key, const void *value, size_t value_len)
 {
-    int ret = ln_kv_set(key, value, value_len);
-    if (ret != KV_ERR_NONE) {
-        return BT_KV_ERR_STORE;
-    }
+//    int ret = ln_kv_set(key, value, value_len);
+//    if (ret != KV_ERR_NONE) {
+//        return BT_KV_ERR_STORE;
+//    }
     return BT_KV_ERR_NONE;
 }
 
 static inline int btparam_load(const char *key, void *value_buf, size_t value_buf_size)
 {
-    size_t v_len = 0;
-    int ret = ln_kv_get(key, value_buf, value_buf_size, &v_len);
-    if (ret != KV_ERR_NONE) {
-        return BT_KV_ERR_LOAD;
-    }
+//    size_t v_len = 0;
+//    int ret = ln_kv_get(key, value_buf, value_buf_size, &v_len);
+//    if (ret != KV_ERR_NONE) {
+//        return BT_KV_ERR_LOAD;
+//    }
     return BT_KV_ERR_NONE;
 }
 
 static inline int btparam_has_stored(const char *key)
 {
-    return ln_kv_has_key(key);
+//    return ln_kv_has_key(key);
 }
 
 int ln_kv_ble_name_store(const uint8_t *name, uint16_t name_len)

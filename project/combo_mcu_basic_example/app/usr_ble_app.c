@@ -15,12 +15,10 @@
 #include "ln_ble_gap.h"
 #include "ln_ble_gatt.h"
 #include "ln_ble_advertising.h"
-#include "ln_ble_scan.h"
 #include "ln_ble_rw_app_task.h"
 #include "ln_ble_app_kv.h"
 #include "ln_ble_connection_manager.h"
 #include "ln_ble_event_manager.h"
-#include "ln_ble_smp.h"
 #include "usr_ble_app.h"
 #include "ln_ble_app_default_cfg.h"
 
@@ -41,16 +39,6 @@ enum ble_usr_msg_type
 struct user_svc_desc {
     ln_trans_svr_desc_t desc;
     uint8_t ccc;//character client config
-};
-#endif
-
-#if (BLE_DATA_TRANS_CLIENT)
-struct user_cli_desc {
-    uint8_t con_idx;
-    uint16_t start_handle;
-    uint16_t end_handle;
-    uint8_t svc_uuid_len;
-    uint8_t svc_uuid[16];
 };
 #endif
 
@@ -183,25 +171,6 @@ struct user_svc_desc g_user_svc_desc_tab[DATA_TRANS_SVR_MAX] = {
 
 #endif
 
-#if (BLE_DATA_TRANS_CLIENT)
-struct user_cli_desc g_user_cli_desc_tab[DATA_TRANS_SVR_MAX] = {
-    {
-        .con_idx        = APP_CONN_INVALID_IDX,
-        .start_handle   = LN_ATT_INVALID_HANDLE,
-        .end_handle     = LN_ATT_INVALID_HANDLE,
-        .svc_uuid_len   = 16,
-        .svc_uuid       = DATA_TRANS_1ST_SVR_UUID,
-    },
-    {
-        .con_idx        = APP_CONN_INVALID_IDX,
-        .start_handle   = LN_ATT_INVALID_HANDLE,
-        .end_handle     = LN_ATT_INVALID_HANDLE,
-        .svc_uuid_len   = 2,
-        .svc_uuid       = DATA_TRANS_2ND_SVR_UUID,
-    },
-};
-#endif
-
 static void usr_queue_creat(void)
 {
     if(OS_OK != OS_QueueCreate(&ble_usr_queue, BLE_USR_MSG_QUEUE_SIZE, sizeof(ble_usr_msg_t)))
@@ -239,21 +208,6 @@ static void ble_test_send_func(void)
                 svc_send_cmd.len = sizeof(test_data);
                 svc_send_cmd.hdl = g_user_svc_desc_tab[i].desc.start_handle+DATA_TRANS_DECL_CHAR_TX_VAL;
                 ln_ble_trans_svr_ntf(&svc_send_cmd);
-            }
-        }
-#endif
-    }
-    if(ln_kv_ble_usr_data_get()->ble_role & BLE_ROLE_CENTRAL)
-    {
-#if (BLE_DATA_TRANS_CLIENT)
-        ln_trans_cli_send_t cli_send_cmd;
-        for(int i = 0;i<DATA_TRANS_SVR_MAX;i++) {
-            if(LN_ATT_INVALID_HANDLE != g_user_cli_desc_tab[i].start_handle) {
-                cli_send_cmd.conn_idx = 0;
-                cli_send_cmd.data = test_data;
-                cli_send_cmd.len = sizeof(test_data);
-                cli_send_cmd.hdl = g_user_cli_desc_tab[i].start_handle+DATA_TRANS_DECL_CHAR_RX_VAL;
-                ln_ble_trans_cli_write_cmd(&cli_send_cmd);
             }
         }
 #endif
@@ -442,17 +396,6 @@ static void ln_ble_connect_cb(void *arg)
     ble_evt_connected_t *data = blib_malloc(sizeof(ble_evt_connected_t));
     memcpy(data, evt_conn, sizeof(ble_evt_connected_t));
     usr_queue_msg_send(BLE_MSG_CONN_IND, sizeof(ble_evt_connected_t), data);
-
-    user_timer_start(&ble_usr_timer);
-
-#if (BLE_DATA_TRANS_CLIENT)
-    if(ln_kv_ble_usr_data_get()->ble_role & BLE_ROLE_CENTRAL) {
-        for(int i = 0;i<DATA_TRANS_SVR_MAX;i++) {
-            ln_ble_trans_disc_svc(evt_conn->conn_idx, g_user_cli_desc_tab[i].svc_uuid,
-                        g_user_cli_desc_tab[i].svc_uuid_len);
-        }
-    }
-#endif
 }
 
 static void ln_ble_disconnect_cb(void *arg)
@@ -471,40 +414,6 @@ static void ln_ble_disconnect_cb(void *arg)
             g_user_svc_desc_tab[i].ccc = 0;
 #endif
     }
-
-    if((ble_role & BLE_ROLE_CENTRAL)) {
-#if (BLE_DATA_TRANS_CLIENT)
-        for(int i=0;i<DATA_TRANS_SVR_MAX;i++) {
-            g_user_cli_desc_tab[i].con_idx        = APP_CONN_INVALID_IDX;
-            g_user_cli_desc_tab[i].start_handle   = LN_ATT_INVALID_HANDLE;
-            g_user_cli_desc_tab[i].end_handle     = LN_ATT_INVALID_HANDLE;
-        }
-#endif
-    }
-
-    user_timer_stop(&ble_usr_timer);
-}
-
-static void ln_ble_scan_report_cb(void *arg)
-{
-    ble_evt_scan_report_t *p_scan_rpt = (ble_evt_scan_report_t *)arg;
-    adv_data_item_t *name_item = NULL;
-
-    LOG(LOG_LVL_TRACE, "\r\n--------------adv_report-------------\r\n");
-    LOG(LOG_LVL_TRACE, "rssi=%d, tx_pwr=%d\r\n", p_scan_rpt->rssi, p_scan_rpt->tx_pwr);
-    LOG(LOG_LVL_TRACE, "addr_type=%d, addr=0x%02x:0x%02x:0x%02x:0x%02x:0x%02x:0x%02x\r\n",
-            p_scan_rpt->trans_addr_type, p_scan_rpt->trans_addr[0], p_scan_rpt->trans_addr[1],
-            p_scan_rpt->trans_addr[2], p_scan_rpt->trans_addr[3], p_scan_rpt->trans_addr[4], p_scan_rpt->trans_addr[5]);
-    name_item = ln_ble_scan_data_find_item_by_type(GAP_AD_TYPE_COMPLETE_NAME, p_scan_rpt->data, p_scan_rpt->length);
-    if(name_item)
-    {
-        char name[40];
-        memcpy(name, name_item->data, name_item->len-1);
-        name[name_item->len-1] = '\0';
-        LOG(LOG_LVL_TRACE, "device name:%s\r\n", name);
-    }
-    //hexdump(LOG_LVL_INFO, "adv data: ", (void *)p_scan_rpt->data, p_scan_rpt->length);
-    LOG(LOG_LVL_TRACE, "\r\n\r\n");
 }
 
 #if (BLE_DATA_TRANS_SERVER)
@@ -539,45 +448,6 @@ static void ln_ble_gatt_write_req_cb(void *arg)
 }
 #endif
 
-#if (BLE_DATA_TRANS_CLIENT)
-static void ln_ble_gatt_disc_svc_cb(void *arg)
-{
-    ble_evt_gatt_svr_disc_t *p_gatt_disc_svc = (ble_evt_gatt_svr_disc_t *)arg;
-    LOG(LOG_LVL_TRACE, "ln_ble_gatt_disc_svc_cb conn_id=%d\r\n",p_gatt_disc_svc->conidx);
-    for(int i = 0;i<DATA_TRANS_SVR_MAX;i++) {
-        if(!memcmp(g_user_cli_desc_tab[i].svc_uuid, p_gatt_disc_svc->uuid, p_gatt_disc_svc->uuid_len))
-        {
-            g_user_cli_desc_tab[i].con_idx      = p_gatt_disc_svc->conidx;
-            g_user_cli_desc_tab[i].end_handle   = p_gatt_disc_svc->end_hdl;
-            g_user_cli_desc_tab[i].start_handle = p_gatt_disc_svc->start_hdl;
-            LOG(LOG_LVL_TRACE,"peer devide ble trans server start handle=%d\r\n", p_gatt_disc_svc->start_hdl);
-            //hexdump(LOG_LVL_INFO, "[server uuid]", (void *)p_gatt_disc_svc->uuid, p_gatt_disc_svc->uuid_len);
-        }
-    }
-}
-
-static void ln_ble_gatt_read_rsp_cb(void *arg)
-{
-    ble_evt_gatt_read_rsp_t *p_gatt_read_rsp = (ble_evt_gatt_read_rsp_t *)arg;
-    LOG(LOG_LVL_TRACE, "ln_ble_gatt_read_rsp_cb conn_id=%d,handle=%d\r\n",p_gatt_read_rsp->conidx,p_gatt_read_rsp->handle);
-    hexdump(LOG_LVL_INFO, "[recv data]", (void *)p_gatt_read_rsp->value, p_gatt_read_rsp->length);
-}
-
-static void ln_ble_gatt_notify_cb(void *arg)
-{
-    ble_evt_gatt_notify_t *p_gatt_ntf = (ble_evt_gatt_notify_t *)arg;
-    LOG(LOG_LVL_TRACE, "ln_ble_gatt_notify conn_id=%d,handle=%d\r\n", p_gatt_ntf->conidx, p_gatt_ntf->handle);
-    hexdump(LOG_LVL_INFO, "[recv data]", (void *)p_gatt_ntf->value, p_gatt_ntf->length);
-}
-
-static void ln_ble_gatt_indicate_cb(void *arg)
-{
-    ble_evt_gatt_indicate_t *p_gatt_ind = (ble_evt_gatt_indicate_t *)arg;
-    LOG(LOG_LVL_TRACE, "ln_ble_gatt_indicate conn_id=%d,handle=%d\r\n",p_gatt_ind->conidx, p_gatt_ind->handle);
-    hexdump(LOG_LVL_INFO, "[recv data]", (void *)p_gatt_ind->value, p_gatt_ind->length);
-}
-#endif
-
 static void ln_ble_stack_init(void)
 {
     //1.controller init
@@ -606,7 +476,6 @@ static void ln_ble_stack_init(void)
     //3.app component init
     ln_ble_conn_mgr_init();
     ln_ble_evt_mgr_init();
-    ln_ble_smp_init();
 
     uint8_t role = ln_kv_ble_usr_data_get()->ble_role;
 
@@ -614,15 +483,8 @@ static void ln_ble_stack_init(void)
         ln_ble_adv_mgr_init();
     }
 
-    if((role & BLE_ROLE_CENTRAL)) {
-        ln_ble_scan_mgr_init();
-    }
-
 #if (BLE_DATA_TRANS_SERVER)
     ln_ble_trans_svr_init();
-#endif
-#if (BLE_DATA_TRANS_CLIENT)
-    ln_ble_trans_cli_init();
 #endif
 
     ln_rw_app_task_init();
@@ -678,25 +540,6 @@ static void ln_ble_app_init(void)
 #endif
         /*start advertising*/
         ln_ble_adv_start();
-    }
-
-    if((role & BLE_ROLE_CENTRAL))
-    {
-#if (BLE_DATA_TRANS_CLIENT)
-        //ln_ble_trans_cli_add();
-        ln_ble_evt_mgr_reg_evt(BLE_EVT_ID_GATT_DISC_SVC, ln_ble_gatt_disc_svc_cb);
-        ln_ble_evt_mgr_reg_evt(BLE_EVT_ID_GATT_READ_RSP, ln_ble_gatt_read_rsp_cb);
-        ln_ble_evt_mgr_reg_evt(BLE_EVT_ID_GATT_NOTIFY, ln_ble_gatt_notify_cb);
-        ln_ble_evt_mgr_reg_evt(BLE_EVT_ID_GATT_INDICATE, ln_ble_gatt_indicate_cb);
-#endif
-        ln_ble_evt_mgr_reg_evt(BLE_EVT_ID_SCAN_REPORT, ln_ble_scan_report_cb);
-
-        /*scan activity init*/
-        ln_ble_scan_actv_creat();
-        /*start scan*/
-        ln_ble_scan_start(&le_scan_mgr_info_get()->scan_param);
-        /*connect activity init*/
-        ln_ble_init_actv_creat();
     }
 }
 

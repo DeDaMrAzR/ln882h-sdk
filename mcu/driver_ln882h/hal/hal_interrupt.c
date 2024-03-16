@@ -1,12 +1,9 @@
 #include "ln882h.h"
 
-// TODO: cmbacktrace 支持 ARMCC 和 GCC
-#if defined ( __GNUC__ ) && !defined(__ARMCC_VERSION)
 #define CFG_USING_CM_BACKTRACE
-#endif
 
 #ifdef CFG_USING_CM_BACKTRACE
-#include "cm_backtrace.h"
+#include "utils/debug/CmBackTrace/cm_backtrace.h"
 #endif /* CFG_USING_CM_BACKTRACE */
 
 #include <stdbool.h>

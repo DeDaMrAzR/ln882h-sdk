@@ -56,19 +56,6 @@ void ln_gap_set_dev_config(ln_gap_set_dev_config_t *cfg_param)
     memcpy(p_cmd->addr.addr, cfg_param->addr, GAP_BD_ADDR_LEN);
     memcpy(p_cmd->irk.key, cfg_param->irk, GAP_KEY_LEN);
     p_cmd->privacy_cfg = cfg_param->privacy_cfg;
-    if(cfg_param->privacy_cfg & GAPM_PRIV_CFG_PRIV_EN_BIT) {
-        bd_addr_t *loc_addr = gapm_get_bdaddr();
-        uint8_t *irk = ln_kv_ble_irk_get();
-        if(loc_addr->addr[5] & 0xc0)
-            p_cmd->privacy_cfg |= GAPM_PRIV_CFG_PRIV_ADDR_BIT;
-        if(irk) {
-            memcpy(p_cmd->irk.key, irk, KEY_LEN);
-        } else {
-            extern uint8_t debug_irk_key[];
-            memcpy(p_cmd->irk.key, debug_irk_key, KEY_LEN);
-        }
-        memcpy(p_cmd->addr.addr, loc_addr->addr, LN_BD_ADDR_LEN);
-    }
 
     p_cmd->pairing_mode = cfg_param->pairing_mode;
     p_cmd->gap_start_hdl = cfg_param->gap_start_hdl;

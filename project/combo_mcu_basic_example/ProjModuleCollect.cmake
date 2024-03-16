@@ -25,35 +25,35 @@ include_directories(${COMP_KERNEL_DIR}/FreeRTOS/Source/portable/GCC/ARM_CM4F)
 list(APPEND MODULE_SRC ${KERNEL_SRC})
 
 ##################################  LN_AT  #####################################
-file(GLOB_RECURSE  LNAT_SRC  ${COMP_LNAT_DIR}/*.c)
+# file(GLOB_RECURSE  LNAT_SRC  ${COMP_LNAT_DIR}/*.c)
 include_directories(${COMP_LNAT_DIR})
 include_directories(${COMP_LNAT_DIR}/adapter)
 include_directories(${COMP_LNAT_DIR}/cmd)
 include_directories(${COMP_LNAT_DIR}/parser)
 include_directories(${COMP_LNAT_DIR}/transfer)
-list(APPEND MODULE_SRC ${LNAT_SRC})
+# list(APPEND MODULE_SRC ${LNAT_SRC})
 
-file(GLOB_RECURSE  LNAT_CMD_SRC  ${COMP_LNAT_CMD_DIR}/*.c)
-file(GLOB_RECURSE  _NO_NEED_SRCS  ${COMP_LNAT_CMD_DIR}/ota/*.c)
-list(REMOVE_ITEM LNAT_CMD_SRC ${_NO_NEED_SRCS})
+# file(GLOB_RECURSE  LNAT_CMD_SRC  ${COMP_LNAT_CMD_DIR}/*.c)
+# file(GLOB_RECURSE  _NO_NEED_SRCS  ${COMP_LNAT_CMD_DIR}/ota/*.c)
+# list(REMOVE_ITEM LNAT_CMD_SRC ${_NO_NEED_SRCS})
 include_directories(${COMP_LNAT_CMD_DIR})
-list(APPEND MODULE_SRC ${LNAT_CMD_SRC})
+# list(APPEND MODULE_SRC ${LNAT_CMD_SRC})
 
 ###################################  ping  #####################################
-file(GLOB_RECURSE  PING_SRC  ${COMP_PING_DIR}/*.c)
+# file(GLOB_RECURSE  PING_SRC  ${COMP_PING_DIR}/*.c)
 include_directories(${COMP_PING_DIR})
-list(APPEND MODULE_SRC ${PING_SRC})
+# list(APPEND MODULE_SRC ${PING_SRC})
 
 ###################################  iperf  ####################################
-file(GLOB_RECURSE  IPERF_SRC  ${COMP_IPERF_DIR}/*.c)
+# file(GLOB_RECURSE  IPERF_SRC  ${COMP_IPERF_DIR}/*.c)
 include_directories(${COMP_IPERF_DIR})
-list(APPEND MODULE_SRC ${IPERF_SRC})
+# list(APPEND MODULE_SRC ${IPERF_SRC})
 
 ###################################   kv   #####################################
-file(GLOB_RECURSE  KV_SRC  ${COMP_KV_DIR}/*.c)
+# file(GLOB_RECURSE  KV_SRC  ${COMP_KV_DIR}/*.c)
 include_directories(${COMP_KV_DIR}/kv)
 include_directories(${COMP_KV_DIR}/kv_port)
-list(APPEND MODULE_SRC ${KV_SRC})
+# list(APPEND MODULE_SRC ${KV_SRC})
 
 ###################################  nvds  #####################################
 file(GLOB_RECURSE  NVDS_SRC  ${COMP_NVDS_DIR}/*.c)
@@ -79,6 +79,7 @@ set(UTILS_SRC
     ${COMP_UTILS_DIR}/system_parameter.c
     ${COMP_UTILS_DIR}/wrap_stdio.c
     ${COMP_UTILS_DIR}/linux_compat/linux_compat_time.c
+    ${COMP_UTILS_DIR}/fastpbkdf2/fastpbkdf2.c
 )
 
 include_directories(${COMP_UTILS_DIR})

@@ -16,9 +16,7 @@
 #include "ln_at.h"
 #include "flash_partition_table.h"
 
-#include "ln_ble_app_kv.h"
 #include "usr_app.h"
-#include "ln_ble_app_default_cfg.h"
 
 
 int main (int argc, char* argv[])
@@ -40,10 +38,6 @@ int main (int argc, char* argv[])
 
     //3.init log&AT
     log_init();
-    if (LN_AT_ERR_NONE != ln_at_init()) {
-        LOG(LOG_LVL_ERROR, "ln at init fail.\r\n");
-        return -1;
-    }
 
     //4.cm backtrace
     cm_backtrace_init("combo_mcu_basic_example", "hw", "sw");
@@ -54,19 +48,12 @@ int main (int argc, char* argv[])
         LOG(LOG_LVL_ERROR, "NVDS init filed!\r\n");
     }
 
-    if (KV_ERR_NONE != ln_kv_port_init(KV_SPACE_OFFSET, (KV_SPACE_OFFSET + KV_SPACE_SIZE))) {
-        LOG(LOG_LVL_ERROR, "KV init filed!\r\n");
-    }
-
-    //6.init system parameter
-    sysparam_integrity_check_all();
-
     //7.rf preprocess,img cal
     wifi_rf_calibration();
 
     //8.Init wifi stack.
     wifi_init();
-    wlib_pvtcmd_output_cb_set(ln_at_vprintf);
+//    wlib_pvtcmd_output_cb_set(ln_at_vprintf);
 
     //9.Init lwip stack.
     lwip_tcpip_init();

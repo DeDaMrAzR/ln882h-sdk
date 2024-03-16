@@ -453,31 +453,7 @@ struct ke_msg_handler app_gatt_general_msg_tab[] =
 {
     /* gatt common interface*/
     {GATTC_CMP_EVT,                  ln_gatt_cmp_evt_handler },
-    {GATTC_MTU_CHANGED_IND,          ln_gatt_mtu_changed_ind_handler},
-
-    /*gatt client interface*/
-    {GATTM_SVC_GET_PERMISSION_RSP,   ln_gatt_svc_get_perm_rsp_handler},
-    {GATTM_SVC_SET_PERMISSION_RSP,   ln_gatt_svc_set_perm_rsp_handler},
-    {GATTM_ATT_GET_PERMISSION_RSP,   ln_gatt_att_get_perm_rsp_handler},
-    {GATTM_ATT_SET_PERMISSION_RSP,   ln_gatt_att_set_perm_rsp_handler},
-    {GATTM_ATT_GET_VALUE_RSP,        ln_gatt_att_get_value_rsp_handler},
-    {GATTM_ATT_SET_VALUE_RSP,        ln_gatt_att_set_value_rsp_handler},
-    {GATTM_UNKNOWN_MSG_IND,          ln_gatt_mgr_unknown_msg_ind_handler},
-    {GATTM_DESTROY_DB_RSP,           ln_gatt_destroy_db_rsp_handler},
-    {GATTM_SVC_GET_LIST_RSP,         ln_gatt_svc_get_list_rsp_handler},
-    {GATTM_ATT_GET_INFO_RSP,         ln_gatt_att_get_info_rsp_handler},
-    {GATTM_ATT_DB_HASH_COMP_RSP,     ln_gatt_att_db_hash_comp_rsp_handler},
-    {GATTC_SDP_SVC_IND,              ln_gatt_sdp_svc_ind_handler},
-    {GATTC_DISC_SVC_IND,             ln_gatt_discover_svc_ind_handler},
-    {GATTC_DISC_SVC_INCL_IND,        ln_gatt_discover_include_ind_handler},
-    {GATTC_DISC_CHAR_IND,            ln_gatt_discover_charac_ind_handler},
-    {GATTC_DISC_CHAR_DESC_IND,       ln_gatt_discover_charac_desc_ind_handler},
-    {GATTC_READ_IND,                 ln_gatt_read_rsp_ind_handler},
-    {GATTC_ATT_INFO_REQ_IND,         ln_gatt_att_info_req_ind_handler},
-    {GATTC_TRANSACTION_TO_ERROR_IND, ln_gatt_trans_error_ind_handler},
-    {GATTC_EVENT_IND,                ln_gatt_notify_event_ind_handler},
-    {GATTC_EVENT_REQ_IND,            ln_gatt_indication_event_ind_handler},
-        
+    {GATTC_MTU_CHANGED_IND,          ln_gatt_mtu_changed_ind_handler},    
 
     /*gatt server interface*/
     {GATTC_READ_REQ_IND,             ln_gatt_read_req_ind_handler},

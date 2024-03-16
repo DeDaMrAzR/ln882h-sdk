@@ -24,7 +24,6 @@
 #include "utils/debug/log.h"
 
 #include "ln_ble_advertising.h"
-#include "ln_ble_scan.h"
 #include "ln_ble_gap.h"
 #include "ln_ble_connection_manager.h"
 #include "ln_ble_rw_app_task.h"
@@ -142,7 +141,7 @@ static int ln_gap_mgr_cmd_evt_handler(ke_msg_id_t const msgid,
                 cfg_param.sugg_max_tx_time   = BLE_MIN_TIME;
                 // Host privacy enabled by default
                 cfg_param.privacy_cfg = 0;
-                cfg_param.role    = GAP_ROLE_ALL;
+                cfg_param.role    = GAP_ROLE_PERIPHERAL;
                 cfg_param.max_mtu = 1024;//2048;
                 cfg_param.max_mps = 1024;//2048;
 #if (BLE_CONFIG_SECURITY)
@@ -170,8 +169,6 @@ static int ln_gap_mgr_cmd_evt_handler(ke_msg_id_t const msgid,
             {
                 if(le_adv_actv_idx_get() == p_param->actv_idx)
                     le_adv_state_set(LE_ADV_STATE_STARTED);
-                if(le_scan_actv_idx_get() == p_param->actv_idx)
-                    le_scan_state_set(LE_SCAN_STATE_STARTED);
             }
         }
         break;
@@ -182,8 +179,6 @@ static int ln_gap_mgr_cmd_evt_handler(ke_msg_id_t const msgid,
             {
                 if(le_adv_actv_idx_get() == p_param->actv_idx)
                     le_adv_state_set(LE_ADV_STATE_STOPED);
-                if(le_scan_actv_idx_get() == p_param->actv_idx)
-                    le_scan_state_set(LE_SCAN_STATE_STOPED);
             }
         }
         break;
@@ -220,12 +215,6 @@ static int ln_gap_activity_created_ind_handler(ke_msg_id_t const msgid,
     if(p_param->actv_type == GAPM_ACTV_TYPE_ADV)
         le_adv_actv_idx_set(p_param->actv_idx);
 
-    if(p_param->actv_type == GAPM_ACTV_TYPE_INIT)
-        le_conn_actv_idx_set(p_param->actv_idx);
-
-    if(p_param->actv_type == GAPM_ACTV_TYPE_SCAN)
-        le_scan_actv_idx_set(p_param->actv_idx);
-
     return (KE_MSG_CONSUMED);
 }
 
@@ -243,13 +232,6 @@ static int ln_gap_activity_stopped_ind_handler(ke_msg_id_t const msgid,
         le_adv_state_set(LE_ADV_STATE_STOPED);
         if(BLE_CONFIG_AUTO_ADV && le_conn_mgr_info_get()->conn_num < BLE_CONN_DEV_NUM_MAX)
             ln_ble_adv_start();
-    }
-    if(p_param->actv_type == GAPM_ACTV_TYPE_SCAN)
-    {
-        le_scan_state_set(LE_SCAN_STATE_STOPED);
-        if(BLE_CONFIG_AUTO_SCAN){
-            ln_ble_scan_start(&le_scan_mgr_info_get()->scan_param);
-        }
     }
 
     return (KE_MSG_CONSUMED);

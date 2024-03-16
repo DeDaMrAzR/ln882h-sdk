@@ -12,11 +12,11 @@
 #include "lwip/tcpip.h"
 #include "drv_adc_measure.h"
 #include "hal/hal_adc.h"
+#include "hal/hal_flash.h"
 #include "ln_nvds.h"
 #include "ln_wifi_err.h"
 #include "ln_misc.h"
 #include "ln882h.h"
-
 
 #include "rwip_config.h"
 #include "llm_int.h"
@@ -27,11 +27,11 @@
 #include "usr_ble_app.h"
 
 
-
 static OS_Thread_t g_usr_app_thread;
 #define USR_APP_TASK_STACK_SIZE   6*256 //Byte
 
 #define WIFI_TEMP_CALIBRATE             1//1
+
 
 #if WIFI_TEMP_CALIBRATE
 static OS_Thread_t g_temp_cal_thread;
@@ -44,9 +44,8 @@ static void wifi_init_sta(void);
 static void usr_app_task_entry(void *params);
 static void temp_cal_app_task_entry(void *params);
 
-static uint8_t mac_addr[6]        = {0x00, 0x50, 0xC2, 0x5E, 0xAA, 0xDA};
+static uint8_t mac_addr[6]        = {0};
 static uint8_t psk_value[40]      = {0x0};
-// static uint8_t target_ap_bssid[6] = {0xC0, 0xA5, 0xDD, 0x84, 0x6F, 0xA8};
 
 wifi_sta_connect_t connect = {
     .ssid    = "TL_WR741N_7F84",
@@ -73,6 +72,35 @@ wifi_softap_cfg_t ap_cfg = {
         .psk_value = NULL,
     }
 };
+
+static uint8_t g_chip_uid[16]      = {0};
+static uint8_t g_chip_wifi_mac[6]  = {0x00, 0x50, 0x00, 0x00, 0x00, 0x00};
+
+static uint32_t djb_hash_hexdata(const char *input, uint32_t len)
+{
+    uint32_t hash = 5381;
+    int c = *input;
+
+    for (uint32_t i = 0; i < len; i++)
+    {
+        hash = ((hash << 5) + hash) + c; /* hash * 33 + c */
+        input++;
+        c = *input;
+    }
+    return hash;
+}
+
+static void chip_mac_gen(void)
+{
+    hal_flash_read_unique_id(g_chip_uid);
+    uint32_t hash = djb_hash_hexdata((const char *)g_chip_uid, sizeof(g_chip_uid));
+    g_chip_wifi_mac[0] = 0x00;
+    g_chip_wifi_mac[1] = 0x50;
+    g_chip_wifi_mac[2] = (uint8_t)((hash) & 0xFF);
+    g_chip_wifi_mac[3] = (uint8_t)((hash >> 8) & 0xFF);
+    g_chip_wifi_mac[4] = (uint8_t)((hash >> 16) & 0xFF);
+    g_chip_wifi_mac[5] = (uint8_t)((hash >> 24) & 0xFF);
+}
 
 static void wifi_scan_complete_cb(void * arg)
 {
@@ -101,30 +129,20 @@ static void wifi_scan_complete_cb(void * arg)
     wifi_manager_ap_list_update_enable(LN_TRUE);
 }
 
+static void netdev_get_ip_callback(struct netif *nif)
+{
+
+}
+
 static void wifi_init_sta(void)
 {
-    // ln_generate_random_mac(mac_addr);
-    //1. sta mac get
-     if (SYSPARAM_ERR_NONE != sysparam_sta_mac_get(mac_addr)) {
-        LOG(LOG_LVL_ERROR, "[%s]sta mac get failed!!!\r\n", __func__);
-        return;
-    }
-
-    if (mac_addr[0] == STA_MAC_ADDR0 &&
-        mac_addr[1] == STA_MAC_ADDR1 &&
-        mac_addr[2] == STA_MAC_ADDR2 &&
-        mac_addr[3] == STA_MAC_ADDR3 &&
-        mac_addr[4] == STA_MAC_ADDR4 &&
-        mac_addr[5] == STA_MAC_ADDR5) {
-        ln_generate_random_mac(mac_addr);
-        sysparam_sta_mac_update((const uint8_t *)mac_addr);
-    }
+    memcpy(mac_addr, g_chip_wifi_mac, sizeof(mac_addr));
 
     //1. net device(lwip)
     netdev_set_mac_addr(NETIF_IDX_STA, mac_addr);
     netdev_set_active(NETIF_IDX_STA);
-    sysparam_sta_mac_update((const uint8_t *)mac_addr);
-
+    netdev_get_ip_cb_set(netdev_get_ip_callback);
+    
     //2. wifi start
     wifi_manager_reg_event_callback(WIFI_MGR_EVENT_STA_SCAN_COMPLETE, &wifi_scan_complete_cb);
 
@@ -166,13 +184,14 @@ static void wifi_init_ap(void)
     server_config.client_max    = 3;
     dhcpd_curr_config_set(&server_config);
 
+    memcpy(mac_addr, g_chip_wifi_mac, sizeof(mac_addr));
+    mac_addr[5] += 1;
+
     //1. net device(lwip).
     netdev_set_mac_addr(NETIF_IDX_AP, mac_addr);
     netdev_set_ip_info(NETIF_IDX_AP, &ip_info);
     netdev_set_active(NETIF_IDX_AP);
     wifi_manager_reg_event_callback(WIFI_MGR_EVENT_SOFTAP_STARTUP, &ap_startup_cb);
-
-    sysparam_softap_mac_update((const uint8_t *)mac_addr);
 
     ap_cfg.ext_cfg.psk_value = NULL;
     if ((strlen(ap_cfg.pwd) != 0) &&
@@ -196,9 +215,9 @@ static void usr_app_task_entry(void *params)
 {
     LN_UNUSED(params);
 
-    ln_pm_sleep_mode_set(ACTIVE);
-
     wifi_manager_init();
+
+    chip_mac_gen();
 
     wifi_init_sta();
     // wifi_init_ap();
@@ -243,16 +262,20 @@ static void temp_cal_app_task_entry(void *params)
 
         cnt++;
         if ((cnt % 60) == 0) {
-            LOG(LOG_LVL_INFO, "adc raw: %4d, temp_IC: %4d\r\n",
-                    curr_adc, (int16_t)(25 + (curr_adc - 770) / 2.54f));
-            LOG(LOG_LVL_INFO, "Total:%d; Free:%ld;\r\n", 
-                    OS_HeapSizeGet(), OS_GetFreeHeapSize());
+            LOG(LOG_LVL_INFO, "adc raw: %4d, temp_IC: %4d\r\n", curr_adc, (int16_t)(25 + (curr_adc - 770) / 2.54f));
+            LOG(LOG_LVL_INFO, "Total:%d; Free:%ld;\r\n", OS_HeapSizeGet(), OS_GetFreeHeapSize());
         }
     }
 }
 
 void creat_usr_app_task(void)
 {
+    {
+        ln_pm_sleep_mode_set(ACTIVE);
+        ln_pm_always_clk_disable_select(CLK_G_I2S | CLK_G_WS2811 | CLK_G_SDIO | CLK_G_AES);
+        ln_pm_lightsleep_clk_disable_select(CLK_G_SPI0 | CLK_G_SPI1 | CLK_G_I2C0 | CLK_G_TRNG);
+    }
+
     if(OS_OK != OS_ThreadCreate(&g_usr_app_thread, "WifiUsrAPP", usr_app_task_entry, NULL, OS_PRIORITY_BELOW_NORMAL, USR_APP_TASK_STACK_SIZE)) {
         LN_ASSERT(1);
     }

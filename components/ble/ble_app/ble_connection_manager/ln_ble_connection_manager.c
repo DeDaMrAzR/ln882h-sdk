@@ -28,7 +28,6 @@
 #include "ln_ble_device_manager.h"
 #include "ln_ble_event_manager.h"
 #include "ln_ble_gap.h"
-#include "ln_ble_smp.h"
 #include "ln_ble_app_kv.h"
 #include "ln_ble_rw_app_task.h"
 #include "ln_ble_app_default_cfg.h"
@@ -85,12 +84,6 @@ static int ln_ble_conn_req_ind_handler(ke_msg_id_t const msgid,
     {
         ble_conn_mgr.conn_num++;
         ln_ble_conn_mgr_env_update(conidx, (struct gapc_connection_req_ind *)p_param);
-
-#if (BLE_CONFIG_SECURITY)
-        if(!ble_conn_mgr.con_env[conidx].is_bonded && (GAPM_STATIC_ADDR == ble_conn_mgr.con_env[conidx].dev_remote.addr_type)
-                && (ln_kv_ble_usr_data_get()->ble_role & BLE_ROLE_PERIPHERAL))
-            ln_smp_req_security(conidx, GAP_AUTH_REQ_NO_MITM_BOND);
-#endif
     }
 
     if (conidx != GAP_INVALID_CONIDX)
@@ -190,21 +183,6 @@ static void ln_ble_conn_mgr_env_update(uint8_t con_idx, struct gapc_connection_r
     con_env->dev_remote.role = p_param->role;
     con_env->dev_remote.addr_type = p_param->peer_addr_type;
     memcpy(&con_env->dev_remote.addr, p_param->peer_addr.addr, GAP_BD_ADDR_LEN);
-
-    dev_info = ln_ble_get_dev_by_addr(&con_env->dev_remote.addr);
-    if(dev_info && (dev_info->mru > 0 && dev_info->mru < MAX_DEV_BOND_MUN))
-    {
-        con_env->is_bonded = true;
-        memcpy(&con_env->dev_remote.ltk, &dev_info->ltk, sizeof(ln_gap_ltk_t));
-        /* device is not lastest, update mru*/
-        if(dev_info->mru > 1)
-            ln_ble_dev_insert(&con_env->dev_remote);
-    }
-    else
-    {
-        memset(&con_env->dev_remote.ltk, 0, sizeof(struct gapc_ltk));
-        con_env->is_bonded = false;
-    }
 }
 
 void ln_ble_conn_mode_set(int conidx, ln_ble_conn_mode_t mode)

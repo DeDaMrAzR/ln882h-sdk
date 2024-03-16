@@ -18,7 +18,7 @@
 #if defined(CFG_DBG)
 #define PLF_DEBUG          1
 #else //CFG_DBG
-#define PLF_DEBUG          0
+#define PLF_DEBUG          1//0
 #endif //CFG_DBG
 
 // NVDS
