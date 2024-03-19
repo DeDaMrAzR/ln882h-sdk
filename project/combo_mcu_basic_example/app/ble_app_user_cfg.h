@@ -7,7 +7,7 @@
 #define BLE_DEFAULT_DEVICE_NAME         ("ln882h_combo")
 #define BLE_DEV_NAME_MAX_LEN            (40)
 
-//#define BLE_USE_STATIC_PUBLIC_ADDR
+#define BLE_USE_STATIC_PUBLIC_ADDR
 #define BLE_DEFAULT_PUBLIC_ADDR         {0x56, 0x34, 0x12, 0x01, 0xFF, 0x00}
 
 #define BLE_CONFIG_AUTO_ADV             (1)

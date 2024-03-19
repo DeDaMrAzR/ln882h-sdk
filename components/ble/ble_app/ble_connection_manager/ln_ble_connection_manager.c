@@ -113,15 +113,6 @@ static int ln_ble_disc_ind_handler(ke_msg_id_t const msgid,
 
     LOG(LOG_LVL_TRACE,"ln_ble_disc_ind_handler conidx=0x%x, reason=0x%x\r\n", conidx, p_param->reason);
 
-    if(conidx != GAP_INVALID_CONIDX)
-    {
-        ble_conn_mgr.conn_num--;
-        memset(&ble_conn_mgr.con_env[conidx], 0, sizeof(le_dev_con_env_t));
-        ble_conn_mgr.con_env[conidx].state       = LE_CONN_STATE_DISCONNECTED;
-        ble_conn_mgr.con_env[conidx].is_bonded   = false;
-        ble_conn_mgr.con_env[conidx].conn_handle = APP_CONN_INVALID_HANDLE;
-    }
-
     if (conidx != GAP_INVALID_CONIDX)
     {
         ble_evt_disconnected_t evt_disconn = {0};
@@ -129,6 +120,15 @@ static int ln_ble_disc_ind_handler(ke_msg_id_t const msgid,
         evt_disconn.reason   = p_param->reason;
 
         ln_ble_evt_mgr_process(BLE_EVT_ID_DISCONNECTED, &evt_disconn);
+    }
+
+    if(conidx != GAP_INVALID_CONIDX)
+    {
+        ble_conn_mgr.conn_num--;
+        memset(&ble_conn_mgr.con_env[conidx], 0, sizeof(le_dev_con_env_t));
+        ble_conn_mgr.con_env[conidx].state       = LE_CONN_STATE_DISCONNECTED;
+        ble_conn_mgr.con_env[conidx].is_bonded   = false;
+        ble_conn_mgr.con_env[conidx].conn_handle = APP_CONN_INVALID_HANDLE;
     }
 
     return (KE_MSG_CONSUMED);

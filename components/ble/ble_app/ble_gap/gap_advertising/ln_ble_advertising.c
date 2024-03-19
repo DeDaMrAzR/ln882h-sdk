@@ -130,7 +130,7 @@ void ln_ble_adv_start(void)
 
 void ln_ble_adv_stop(void)
 {
-    struct gapm_activity_stop_cmd *p_cmd = KE_MSG_ALLOC(GAPM_ACTIVITY_STOP_CMD, TASK_GAPM, TASK_GAPM, gapm_activity_stop_cmd);
+    struct gapm_activity_stop_cmd *p_cmd = KE_MSG_ALLOC(GAPM_ACTIVITY_STOP_CMD, TASK_GAPM, TASK_APP, gapm_activity_stop_cmd);
     p_cmd->operation = GAPM_STOP_ACTIVITY;
     p_cmd->actv_idx  = ble_adv_mgr.adv_actv_idx;
 

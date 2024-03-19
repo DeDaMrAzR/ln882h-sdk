@@ -17,7 +17,7 @@
 typedef enum
 {
     /*! Advertising Manager module has not yet been initialised */
-    LE_ADV_STATE_UNINITIALIZED,
+    LE_ADV_STATE_UNINITIALIZED = 0,
     /*! Advertising Manager module has been initialised */
     LE_ADV_STATE_INITIALIZED,
     /*! Advertising is starting */
@@ -119,6 +119,6 @@ void ln_ble_adv_start(void);
 void ln_ble_adv_stop(void);
 
 int ln_ble_adv_mgr_init(void);
-    
+
 #endif
 

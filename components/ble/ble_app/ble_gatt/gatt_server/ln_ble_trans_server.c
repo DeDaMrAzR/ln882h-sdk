@@ -42,7 +42,7 @@
  * att_db (Max: 32 attributes); if the bit is set to 1, the
  * attribute will be added in the service
 */
-#define DATA_TRANS_CONFIG_MASK         (0x1FFF)
+#define DATA_TRANS_CONFIG_MASK         (0xFFFFFFFF)
 
 static data_trans_svr_t data_trans_svr = {0};
 
