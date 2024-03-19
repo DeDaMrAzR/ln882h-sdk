@@ -67,6 +67,7 @@ static inline int btparam_load(const char *key, void *value_buf, size_t value_bu
 static inline int btparam_has_stored(const char *key)
 {
 //    return ln_kv_has_key(key);
+    return 0;
 }
 
 int ln_kv_ble_name_store(const uint8_t *name, uint16_t name_len)
@@ -218,8 +219,8 @@ int ln_kv_ble_app_init(void)
 
     ln_kv_ble_name_load();
     ln_kv_ble_addr_load();
-    ln_kv_ble_irk_load();
-    ln_kv_ble_user_data_load();
+    //ln_kv_ble_irk_load();
+    //ln_kv_ble_user_data_load();
 
     return 0;
 }
