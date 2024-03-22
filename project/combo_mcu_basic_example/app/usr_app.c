@@ -369,7 +369,8 @@ static void usr_app_task_entry(void *params)
                 cur_status = 1;
                 OS_Free(ret_data);
 				LOG(LOG_LVL_INFO,"GET WEATHER OK");
-                ln_pm_sleep_frozen(20000,1,0,0,1);
+                LOG(LOG_LVL_INFO,"go in deep sleep");
+                ln_pm_sleep_frozen(5000,1,0,0,1);
             }
         }else{
             LOG(LOG_LVL_INFO,"Get weather information failed.");

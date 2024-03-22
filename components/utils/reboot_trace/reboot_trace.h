@@ -6,6 +6,11 @@
 #define SOFTWARE_BOOT_MAGIC    (0x5AA5DCBA1234A55AULL)
 #define WATCHDOG_BOOT_MAGIC    (0xA55A5678ABCD5AA5ULL)
 
+#define WAKEUP_BY_RTC_MAGIC    (0xA55A010100005AA5ULL)
+#define WAKEUP_BY_EXT_MAGIC    (0xA55A010200005AA5ULL)
+#define FROZEN_MAGIC           (0xA55A010000005AA5ULL)
+
+
 typedef enum {
     CHIP_REBOOT_POWER_ON    = 0,
     CHIP_REBOOT_SOFTWARE    = 1,
@@ -14,6 +19,9 @@ typedef enum {
 
 typedef struct {
     uint64_t        reboot_magic;         /*< reboot cause magic code */
+    uint64_t        wakeup_by_rtc_magic;  /*< wakeup by rtc magic code */
+    uint64_t        wakeup_by_ext_magic;  /*< wakeup by ext io magic code */
+    uint64_t        frozen_magic;         /*< frozen magic code */
 } chip_no_init_data_t;
 
 typedef enum
@@ -52,5 +60,8 @@ chip_reboot_cause_t  ln_chip_get_reboot_cause(void);
  */
 void  ln_chip_reboot(void);
 
+
+void  ln_set_wakeup_flag(uint8_t frozen_flag, uint8_t rtc_flag, uint8_t ext_io_flag);
+void  ln_get_wakeup_flag(uint8_t *frozen_flag,uint8_t *rtc_flag,uint8_t *ext_io_flag);
 #endif /* __LN_CHIP_REBOOT_TRACE_H__ */
 

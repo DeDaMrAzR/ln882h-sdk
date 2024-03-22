@@ -65,3 +65,41 @@ void ln_chip_reboot(void)
     ln_chip_set_reboot_cause(CHIP_REBOOT_SOFTWARE);
     hal_misc_reset_all();
 }
+
+void  ln_set_wakeup_flag(uint8_t frozen_flag, uint8_t rtc_flag, uint8_t ext_io_flag)
+{
+    chip_no_init_data_t * pdata = NULL;
+    pdata = (chip_no_init_data_t *)(&s_chip_no_init_data);
+
+    if(frozen_flag == 1){
+        pdata->frozen_magic = FROZEN_MAGIC;
+    }
+    if(rtc_flag == 1){
+        pdata->wakeup_by_rtc_magic = WAKEUP_BY_RTC_MAGIC;
+    }
+    if(ext_io_flag == 1){
+        pdata->wakeup_by_ext_magic = WAKEUP_BY_EXT_MAGIC;
+    }
+}
+
+void  ln_get_wakeup_flag(uint8_t *frozen_flag,uint8_t *rtc_flag,uint8_t *ext_io_flag)
+{
+    chip_no_init_data_t * pdata = NULL;
+    pdata = (chip_no_init_data_t *)(&s_chip_no_init_data);
+    
+    if(pdata->frozen_magic == FROZEN_MAGIC){
+        *frozen_flag = 1;
+        pdata->frozen_magic = 0;
+    }
+    
+    if(pdata->wakeup_by_rtc_magic == WAKEUP_BY_RTC_MAGIC){
+        *rtc_flag = 1;
+        pdata->wakeup_by_rtc_magic = 0;
+    }
+    
+    if(pdata->wakeup_by_ext_magic == WAKEUP_BY_EXT_MAGIC){
+        *ext_io_flag = 1;
+        pdata->wakeup_by_ext_magic = 0;
+    }
+    
+}

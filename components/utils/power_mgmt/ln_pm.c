@@ -176,6 +176,12 @@ __STATIC_INLINE void soc_rom_phase_reset_flag(void)
     sysc_awo_idle_reg_set(0x52);
 }
 
+void soc_set_frozen_flag()
+{
+    sysc_awo_idle_reg_set(LN_PM_FROZEN_MAGIC);
+}
+
+
 __STATIC_INLINE void soc_pll2xtal(void)
 {
     sysc_awo_clk_src_sel_setf(0);       //0 = xtal 1 = pll
@@ -244,7 +250,7 @@ __STATIC_INLINE void pmu_pre_sleep_update(pm_ctl_t * ctrl)
         case FROZEN_SLEEP:
             SOC_AWO_PMU_CFG_SET(0, 0, 7, 7, 7, 7, 7, 7, 1, 1, 1, 1); /* 0x717744FC */
             soc_io_pmu_ret_config(1, 1);                             /* pd cmp, need retention/unret */
-            soc_rom_phase_reset_flag();                              /* ROM boot phase reset all digital module */
+            //soc_rom_phase_reset_flag();                              /* ROM boot phase reset all digital module */
             soc_cortex_m4_select_deepsleep();                        /* trigger sleep at last */
             soc_frozen_config();
             break;
@@ -492,6 +498,18 @@ int ln_pm_obj_register(const char *name, int(*veto)(void), int(*pre_proc)(void),
 
     return ret;
 }
+
+
+
+uint8_t ln_pm_is_wakeup_from_fozen()
+{
+    if(LN_PM_FROZEN_MAGIC == sysc_awo_idle_reg_get()){
+        return 1;
+    }else{
+        return 0;
+    }
+}
+
 void ln_pm_sleep_frozen(uint32_t wp_time,uint8_t wp_time_en,uint8_t wp_pin,uint8_t pin_mode,uint8_t wp_pin_en)
 {
     __disable_fiq();
@@ -521,6 +539,7 @@ void ln_pm_sleep_frozen(uint32_t wp_time,uint8_t wp_time_en,uint8_t wp_pin,uint8
         soc_ext_config(wp_pin,pin_mode);
     }
     
+    soc_set_frozen_flag();
     ln_pm_sleep_mode_set(FROZEN_SLEEP);
     pmu_pre_sleep_update(&sg_pm_ctrl);
     
