@@ -103,7 +103,7 @@ __STATIC_INLINE void soc_frozen_config()
     sysc_awo_en_bod_setf(0);
     sysc_awo_o_cpu_lockup_rst_mask_setf(0);
     
-    *((uint32_t*)(0x40100030)) |= 0xF000;
+    *((uint32_t*)(0x40100030)) |= 0xFFFF0FFF;
     *((uint32_t*)(0x40100034)) |= 0x07F0;
 
     *((uint32_t*)(0x4000C000)) = 0x0000;
