@@ -262,6 +262,8 @@ void Reset_Handler(void) {
         *pDest++ = 0UL;
     }
 
+    __libc_init_array();                      /* init C++ global variable constructors */
+
     SystemInit();                             /* CMSIS System Initialization */
     main(0, NULL);
 }

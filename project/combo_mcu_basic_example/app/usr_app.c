@@ -142,6 +142,12 @@ static void wifi_init_sta(void)
     netdev_set_mac_addr(NETIF_IDX_STA, mac_addr);
     netdev_set_active(NETIF_IDX_STA);
     netdev_get_ip_cb_set(netdev_get_ip_callback);
+#if LWIP_IPV6
+    struct netif * netif1 = netdev_get_netif(NETIF_IDX_STA);
+    netif_create_ip6_linklocal_address(netif1, 1);
+    LOG(LOG_LVL_INFO, "IPv6 link-local address: %s\r\n", ipaddr_ntoa(netif_ip_addr6(netif1, 0)));
+    netif_set_ip6_autoconfig_enabled(netif1, 1);
+#endif
     
     //2. wifi start
     wifi_manager_reg_event_callback(WIFI_MGR_EVENT_STA_SCAN_COMPLETE, &wifi_scan_complete_cb);
