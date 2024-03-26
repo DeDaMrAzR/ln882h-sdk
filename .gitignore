@@ -21,6 +21,7 @@ SI/
 Objects/
 Listings/
 build-*/
+RTE/
 
 *.asm
 *.bin
