@@ -20,6 +20,8 @@
 #define ATE_CMD_NOT_FOUND            (-1)
 #define ATE_CMD_PRINT(fmt, ...)      ln_ty_ate_printf(fmt, ##__VA_ARGS__)
 
+static uint8_t at_cmd_echo_en = 1; 
+
 static Serial_t       g_at_serial;
 static OS_Semaphore_t g_uart_rx_sem;
 
@@ -41,6 +43,25 @@ typedef struct cmd_tbl_s
 static bool is_ate_complete_cmd(char * cmd_str);
 static void ln_ty_ate_printf(const char *format, ...);
 
+static int do_ate0(cmd_tbl_t *cmd, int argc, const char *line)
+{
+    if (at_cmd_echo_en) {
+        ln_ty_ate_printf("%s\r\n", line);
+    }
+    
+    at_cmd_echo_en = 0;
+    ln_ty_ate_printf("\r\nOK\r\n");
+}
+
+static int do_ate1(cmd_tbl_t *cmd, int argc, const char *line)
+{
+    if (at_cmd_echo_en) {
+        ln_ty_ate_printf("%s\r\n", line);
+    }
+    
+    at_cmd_echo_en = 1;
+    ln_ty_ate_printf("\r\nOK\r\n");
+}
 
 static int do_ate_ok(cmd_tbl_t *cmd, int argc, const char *line)
 {
@@ -56,7 +77,11 @@ static int do_ate_ok(cmd_tbl_t *cmd, int argc, const char *line)
     } else {
         return -1;
     }
-
+    
+    if (at_cmd_echo_en) {
+        ln_ty_ate_printf("%s\r\n", str);
+    }
+    
     is_ate_complete_cmd(_line);
     return 0;
 }
@@ -75,11 +100,16 @@ static int do_pvtcmd(cmd_tbl_t *cmd, int argc, const char *line)
     } else {
         return -1;
     }
+    
+    if (at_cmd_echo_en) {
+        ln_ty_ate_printf("%s\r\n", str);
+    }
 
-    //TODO: rm \r\n
     if(0 != wifi_private_command((char *)_line)) {
         LOG(LOG_LVL_ERROR, "send pvtcmd failed!\r\n");
     }
+
+    ln_ty_ate_printf("\r\nOK\r\n");
 
     return 0;
 }
@@ -95,6 +125,10 @@ static int do_reboot(cmd_tbl_t *cmd, int argc, const char *line)
     if (((str = strstr(line, "AT+RST"))    > 0) || \
         ((str = strstr(line, "AT+REBOOT")) > 0))
     {
+        if (at_cmd_echo_en) {
+            ln_ty_ate_printf("%s\r\n", str);
+        }
+
         ln_ty_ate_printf("OK\r\n");
         OS_MsDelay(300);
         ln_chip_reboot();
@@ -107,6 +141,8 @@ static int do_reboot(cmd_tbl_t *cmd, int argc, const char *line)
 }
 
 static const cmd_tbl_t sg_cmd_list[] = {
+    {"ATE0",       1, do_ate0,       "Usage...",},
+    {"ATE1",       1, do_ate1,       "Usage...",},
     {"AT+ATE_OK",  1, do_ate_ok,     "Usage...",},
     {"AT+PVTCMD",  1, do_pvtcmd,     "Usage...",},
 
@@ -234,7 +270,10 @@ static void ate_cli_thr_entry(void *arg)
 
                     if (ch == '\n')
                     {
-                        sg_ate_cli_cmd_buff[counter] = '\0';
+                        sg_ate_cli_cmd_buff[counter]   = '\0';
+
+                        sg_ate_cli_cmd_buff[counter-1] = '\0'; //rm \n
+                        sg_ate_cli_cmd_buff[counter-2] = '\0'; //rm \r
 
                         if (ATE_CMD_NOT_FOUND == ate_cmd_line_parser((const char *)sg_ate_cli_cmd_buff)) {
                             LOG(LOG_LVL_INFO, "[%s:%d]ate_cli unknow command!\r\n", __func__, __LINE__);
