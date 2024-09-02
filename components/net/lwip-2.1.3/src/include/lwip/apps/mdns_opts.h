@@ -70,7 +70,7 @@
  * MDNS_DEBUG: Enable debugging for multicast DNS.
  */
 #ifndef MDNS_DEBUG
-#define MDNS_DEBUG                       LWIP_DBG_ON
+#define MDNS_DEBUG                       LWIP_DBG_OFF
 #endif
 
 /**

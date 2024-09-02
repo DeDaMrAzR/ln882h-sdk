@@ -100,10 +100,7 @@
         <tRSysVw>1</tRSysVw>
         <sRunDeb>0</sRunDeb>
         <sLrtime>0</sLrtime>
-        <bEvRecOn>1</bEvRecOn>
-        <bSchkAxf>0</bSchkAxf>
-        <bTchkAxf>0</bTchkAxf>
-        <nTsel>4</nTsel>
+        <nTsel>6</nTsel>
         <sDll></sDll>
         <sDllPa></sDllPa>
         <sDlgDll></sDlgDll>
@@ -294,16 +291,9 @@
       <LintExecutable></LintExecutable>
       <LintConfigFile></LintConfigFile>
       <bLintAuto>0</bLintAuto>
-      <bAutoGenD>0</bAutoGenD>
-      <LntExFlags>0</LntExFlags>
-      <pMisraName></pMisraName>
-      <pszMrule></pszMrule>
-      <pSingCmds></pSingCmds>
-      <pMultCmds></pMultCmds>
-      <pMisraNamep></pMisraNamep>
-      <pszMrulep></pszMrulep>
-      <pSingCmdsp></pSingCmdsp>
-      <pMultCmdsp></pMultCmdsp>
+      <Lin2Executable></Lin2Executable>
+      <Lin2ConfigFile></Lin2ConfigFile>
+      <bLin2Auto>0</bLin2Auto>
     </TargetOption>
   </Target>
 
@@ -797,7 +787,7 @@
 
   <Group>
     <GroupName>app</GroupName>
-    <tvExp>1</tvExp>
+    <tvExp>0</tvExp>
     <tvExpOptDlg>0</tvExpOptDlg>
     <cbSel>0</cbSel>
     <RteFlg>0</RteFlg>
@@ -3408,8 +3398,8 @@
       <tvExp>0</tvExp>
       <tvExpOptDlg>0</tvExpOptDlg>
       <bDave2>0</bDave2>
-      <PathWithFileName>..\..\..\..\..\colink\project\combo_mcu_colink_example\colink\user\colink_network.c</PathWithFileName>
-      <FilenameWithoutPath>colink_network.c</FilenameWithoutPath>
+      <PathWithFileName>..\colink\user\colink_global.c</PathWithFileName>
+      <FilenameWithoutPath>colink_global.c</FilenameWithoutPath>
       <RteFlg>0</RteFlg>
       <bShared>0</bShared>
     </File>
@@ -3420,8 +3410,8 @@
       <tvExp>0</tvExp>
       <tvExpOptDlg>0</tvExpOptDlg>
       <bDave2>0</bDave2>
-      <PathWithFileName>..\..\..\..\..\colink\project\combo_mcu_colink_example\colink\user\colink_setting.c</PathWithFileName>
-      <FilenameWithoutPath>colink_setting.c</FilenameWithoutPath>
+      <PathWithFileName>..\colink\user\colink_network.c</PathWithFileName>
+      <FilenameWithoutPath>colink_network.c</FilenameWithoutPath>
       <RteFlg>0</RteFlg>
       <bShared>0</bShared>
     </File>
@@ -3432,8 +3422,8 @@
       <tvExp>0</tvExp>
       <tvExpOptDlg>0</tvExpOptDlg>
       <bDave2>0</bDave2>
-      <PathWithFileName>..\..\..\..\..\colink\project\combo_mcu_colink_example\colink\user\colink_socket.c</PathWithFileName>
-      <FilenameWithoutPath>colink_socket.c</FilenameWithoutPath>
+      <PathWithFileName>..\colink\user\colink_setting.c</PathWithFileName>
+      <FilenameWithoutPath>colink_setting.c</FilenameWithoutPath>
       <RteFlg>0</RteFlg>
       <bShared>0</bShared>
     </File>
@@ -3444,8 +3434,8 @@
       <tvExp>0</tvExp>
       <tvExpOptDlg>0</tvExpOptDlg>
       <bDave2>0</bDave2>
-      <PathWithFileName>..\..\..\..\..\colink\project\combo_mcu_colink_example\colink\user\colink_sysadapter.c</PathWithFileName>
-      <FilenameWithoutPath>colink_sysadapter.c</FilenameWithoutPath>
+      <PathWithFileName>..\colink\user\colink_socket.c</PathWithFileName>
+      <FilenameWithoutPath>colink_socket.c</FilenameWithoutPath>
       <RteFlg>0</RteFlg>
       <bShared>0</bShared>
     </File>
@@ -3456,20 +3446,20 @@
       <tvExp>0</tvExp>
       <tvExpOptDlg>0</tvExpOptDlg>
       <bDave2>0</bDave2>
-      <PathWithFileName>..\..\..\..\..\colink\project\combo_mcu_colink_example\colink\user\colink_upgrade.c</PathWithFileName>
-      <FilenameWithoutPath>colink_upgrade.c</FilenameWithoutPath>
+      <PathWithFileName>..\colink\user\colink_sysadapter.c</PathWithFileName>
+      <FilenameWithoutPath>colink_sysadapter.c</FilenameWithoutPath>
       <RteFlg>0</RteFlg>
       <bShared>0</bShared>
     </File>
     <File>
       <GroupNumber>24</GroupNumber>
       <FileNumber>248</FileNumber>
-      <FileType>4</FileType>
+      <FileType>1</FileType>
       <tvExp>0</tvExp>
       <tvExpOptDlg>0</tvExpOptDlg>
       <bDave2>0</bDave2>
-      <PathWithFileName>..\..\..\..\..\colink\project\combo_mcu_colink_example\colink\lib\colink.lib</PathWithFileName>
-      <FilenameWithoutPath>colink.lib</FilenameWithoutPath>
+      <PathWithFileName>..\colink\user\colink_upgrade.c</PathWithFileName>
+      <FilenameWithoutPath>colink_upgrade.c</FilenameWithoutPath>
       <RteFlg>0</RteFlg>
       <bShared>0</bShared>
     </File>
@@ -3480,20 +3470,20 @@
       <tvExp>0</tvExp>
       <tvExpOptDlg>0</tvExpOptDlg>
       <bDave2>0</bDave2>
-      <PathWithFileName>..\..\..\..\..\colink\project\combo_mcu_colink_example\colink\lib\colink_debug.lib</PathWithFileName>
-      <FilenameWithoutPath>colink_debug.lib</FilenameWithoutPath>
+      <PathWithFileName>..\colink\lib\colink.lib</PathWithFileName>
+      <FilenameWithoutPath>colink.lib</FilenameWithoutPath>
       <RteFlg>0</RteFlg>
       <bShared>0</bShared>
     </File>
     <File>
       <GroupNumber>24</GroupNumber>
       <FileNumber>250</FileNumber>
-      <FileType>1</FileType>
+      <FileType>4</FileType>
       <tvExp>0</tvExp>
       <tvExpOptDlg>0</tvExpOptDlg>
       <bDave2>0</bDave2>
-      <PathWithFileName>..\colink\user\colink_global.c</PathWithFileName>
-      <FilenameWithoutPath>colink_global.c</FilenameWithoutPath>
+      <PathWithFileName>..\colink\lib\colink_debug.lib</PathWithFileName>
+      <FilenameWithoutPath>colink_debug.lib</FilenameWithoutPath>
       <RteFlg>0</RteFlg>
       <bShared>0</bShared>
     </File>
