@@ -162,6 +162,7 @@ struct user_svc_desc g_user_svc_desc_tab[DATA_TRANS_SVR_MAX] = {
         },
         .ccc = 1,
     },
+#if (2 <= DATA_TRANS_SVR_MAX)
     {
         .desc = {
             .start_handle   = LN_ATT_INVALID_HANDLE,
@@ -172,6 +173,7 @@ struct user_svc_desc g_user_svc_desc_tab[DATA_TRANS_SVR_MAX] = {
         },
         .ccc = 0
     }
+#endif
 };
 
 #endif
@@ -191,6 +193,7 @@ struct user_cli_desc g_user_cli_desc_tab[DATA_TRANS_SVR_MAX] = {
         .svc_uuid_len   = 16,
         .svc_uuid       = DATA_TRANS_1ST_SVR_UUID,
     },
+#if (2 <= DATA_TRANS_SVR_MAX)
     {
         .con_idx        = APP_CONN_INVALID_IDX,
         .start_handle   = LN_ATT_INVALID_HANDLE,
@@ -198,6 +201,7 @@ struct user_cli_desc g_user_cli_desc_tab[DATA_TRANS_SVR_MAX] = {
         .svc_uuid_len   = 2,
         .svc_uuid       = DATA_TRANS_2ND_SVR_UUID,
     },
+#endif
 };
 #endif
 
@@ -465,30 +469,28 @@ static void app_set_ext_scan_resp_data(void)
 static void ln_ble_connect_cb(void *arg)
 {
     ble_evt_connected_t * evt_conn = (ble_evt_connected_t *)arg;
+    uint8_t ble_role = ln_ble_conn_get_role(evt_conn->conn_idx);
 
-    uint8_t conn_idx = evt_conn->conn_idx;
-    LOG(LOG_LVL_TRACE, "ln_ble_connect conn_id=%d\r\n", conn_idx);
+    LOG(LOG_LVL_TRACE, "ln_ble_connect conn_id=%d\r\n", evt_conn->conn_idx);
 
     ble_evt_connected_t *data = blib_malloc(sizeof(ble_evt_connected_t));
     memcpy(data, evt_conn, sizeof(ble_evt_connected_t));
     usr_queue_msg_send(BLE_MSG_CONN_IND, sizeof(ble_evt_connected_t), data);
 
-    //user_timer_start(&ble_usr_timer);
-
+    if(ble_role & BLE_ROLE_CENTRAL) {
 #if (BLE_DATA_TRANS_CLIENT)
-    if(ln_kv_ble_usr_data_get()->ble_role & BLE_ROLE_CENTRAL) {
         for(int i = 0;i<DATA_TRANS_SVR_MAX;i++) {
             ln_ble_trans_disc_svc(evt_conn->conn_idx, g_user_cli_desc_tab[i].svc_uuid,
                         g_user_cli_desc_tab[i].svc_uuid_len);
         }
-    }
 #endif
+    }
 }
 
 static void ln_ble_disconnect_cb(void *arg)
 {
     ble_evt_disconnected_t *evt_disconn = (ble_evt_disconnected_t *)arg;
-    uint8_t ble_role = ln_kv_ble_usr_data_get()->ble_role;
+    uint8_t ble_role = ln_ble_conn_get_role(evt_disconn->conn_idx);
     LOG(LOG_LVL_TRACE, "ln_ble_disconnect conn_id=%d\r\n", evt_disconn->conn_idx);
 
     if (!ln_kv_has_key((const char *)DEVICE_CONFIG_PARA))
@@ -499,7 +501,7 @@ static void ln_ble_disconnect_cb(void *arg)
 
 
     if((ble_role & BLE_ROLE_PERIPHERAL)) {
-        if(BLE_CONFIG_AUTO_ADV && LE_ADV_STATE_STOPED == le_adv_state_get())
+        if(BLE_CONFIG_AUTO_ADV)
         {
             ln_ble_adv_start();
         }
@@ -509,7 +511,7 @@ static void ln_ble_disconnect_cb(void *arg)
 #endif
     }
 
-    if((ble_role & BLE_ROLE_CENTRAL)) {
+    if(ble_role & BLE_ROLE_CENTRAL) {
 #if (BLE_DATA_TRANS_CLIENT)
         for(int i=0;i<DATA_TRANS_SVR_MAX;i++) {
             g_user_cli_desc_tab[i].con_idx        = APP_CONN_INVALID_IDX;
@@ -631,19 +633,13 @@ static void ln_ble_stack_init(void)
 {
     //1.controller init
     ln_bd_addr_t bt_addr = {0};
+    uint8_t role = ln_kv_ble_usr_data_get()->ble_role;
 #ifdef BLE_USE_STATIC_PUBLIC_ADDR
     ln_bd_addr_t *kv_addr = ln_kv_ble_pub_addr_get();
     memcpy(&bt_addr, kv_addr, sizeof(ln_bd_addr_t));
 #else
-    ln_bd_addr_t *kv_addr = ln_kv_ble_pub_addr_get();
-    memcpy(&bt_addr, kv_addr, sizeof(ln_bd_addr_t));
-    ln_bd_addr_t static_addr = {BLE_DEFAULT_PUBLIC_ADDR};
-
-    if(!memcmp(kv_addr->addr, static_addr.addr, LN_BD_ADDR_LEN)) {
-        ln_generate_random_mac(bt_addr.addr);
-        bt_addr.addr[5] |= 0xC0; // This address is random generated, so assign 0x11 => Static Random Address
-        ln_kv_ble_addr_store(bt_addr);
-    }
+    ln_generate_random_mac(bt_addr.addr);
+    bt_addr.addr[5] |= 0xC0; // This address is random generated, so assign 0x11 => Static Random Address
 #endif
     extern void rw_init(uint8_t mac[6]);
     rw_init(bt_addr.addr);
@@ -656,23 +652,20 @@ static void ln_ble_stack_init(void)
     ln_ble_conn_mgr_init();
     ln_ble_evt_mgr_init();
     ln_ble_smp_init();
-
-    uint8_t role = ln_kv_ble_usr_data_get()->ble_role;
+    ln_ble_adv_mgr_init();
+    ln_ble_scan_mgr_init();
 
     if(role & BLE_ROLE_PERIPHERAL) {
-        ln_ble_adv_mgr_init();
+#if (BLE_DATA_TRANS_SERVER)
+        ln_ble_trans_svr_init();
+#endif
     }
 
     if((role & BLE_ROLE_CENTRAL)) {
-        ln_ble_scan_mgr_init();
-    }
-
-#if (BLE_DATA_TRANS_SERVER)
-    ln_ble_trans_svr_init();
-#endif
 #if (BLE_DATA_TRANS_CLIENT)
-    ln_ble_trans_cli_init();
+        ln_ble_trans_cli_init();
 #endif
+    }
 
     ln_rw_app_task_init();
 

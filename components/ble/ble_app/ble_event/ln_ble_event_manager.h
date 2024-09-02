@@ -6,21 +6,21 @@
 
 typedef enum 
 {
-    BLE_EVT_ID_STARTUP             = 0, /**<  BLE startup */
-    BLE_EVT_ID_CONNECTED           = 1, /**<  BLE connected */
-    BLE_EVT_ID_DISCONNECTED        = 2, /**<  BLE disconnected */
+    BLE_EVT_ID_STARTUP = 0,             /**<  BLE startup */
+    BLE_EVT_ID_CONNECTED,               /**<  BLE connected */
+    BLE_EVT_ID_DISCONNECTED,            /**<  BLE disconnected */
 
-    BLE_EVT_ID_SCAN_REPORT         = 3, /**<  BLE scan report information */
+    BLE_EVT_ID_SCAN_REPORT,             /**<  BLE scan report information */
 
     /*ble slave role event*/
-    BLE_EVT_ID_GATT_READ_REQ       = 4, /**<  gatt read request from client */
-    BLE_EVT_ID_GATT_WRITE_REQ      = 5, /**<  gatt write request from client */
+    BLE_EVT_ID_GATT_READ_REQ,           /**<  gatt read request from client */
+    BLE_EVT_ID_GATT_WRITE_REQ,          /**<  gatt write request from client */
 
     /*ble master role event*/
-    BLE_EVT_ID_GATT_DISC_SVC       = 6, /**<  gatt respone discover server from server */
-    BLE_EVT_ID_GATT_READ_RSP       = 7, /**<  gatt read respond from server */
-    BLE_EVT_ID_GATT_NOTIFY         = 8, /**<  gatt notify from server */
-    BLE_EVT_ID_GATT_INDICATE       = 9, /**<  gatt indication from server */
+    BLE_EVT_ID_GATT_DISC_SVC,           /**<  gatt respone discover Server  */
+    BLE_EVT_ID_GATT_READ_RSP,           /**<  gatt read respond*/
+    BLE_EVT_ID_GATT_NOTIFY,             /**<  gatt notify*/
+    BLE_EVT_ID_GATT_INDICATE,           /**<  gatt indication*/
 
     BLE_EVT_ID_MAX,
 } ble_event_id_t;

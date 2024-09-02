@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+#include "osal/osal.h"
 #include "ln_ble_device_manager.h"
 #include "ln_ble_app_default_cfg.h"
 
@@ -60,8 +61,14 @@ typedef struct
 {
     uint8_t init_actv_idx;
     uint8_t conn_num;
+    /*! connect paramentr*/
     ln_ble_conn_param_t con_param;
     le_dev_con_env_t con_env[BLE_CONN_DEV_NUM_MAX];
+
+    /*! connect request timer , only conn_timeout is not 0, it will is used*/
+    OS_Timer_t conn_timer;
+    /*! connect request duration (in unit of 1s). 0 means that connect continues until the host disable it*/
+    uint16_t   conn_timeout;
 } ble_dev_conn_manager_t;
 
 extern ble_dev_conn_manager_t ble_conn_mgr;
@@ -120,6 +127,17 @@ void ln_ble_conn_req(ln_bd_addr_t *addr);
 
 /**
  ****************************************************************************************
+ * @brief cancel a link
+ * @note: only master can call this function.
+ *
+ * @param[in] void
+ *
+ ****************************************************************************************
+ */
+void ln_ble_conn_cancel(void);
+
+/**
+ ****************************************************************************************
  * @brief create initer activity
  * @note: Either master or slave can call this function.
  *
@@ -138,6 +156,18 @@ void ln_ble_init_actv_creat(void);
  ****************************************************************************************
  */
 bool ln_ble_is_connected(void);
+
+/**
+ ****************************************************************************************
+ * @brief get conneciont role by connection index
+ *
+ * @param[in]  con_idx              connection index.
+ *
+ * @return void.
+ *
+ ****************************************************************************************
+ */
+uint8_t ln_ble_conn_get_role(uint8_t con_idx);
 
 /**
  ****************************************************************************************

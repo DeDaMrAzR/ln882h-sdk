@@ -33,6 +33,7 @@
 #include "ln_ble_rw_app_task.h"
 #include "ln_ble_app_default_cfg.h"
 
+#define CONFIG_CONNECT_TIMEOUT      (30)
 
 ble_dev_conn_manager_t ble_conn_mgr;
 
@@ -92,6 +93,8 @@ static int ln_ble_conn_req_ind_handler(ke_msg_id_t const msgid,
             ln_smp_req_security(conidx, GAP_AUTH_REQ_NO_MITM_BOND);
 #endif
     }
+    if(ble_conn_mgr.conn_timeout)
+        OS_TimerStop(&ble_conn_mgr.conn_timer);
 
     if (conidx != GAP_INVALID_CONIDX)
     {
@@ -120,15 +123,6 @@ static int ln_ble_disc_ind_handler(ke_msg_id_t const msgid,
 
     LOG(LOG_LVL_TRACE,"ln_ble_disc_ind_handler conidx=0x%x, reason=0x%x\r\n", conidx, p_param->reason);
 
-    if(conidx != GAP_INVALID_CONIDX)
-    {
-        ble_conn_mgr.conn_num--;
-        memset(&ble_conn_mgr.con_env[conidx], 0, sizeof(le_dev_con_env_t));
-        ble_conn_mgr.con_env[conidx].state       = LE_CONN_STATE_DISCONNECTED;
-        ble_conn_mgr.con_env[conidx].is_bonded   = false;
-        ble_conn_mgr.con_env[conidx].conn_handle = APP_CONN_INVALID_HANDLE;
-    }
-
     if (conidx != GAP_INVALID_CONIDX)
     {
         ble_evt_disconnected_t evt_disconn = {0};
@@ -136,6 +130,15 @@ static int ln_ble_disc_ind_handler(ke_msg_id_t const msgid,
         evt_disconn.reason   = p_param->reason;
 
         ln_ble_evt_mgr_process(BLE_EVT_ID_DISCONNECTED, &evt_disconn);
+    }
+
+    if(conidx != GAP_INVALID_CONIDX)
+    {
+        ble_conn_mgr.conn_num--;
+        memset(&ble_conn_mgr.con_env[conidx], 0, sizeof(le_dev_con_env_t));
+        ble_conn_mgr.con_env[conidx].state       = LE_CONN_STATE_DISCONNECTED;
+        ble_conn_mgr.con_env[conidx].is_bonded   = false;
+        ble_conn_mgr.con_env[conidx].conn_handle = APP_CONN_INVALID_HANDLE;
     }
 
     return (KE_MSG_CONSUMED);
@@ -205,6 +208,11 @@ static void ln_ble_conn_mgr_env_update(uint8_t con_idx, struct gapc_connection_r
         memset(&con_env->dev_remote.ltk, 0, sizeof(struct gapc_ltk));
         con_env->is_bonded = false;
     }
+}
+
+static void ln_ble_conn_req_timeout(void *arg)
+{
+    ln_ble_conn_cancel();
 }
 
 void ln_ble_conn_mode_set(int conidx, ln_ble_conn_mode_t mode)
@@ -296,7 +304,21 @@ void ln_ble_conn_req(ln_bd_addr_t *addr)
     p_cmd->u_param.init_param.peer_addr.addr_type = GAPM_STATIC_ADDR;
     memcpy(&p_cmd->u_param.init_param.peer_addr.addr, addr, GAP_BD_ADDR_LEN);
 
+    if(ble_conn_mgr.conn_timeout)
+        OS_TimerChangePeriod(&ble_conn_mgr.conn_timer, ble_conn_mgr.conn_timeout*1000);
+
     ln_ke_msg_send(p_cmd);
+}
+
+void ln_ble_conn_cancel(void)
+{
+    struct gapm_activity_stop_cmd *p_cmd = KE_MSG_ALLOC(GAPM_ACTIVITY_STOP_CMD,
+                                            TASK_GAPM, TASK_APP,
+                                            gapm_activity_stop_cmd);
+    p_cmd->operation = GAPM_STOP_ACTIVITY;
+    p_cmd->actv_idx = ble_conn_mgr.init_actv_idx;
+
+    ke_msg_send(p_cmd);
 }
 
 void ln_ble_init_actv_creat(void)
@@ -324,6 +346,20 @@ bool ln_ble_is_connected(void)
     return false;
 }
 
+uint8_t ln_ble_conn_get_role(uint8_t con_idx)
+{
+    uint8_t role = BLE_ROLE_UNKNOWN;
+
+    role = ble_conn_mgr.con_env[con_idx].dev_remote.role;
+
+    if(role)
+        role = BLE_ROLE_PERIPHERAL;
+    else
+        role = BLE_ROLE_CENTRAL;
+
+    return role;
+}
+
 static struct ke_msg_handler app_conn_msg_tab[] =
 {
     {GAPC_CONNECTION_REQ_IND, ln_ble_conn_req_ind_handler},
@@ -337,6 +373,8 @@ int ln_ble_conn_mgr_init(void)
     int ret = 0;
 
     memset(&ble_conn_mgr, 0, sizeof(ble_dev_conn_manager_t));
+
+    OS_TimerCreate(&(ble_conn_mgr.conn_timer), OS_TIMER_ONCE, ln_ble_conn_req_timeout, NULL, CONFIG_CONNECT_TIMEOUT*1000);
 
     ble_conn_mgr.init_actv_idx = APP_ACTV_INVALID_IDX;
     ble_conn_mgr.con_param = conn_param_table[LN_BLE_CONN_MODE_NORMAL];

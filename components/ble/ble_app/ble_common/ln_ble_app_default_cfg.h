@@ -42,7 +42,7 @@ typedef enum
 #endif
 
 #if !defined BLE_DEVICE_NAME_LEN
-#define BLE_DEVICE_NAME_LEN             (sizeof(BLE_DEFAULT_DEVICE_NAME))
+#define BLE_DEVICE_NAME_LEN             (strlen(BLE_DEFAULT_DEVICE_NAME))
 #endif
 
 #if !defined BLE_DEV_NAME_MAX_LEN
@@ -100,7 +100,7 @@ typedef enum
 
 /* user data trans Client  */
 #if !defined BLE_DATA_TRANS_CLIENT
-#define BLE_DATA_TRANS_CLIENT          (0)
+#define BLE_DATA_TRANS_CLIENT          (1)
 #endif
 
 

@@ -49,6 +49,30 @@ void ln_ble_trans_disc_svc(uint8_t conidx, uint8_t *svc_uuid, uint8_t svc_uuid_l
     ln_gatt_discovery(conidx, &param_ds);
 }
 
+void ln_ble_trans_disc_all_char(uint8_t conidx, ln_trans_cli_disc_cmd_t *p_param)
+{
+    ln_gatt_disc_cmd_t param_ds = {0};
+    uint8_t char_uuid[ATT_UUID_16_LEN] = {0};
+    param_ds.operation = GATTC_DISC_ALL_CHAR;
+    param_ds.start_hdl = p_param->start_hdl;
+    param_ds.end_hdl   = p_param->end_hdl;
+    param_ds.uuid_len  = ATT_UUID_16_LEN;
+    param_ds.uuid      = char_uuid;
+    ln_gatt_discovery(conidx, &param_ds);
+}
+
+void ln_ble_trans_disc_char_by_uuid(uint8_t conidx, ln_trans_cli_disc_cmd_t *p_param)
+{
+    ln_gatt_disc_cmd_t param_ds = {0};
+
+    param_ds.operation = GATTC_DISC_BY_UUID_CHAR;
+    param_ds.start_hdl = p_param->start_hdl;
+    param_ds.end_hdl   = p_param->end_hdl;
+    param_ds.uuid_len  = p_param->uuid_len;
+    param_ds.uuid      = p_param->uuid;
+    ln_gatt_discovery(conidx, &param_ds);
+}
+
 void ln_ble_trans_cli_read(uint8_t conidx, uint16_t handle, uint16_t len)
 {
     ln_gatt_read_cmd_t p_param;
