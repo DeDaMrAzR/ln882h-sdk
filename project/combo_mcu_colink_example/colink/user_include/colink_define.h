@@ -21,7 +21,7 @@ typedef enum
 
 #define DEVICE_CONFIG_START_SEC (0x37C)
 
-#define MODEL			"CK-BL602-5PWM-01"
+#define MODEL			"CK-BL602-IIC-ABC-04 136"
 #define VERSION			"3.4.0"
 
 #define SDK_VERSION		"git-a26d881cb35261b001ed86b1fec75731796e6933"
