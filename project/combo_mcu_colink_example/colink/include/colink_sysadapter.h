@@ -39,11 +39,6 @@
 
 typedef void *  ColinkMutex;
 
-#define COLINK_OUTPUT_DEBUG     (1)
-#define COLINK_OUTPUT_INFO     (1)
-#define COLINK_OUTPUT_ERROR     (1)
-#define COLINK_OUTPUT_DEBUG     (1)
-
 /**
  * @brief 获取系统运行时间。
  *
@@ -56,6 +51,22 @@ typedef void *  ColinkMutex;
  * @retval -1                 获取失败
  */
 int32_t colinkGettime(uint32_t* ms);
+
+
+/**
+ * @brief 设置网络状态。
+ *
+ * @par 描述:
+ * 设置网络状态，用于判断是否可以于外网通信状态。当设备连上路由器且分配IP，
+ * state为1.当未连接路由器或已连接路由器但未分配IP，state为0.
+ *
+ * @param state  [IN]    网络状态,取值范围为[0,1]
+ *
+ * @retval COLINK_NO_ERROR      获取成功
+ * @retval -1                   获取失败
+ */
+int32_t colinkSetNetworkState(int32_t state);
+
 
 /**
  * @brief 获取网络状态。
@@ -222,7 +233,7 @@ int32_t colinkStrncmp(const char* str1, const char* str2, uint32_t len);
  * @retval Null,未能找到指定字符
  * @retval 非Null,字符首次出现位置的地址
  */
-char* colinkStrchr(char* str, int32_t ch);
+char* colinkStrchr(char* str, char ch);
 
 /**
  * @brief 查找一个字符在一个字符串中末次出现的位置。

@@ -176,14 +176,14 @@ void colinkTcpSslDisconnect(int32_t fd);
  * @brief 发送加密tcp数据
  *
  * @par 描述:
- * 非阻塞发送加密tcp数据
+ * 非阻塞发送加密tcp数据, 该函数适配时需注意发送数据返回超时（-0x6800）或是发送窗口满了（-0x6880）时，需返回对应的错误码。
  *
  * @param fd      [IN] tcp套接字。
  * @param buf     [IN] 指向待发送数据缓冲区的指针。
  * @param len     [IN] 待发送数据的长度，范围为[0，512)。
  *
  * @retval ColinkTcpErrorCode  colink tcp错误码。
- * @see ColinkTcpErrorCode
+ * @see ColinkTcpErrorCode and ColinkSSLErrorCode
  */
 int32_t colinkTcpSslSend(int32_t fd, const uint8_t* buf, uint16_t len);
 

@@ -109,7 +109,7 @@ int32_t colinkStrncmp(const char* str1, const char* str2, uint32_t len)
     return strncmp(str1, str2, len);
 }
 
-char* colinkStrchr(char* str, int32_t ch)
+char* colinkStrchr(char* str, char ch)
 {
     return strchr(str, ch);
 }

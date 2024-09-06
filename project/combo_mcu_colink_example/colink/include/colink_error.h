@@ -46,6 +46,7 @@
  * @{
  */
 #define COLINK_NO_ERROR           (0)        /**< 无错误 */
+#define COLINK_VALUE_NULL        (-1)        /**< 全局变量为NULL */
 #define COLINK_ARG_INVALID       (-2)        /**< 无效的参数 */
 #define COLINK_JSON_INVALID      (-3)        /**< 无效的JSON格式 */
 #define COLINK_JSON_CREATE_ERR   (-4)        /**< 创建JSON对象错误 */
@@ -84,11 +85,30 @@
 /** @} */
 
 /**
+ * @defgroup ColinkSSLErrorCode
+ * @{
+ */
+#define COLINK_MBEDTLS_ERR_SSL_WANT_READ                         (-0x6900)  /**< Connection requires a read call. */
+#define COLINK_MBEDTLS_ERR_SSL_WANT_WRITE                        (-0x6880)  /**< Connection requires a write call. */
+#define COLINK_MBEDTLS_ERR_SSL_TIMEOUT                           (-0x6800)  /**< The operation timed out. */
+
+
+/**
+ * @defgroup ColinkProcessStatusErrorCod
+ * @{
+ */
+#define COLINK_PROCESS_STATUS_NO_ERROR          (0)         /**< 该错误码表示操作处理正常 */
+#define COLINK_PROCESS_STATUS_INVALID           (1)         /**< 该错误码表示操作处理无效 */
+#define COLINK_PROCESS_STATUS_TIMEOUT           (2)         /**< 该错误码表示操作处理超时*/
+
+
+/**
  * @defgroup ColinkReqResultCode
  * @{
  */
 #define COLINK_REQ_RESULT_NO_ERROR            (0)       /**< 操作成功 */
 #define COLINK_REQ_RESULT_NUMBER_ERROR     (-414)       /**< 子设备数量超过限制 */
+#define COLINK_REQ_RESULT_TIMEOUT_ERROR     (-415)       /**< 设备update数据到服务器，服务器没响应 */
 /** @} */
 
 /**

@@ -1,39 +1,31 @@
 /**
- * @file colink_gateway_profile.h
- *
- * Show profile of colinkgateway.
- * It shows the detail of colinkgateway struct and API.
- *
- * @author Wu Jiale
- * @date 2018.09.06
+ * @file    colink_gateway_profile.h
+ * @brief   该文件展示了colink网关上的所有结构数据、宏定义和函数API等信息
  * 
- * @copyright 
- * Copyright (C) 2018 Coolkit Technology Co.,Ltd
- * Redistribution and use in source and binary forms, with or without
- * modification, are permitted provided that the following conditions
- * are met:
- * 1. Redistributions of source code must retain the above copyright
- *    notice, this list of conditions and the following disclaimer.
- * 2. Redistributions in binary form must reproduce the above copyright
- *    notice, this list of conditions and the following disclaimer in the
- *    documentation and/or other materials provided with the distribution.
- *
- * THIS SOFTWARE IS PROVIDED BY THE AUTHOR AND CONTRIBUTORS ``AS IS'' AND
- * ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
- * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
- * ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHOR OR CONTRIBUTORS BE LIABLE
- * FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
- * DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
- * OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
- * HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
- * LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
- * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
- * SUCH DAMAGE.
+ * @author  zhuolingmin (lingmin.zhuo@itead.cc)
+ * @date    2022-03-02
+ * 
+ * @copyright Copyright (c) 2022  深圳松诺技术有限公司
+ * 
+ * @par 修改日志
+ * Date      |Version|Author          |Description
+ * ----------|-------|----------------|--------------
+ * 2022-03-02|1.0.0  |zhuolingmin     |创建
  */
 #ifndef COLINK_GATEWAY_PROFILE_H
 #define COLINK_GATEWAY_PROFILE_H
 
 #include "colink_typedef.h"
+#include "colink_profile.h"
+
+
+
+/** 最大支持的子设备数量 */
+#ifndef SUB_DEVICE_MAX_NUMBER
+#define SUB_DEVICE_MAX_NUMBER (128)
+#endif
+
+
 
 /**
  * @defgroup ColinkGatewayErrorCode
@@ -58,7 +50,7 @@
  */
 typedef struct
 {
-    uint8_t mac[8];    /**< 子设备MAC地址,仅支持6字节和8字节mac */
+    uint8_t mac[12];    /**< 子设备地址 */
 }ColinkSubDevAddr;
 
 /**
@@ -66,9 +58,9 @@ typedef struct
  */
 typedef struct
 {
-    ColinkSubDevAddr addr;    /**< 子设备地址 */
-    uint32_t uiid;            /**< 子设备uiid */
-    bool onlineState;         /**< 子设备在线状态 */
+    ColinkSubDevAddr    addr;    /**< 子设备地址 */
+    uint32_t            uiid;            /**< 子设备uiid */
+    bool                onlineState;         /**< 子设备在线状态 */
 }ColinkSubDevice;
 
 /**
@@ -79,6 +71,20 @@ typedef struct
     ColinkSubDevice dev;    /**< 子设备 */
     char deviceid[11];      /**< 子设备id */
 }ColinkSubDeviceList;
+
+
+/**
+ * OTA固件信息的结构体。
+ */
+typedef struct
+{
+    char name[40];             /**< 固件名称 */
+    char model[33];            /**< 模块型号 */
+    char download_url[200];    /**< 下载链接 */
+    char digest[65];           /**< 固件的SHA256值 */
+}ColinkSubDevOtaInfo;
+
+
 
 typedef struct
 {
@@ -108,13 +114,27 @@ typedef struct
      *
      * @see ColinkSubDevResultCode
      */
-    void (*colinkSubDevRecvResCb)(ColinkSubDevice *sub_dev, int32_t error_code);
+    void (*colinkSubDevRecvResCb)(ColinkSubDevice *sub_dev, int32_t error_code, uint16_t d_seq);
+
+    /**
+     * @brief 接收服务器下发数据的回调函数。
+     *
+     * @par 描述:
+     * 当服务器下发子设备数据时，colink可将服务器下发的数据以及子设备的设备ID通过该回调上传给应用层。
+     *
+     * @param sub_dev       [IN] 子设备对应的指针。
+     * @param data          [IN] 收到请求的数据。
+     * @param sequence      [IN] 收到的sequence。
+     *
+     * 
+     */
+    void (*colinkSubDevRecvCb)(char *sub_dev_id, char *data, char *sequence);
 
     /**
      * @brief 注册新子设备时服务器响应的回调函数。
      *
      * @par 描述:
-     * 当调用colinkAddSubDev注册多个新子设备，随后产生此回调函数来获取服务器响应的结果。
+     * 当调用colinkAddSubDev或colinkAddSubDevWithProductName注册多个新子设备，随后产生此回调函数来获取服务器响应的结果。
      * 子设备可以通过此回调判断是否注册成功。
      *
      * @param sub_dev       [IN] 子设备对应的数组列表。
@@ -194,6 +214,21 @@ typedef struct
     void (*colinkReportSubDevStateCb)(int32_t error_code);
 
     /**
+     * @brief 子设备向服务器发起查询申请的回调函数。
+     * 
+     * @par 描述:
+     * 当子设备调用colinkSendQueryWithDeviceid发送查询请求后，
+     * 通过此回调函数获取请求结果。
+     * 
+     * @param device_id     [IN] 子设备device id。
+     * @param error_code    [IN] 收到服务器响应的错误码。参见ColinkReqResultCode。
+     * @param params        [IN] 查询返回的结果。
+     * 
+     * @see ColinkReqResultCode
+     */
+    void (*colinkSubDevSendQueryCb)(char *device_id, int32_t error_code, char *params);
+
+    /**
      * @brief 网关设备收到服务器发来的批量上报子设备状态请求时的回调函数。
      * 
      * @par 描述:
@@ -202,6 +237,22 @@ typedef struct
      * @param 无
      */
     void (*colinkRecvReportSubDevStateCb)(void);
+
+    /**
+     * @brief 升级通知的回调函数。
+     *
+     * @par 描述:
+     * 当APP发出升级通知后，通过此回调函数获取升级信息。
+     * 当升级完成后需要调用colinkSubDevUpgradeResp通知服务器升级完成。
+     *
+     * @param new_ver       [IN] 新固件的版本号。
+     * @param file_list     [IN] OTA固件信息列表。
+     * @param file_num      [IN] OTA固件的数量。
+     * @param sequence      [IN] 唯一标识字符串，需要保存下来，
+     * 在通过colinkSubDevUpgradeResp通知服务器时传入
+     *
+     */
+	 void (*colinkSubDevUpgradeRequestCb)(char *new_ver, ColinkSubDevOtaInfo file_list[], uint8_t file_num, char *sequence, char *deviceid);
 }ColinkGatewayEvent;
 
 /**
@@ -256,6 +307,17 @@ const char *colinkGetDeviceidByAddr(ColinkSubDevAddr *sub_dev_addr);
 void colinkGatewayDelAllSubDev(void);
 
 /**
+ * @brief 强制删除colink内部的某个子设备节点
+ *
+ * @par 描述:colinkDelSubDev接口需上报到云端是才可以删除该节点,而当前节点为强制删除,主要用于离线情况下删除子设备
+ *
+ * @param  sub_dev[in] 子设备信息指针
+ *
+ * @retval 无
+ */
+void colinkGatewayDelSubDev(ColinkSubDevice *sub_dev);
+
+/**
  * @brief 注册新子设备。
  *
  * @par 描述:
@@ -268,10 +330,29 @@ void colinkGatewayDelAllSubDev(void);
  * 
  * @see ColinkGatewayErrorCode
  * 
- * @warning colinkAddSubDev,colinkDelSubDev,colinkOnlineSubDev,colinkOfflineSubDev属于同类操作，
+ * @warning colinkAddSubDev,colinkAddSubDevWithProductName，colinkDelSubDev,colinkOnlineSubDev,colinkOfflineSubDev属于同类操作，
  * 不支持并发，请在某个操作的回调结束后再去进行调用同类的操作！！！
  */
 int32_t colinkAddSubDev(ColinkSubDevice dev_list[], uint16_t dev_num);
+
+/**
+ * @brief 注册新子设备,附带产品型号
+ *
+ * @par 描述:
+ * 注册多个新子设备。
+ *
+ * @param dev_list       [IN] 子设备数组的指针。
+ * @param dev_num        [IN] 子设备数组的数量。
+ * @param product_name   [IN] 产品名称
+ *
+ * @retval ColinkGatewayErrorCode        子设备操作错误码。
+ * 
+ * @see ColinkGatewayErrorCode
+ * 
+ * @warning colinkAddSubDev,colinkAddSubDevWithProductName，colinkDelSubDev,colinkOnlineSubDev,colinkOfflineSubDev属于同类操作，
+ * 不支持并发，请在某个操作的回调结束后再去进行调用同类的操作！！！
+ */
+int32_t colinkAddSubDevWithProductName(ColinkSubDevice dev_list[], uint16_t dev_num, const char *product_name);
 
 /**
  * @brief 删除子设备。
@@ -286,7 +367,7 @@ int32_t colinkAddSubDev(ColinkSubDevice dev_list[], uint16_t dev_num);
  * 
  * @see ColinkGatewayErrorCode
  * 
- * @warning colinkAddSubDev,colinkDelSubDev,colinkOnlineSubDev,colinkOfflineSubDev属于同类操作，
+ * @warning colinkAddSubDev,colinkAddSubDevWithProductName，colinkDelSubDev,colinkOnlineSubDev,colinkOfflineSubDev属于同类操作，
  * 不支持并发，请在某个操作的回调结束后再去进行调用同类的操作！！！
  */
 int32_t colinkDelSubDev(ColinkSubDevice dev_list[], uint16_t dev_num);
@@ -304,7 +385,7 @@ int32_t colinkDelSubDev(ColinkSubDevice dev_list[], uint16_t dev_num);
  * 
  * @see ColinkGatewayErrorCode
  * 
- * @warning colinkAddSubDev,colinkDelSubDev,colinkOnlineSubDev,colinkOfflineSubDev属于同类操作，
+ * @warning colinkAddSubDev,colinkAddSubDevWithProductName，colinkDelSubDev,colinkOnlineSubDev,colinkOfflineSubDev属于同类操作，
  * 不支持并发，请在某个操作的回调结束后再去进行调用同类的操作！！！
  */
 int32_t colinkOnlineSubDev(ColinkSubDevice dev_list[], uint16_t dev_num);
@@ -322,13 +403,13 @@ int32_t colinkOnlineSubDev(ColinkSubDevice dev_list[], uint16_t dev_num);
  * 
  * @see ColinkGatewayErrorCode
  * 
- * @warning colinkAddSubDev,colinkDelSubDev,colinkOnlineSubDev,colinkOfflineSubDev属于同类操作，
+ * @warning colinkAddSubDev,colinkAddSubDevWithProductName，colinkDelSubDev,colinkOnlineSubDev,colinkOfflineSubDev属于同类操作，
  * 不支持并发，请在某个操作的回调结束后再去进行调用同类的操作！！！
  */
 int32_t colinkOfflineSubDev(ColinkSubDevice dev_list[], uint16_t dev_num);
 
 /**
- * @brief 子设备响应服务器的错误码。
+ * @brief 子设备响应服务器的错误码和数据。
  *
  * @par 描述:
  * 子设备响应服务器的错误码。当收到colinkSubDevRecvReqCb回调函数后
@@ -336,6 +417,7 @@ int32_t colinkOfflineSubDev(ColinkSubDevice dev_list[], uint16_t dev_num);
  *
  * @param sub_dev       [IN] 子设备的指针。
  * @param error_code    [IN] 发送响应的错误码。参见ColinkSubDevResultCode。
+ * @param config_data   [IN] 回复的数据
  * @param req_sequence  [IN] 传入colinkSubDevRecvReqCb获取的req_sequence。
  *
  * @retval ColinkErrorCode     colink错误码。
@@ -343,7 +425,7 @@ int32_t colinkOfflineSubDev(ColinkSubDevice dev_list[], uint16_t dev_num);
  * @see ColinkSubDevResultCode
  * @see ColinkErrorCode
  */
-int32_t colinkSubDevSendRes(ColinkSubDevice *sub_dev, int32_t error_code, char req_sequence[]);
+int32_t colinkSubDevSendRes(ColinkSubDevice *sub_dev, int32_t error_code, char *config_data, char req_sequence[]);
 
 /**
  * @brief 子设备发送请求的数据。
@@ -359,6 +441,35 @@ int32_t colinkSubDevSendRes(ColinkSubDevice *sub_dev, int32_t error_code, char r
  * @see ColinkErrorCode
  */
 int32_t colinkSubDevSendReq(ColinkSubDevice *sub_dev, char* data);
+
+/**
+ * @brief   子设备发送请求的数据
+ * 
+ * @param[in]   sub_dev     子设备的指针
+ * @param[in]   data        发送请求的数据
+ * @param[in]   d_seq       数据携带设备d_seq信息
+ * @return  int32_t         返回colink错误码，错误码信息可参考ColinkErrorCode
+ * 
+ * @author  zhuolingmin (lingmin.zhuo@itead.cc)
+ * @date    2022-03-02
+ */
+int32_t colinkSubDevSendReqWithDSeq(ColinkSubDevice *sub_dev, char* data, uint32_t d_seq);
+
+/**
+ * @brief   子设备发送请求的数据
+ * 
+ * @param[in]   sub_dev         子设备的指针信息
+ * @param[in]   data            待发送请求的数据
+ * @param[in]   selfApikey      易微联APP账号上的APIKEY
+ * @param[in]   sequence        服务器下发的sequence数据
+ * @param[in]   lan_seq         局域网下发的lan_seq数据
+ * @param[in]   d_seq           设备生成的d_seq数据
+ * @return  int32_t             返回colink错误码，错误码信息可参考ColinkErrorCode
+ * 
+ * @author  zhuolingmin (lingmin.zhuo@itead.cc)
+ * @date    2022-03-02
+ */
+int32_t colinkSubDevSendReqByLan(ColinkSubDevice *sub_dev, char* data, char* selfApikey, char* sequence, uint32_t lan_seq, uint32_t d_seq);
 
 /**
  * @brief 添加多个子设备到子设备列表。
@@ -430,6 +541,38 @@ uint16_t colinkGatewayReportSubDevState(ColinkSubDevice dev_list[], uint16_t dev
  * @see ColinkErrorCode
  */
 int32_t colinkSendQueryWithDeviceid(char *deviceid, char *params);
+
+/**
+ * @brief 响应升级的结果。
+ *
+ * @par 描述:
+ * 当收到升级通知后（即colinkSubDevUpgradeRequestCb），
+ * 升级完成需要调用此接口来响应服务器是否升级成功的结果。
+ *
+ * @param error_code   [IN] 响应错误码值。参考ColinkOtaResCode。
+ *
+ * @retval ColinkErrorCode     colink错误码。
+ * 
+ * @see ColinkOtaResCode
+ * @see ColinkErrorCode
+ */
+int32_t colinkSubDevUpgradeResp(int32_t error_code, char *seqeuence, char *deviceid);
+
+/**
+ * @brief 向服务器响应状态码。
+ *
+ * @par 描述:
+ *  当网关接收到服务器数据后，可通过该函数接口响应服务器状态。
+ *
+ * @param code         [IN] 向服务器响应的状态。
+ * @param deviceid     [IN] 子设备的id。
+ * @param sequence     [IN] 向服务器回复的指令序列号。
+ *
+ * @retval ColinkErrorCode     colink错误码。
+ * 
+ * @see ColinkErrorCode
+ */
+int32_t colinkGatewaySendErrorCode(int32_t code, char *deviceid, char *sequence);
 
 
 #endif  /* COLINK_GATEWAY_PROFILE_H */
