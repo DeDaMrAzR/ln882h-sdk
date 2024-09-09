@@ -1782,11 +1782,6 @@
               <FileType>4</FileType>
               <FilePath>..\colink\lib\colink.lib</FilePath>
             </File>
-            <File>
-              <FileName>colink_debug.lib</FileName>
-              <FileType>4</FileType>
-              <FilePath>..\colink\lib\colink_debug.lib</FilePath>
-            </File>
           </Files>
         </Group>
         <Group>

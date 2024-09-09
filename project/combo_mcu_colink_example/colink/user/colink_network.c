@@ -21,7 +21,7 @@
 #include "usr_ctrl.h"
 
 
-static void colinkSendUpdateCB(int32_t error_code)
+static void colinkSendUpdateCB(int32_t error_code, uint32_t d_seq)
 {
     os_printf("colinkSendUpdateCB [%d]\r\n", error_code);
 
@@ -59,7 +59,7 @@ static void colinkRecvUpdate(char* data)
         else
         {
             Log_e("err net switch info...");
-			goto ExitErr1;
+            goto ExitErr1;
         }
     }
     else
@@ -71,6 +71,15 @@ static void colinkRecvUpdate(char* data)
 ExitErr1:
     cJSON_Delete(json_root);
     return;
+}
+
+static void colinkRecvUpdateWithSeq(char* data, char* sequence)
+{
+    os_printf("colinkRecvUpdateWithSeq\r\n");
+}
+static void colinkRecvtypeWithSeq(char* data, char* sequence)
+{
+    os_printf("colinkRecvtypeWithSeq\r\n");
 }
 
 static void colinkNotifyDevStatus(int32_t status)
@@ -90,7 +99,7 @@ static void colinkNotifyDevStatus(int32_t status)
         params = cJSON_CreateObject();
         item = cJSON_AddStringToObject(params, "fwVersion", VERSION);
         raw = cJSON_PrintUnformatted(params);
-				get_colink_mcu_handle()->cloud_indicate_led_on();
+        get_colink_mcu_handle()->cloud_indicate_led_on();
         if (!raw)
         {
             os_printf("cJSON_PrintUnformatted failed");
@@ -103,13 +112,18 @@ static void colinkNotifyDevStatus(int32_t status)
         colinkSendUpdate(raw);
         cJSON_Delete(params);
         cJSON_free(raw);
-		
-		colinkSendUTCRequest();
+
+        colinkSendUTCRequest();
     }
-		else if(status == DEVICE_OFFLINE)
-		{
-			get_colink_mcu_handle()->cloud_indicate_led_off();
-		}
+    else if(status == DEVICE_OFFLINE)
+    {
+        get_colink_mcu_handle()->cloud_indicate_led_off();
+    }
+}
+
+static void colinkRecvPowerDataGetCmd(char *data, char *seq)
+{
+    os_printf("colinkRecvPowerDataGetCmd\r\n");
 }
 
 static void colinkSendUTCRequestCB(int32_t error_code, char utc_str[])
@@ -124,6 +138,25 @@ static void colinkSendUTCRequestCB(int32_t error_code, char utc_str[])
 	get_colink_mcu_handle()->updat_timep(utc_str);
 }
 
+static void colinkSendQueryCB(int32_t error_code, char *params)
+{
+    os_printf("colinkSendQueryCB\r\n");
+}
+
+static void colinkRecvResetDispatchRequest(char *dispatchUrl, uint16_t dispatchPort)
+{
+    os_printf("colinkRecvResetDispatchRequest\r\n");
+}
+static void colinkRecvResetDispatchRegionRequest(char *region)
+{
+    os_printf("colinkRecvResetDispatchRegionRequest\r\n");
+}
+static void colinkNotifyDevEvent(int32_t event)
+{
+    os_printf("colinkNotifyDevEvent\r\n");
+}
+
+
 static void colinkProcessTask(void* pData)
 {
     int ret = 0;
@@ -131,8 +164,8 @@ static void colinkProcessTask(void* pData)
     ColinkDev *dev_data = NULL;
     ColinkEvent ev;
     ColinkLinkInfo colinkInfoCopy;
-	
-//	uint32_t colink_status=0;
+
+//  uint32_t colink_status=0;
 
     os_printf("colinkProcessTask\r\n");
 
@@ -143,17 +176,24 @@ static void colinkProcessTask(void* pData)
     if(dev_data == NULL)
     {
         os_printf("os_malloc err\r\n");
-		OS_Free(dev_data);
+        OS_Free(dev_data);
         vTaskDelete(NULL);
         return ;
     }
 
     ev.colinkRecvUpdateCb = colinkRecvUpdate;
-    ev.colinkSendUpdateCb = colinkSendUpdateCB;
+    ev.colinkRecvUpdateWithSeqCb = colinkRecvUpdateWithSeq;
+    ev.colinkRecvtypeWithSeqCb = colinkRecvtypeWithSeq;
     ev.colinkNotifyDevStatusCb = colinkNotifyDevStatus;
+    ev.colinkRecvPowerDataGetCmdCb = colinkRecvPowerDataGetCmd;
     ev.colinkUpgradeRequestCb = colinkUpgradeRequest;/**< 升级通知的回调 */
-	ev.colinkSendUTCRequestCb = colinkSendUTCRequestCB;
-	
+    ev.colinkSendUpdateCb = colinkSendUpdateCB;
+    ev.colinkSendUTCRequestCb = colinkSendUTCRequestCB;
+    ev.colinkSendQueryCb = colinkSendQueryCB;
+    ev.colinkRecvResetDispatchRequestCb = colinkRecvResetDispatchRequest;
+    ev.colinkRecvResetDispatchRegionRequestCb = colinkRecvResetDispatchRegionRequest;
+    ev.colinkNotifyDevEventCb = colinkNotifyDevEvent;
+
 #if 1
     if (KV_ERR_NONE != ln_kv_get((const char *)DEVICE_CONFIG_PARA, (void *)(&colinkInfoCopy), sizeof(colinkInfoCopy), &r_len)) {
         os_printf("ln_kv_get DEVICE_CONFIG_PARA error\r\n");
@@ -185,17 +225,19 @@ static void colinkProcessTask(void* pData)
     os_printf("domain: %s\r\n", dev_data->distor_domain);
     os_printf("port: %d\r\n", dev_data->distor_port);
 
+    dev_data->auto_replay_errorcode = true;
+
     colinkInit(dev_data, &ev);
 
     OS_Free(dev_data);
 
     while(1)
-    {	
+    {
         if(ret = colinkProcess())
         {
             os_printf("colinkProcess ret=%d\r\n", ret);
         }
-				
+
         vTaskDelay(50 / portTICK_RATE_MS);
     }
 
