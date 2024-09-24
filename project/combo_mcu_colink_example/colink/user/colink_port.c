@@ -123,6 +123,16 @@ static void colink_init(void *pDta)
 
 static bool colink_get_id_info(void)
 {
+#if 1
+    strcpy(get_colink_xcrypt_handle()->colinkId, "10024091a2");
+    strcpy(get_colink_xcrypt_handle()->colinkApikey, "578252e7-beaf-483d-9288-8532aec24941");
+    strcpy(get_colink_xcrypt_handle()->colinkChipid, "03f20d843d8754fe");
+
+    strcpy(get_colink_xcrypt_handle()->colinkBleName, BLE_NAME_PRE);
+    strcat(get_colink_xcrypt_handle()->colinkBleName, (char*)get_colink_xcrypt_handle()->colinkId);
+    strcpy(get_colink_xcrypt_handle()->colinkSoftapName, SOFTAP_NAME_PRE);
+    strcat(get_colink_xcrypt_handle()->colinkSoftapName, (char*)get_colink_xcrypt_handle()->colinkId);
+#else
 	size_t r_len = 0;
 	//read deviceId
 	if (!ln_kv_has_key((const char *)DEVICE_COLINK_ID))
@@ -163,7 +173,7 @@ static bool colink_get_id_info(void)
 		return false;
 	}
 	Log_i("ChipID: %s", get_colink_xcrypt_handle()->colinkChipid);
-	
+#endif
 	return true;
 }
 

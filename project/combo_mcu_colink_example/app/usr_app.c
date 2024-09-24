@@ -30,6 +30,8 @@
 #include "colink_port.h"
 #include "colink_xcrypt_driver_port.h"
 
+#include "colink_light_control.h"
+
 
 static OS_Thread_t g_usr_app_thread;
 #define USR_APP_TASK_STACK_SIZE   6*256 //Byte
@@ -40,6 +42,7 @@ static OS_Thread_t g_usr_app_thread;
 static OS_Thread_t g_temp_cal_thread;
 #define TEMP_APP_TASK_STACK_SIZE   4*256 //Byte
 #endif
+
 
 static void usr_app_task_entry(void *params)
 {
@@ -52,7 +55,6 @@ static void usr_app_task_entry(void *params)
 	ln_pm_always_clk_disable_select(CLK_G_I2S | CLK_G_WS2811 | CLK_G_SDIO | CLK_G_AES | CLK_G_SPI0 | CLK_G_SPI1 | CLK_G_ADV_TIMER);
 	
 	get_colink_handle()->start();
-	
 
     while(1)
     {
@@ -101,6 +103,8 @@ static void temp_cal_app_task_entry(void *params)
 
 void creat_usr_app_task(void)
 {
+    colink_light_control_init();
+
     if(OS_OK != OS_ThreadCreate(&g_usr_app_thread, "WifiUsrAPP", usr_app_task_entry, NULL, OS_PRIORITY_BELOW_NORMAL, USR_APP_TASK_STACK_SIZE)) {
         LN_ASSERT(1);
     }

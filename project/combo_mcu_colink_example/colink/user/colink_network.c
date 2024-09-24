@@ -15,6 +15,9 @@
 #include "colink_link.h"
 #include "colink_sysadapter.h"
 #include "colink_wifi_driver_port.h"
+#include "coolkit_light.h"
+#include "colink_json_parse.h"
+
 #include "ln_kv_api.h"
 
 #include "usr_app.h"
@@ -32,45 +35,7 @@ static void colinkRecvUpdate(char* data)
 {
     os_printf("colinkRecvUpdate [%s]", data);
 
-    cJSON *json_root = NULL;
-    cJSON *switch_p = NULL;
-
-    json_root = cJSON_Parse(data);
-
-    if (!json_root)
-    {
-        Log_e("parse json failed");
-        return;
-    }
-
-    switch_p = cJSON_GetObjectItem(json_root, "switch");
-    if (switch_p)
-    {
-        if(0 == colinkStrcmp(switch_p->valuestring, "on"))
-        {
-            Log_i("sever on instruction");
-            get_colink_mcu_handle()->switch_on();
-        }
-        else if(0 == colinkStrcmp(switch_p->valuestring, "off"))
-        {
-            Log_i("sever off instruction");
-            get_colink_mcu_handle()->switch_off();
-        }
-        else
-        {
-            Log_e("err net switch info...");
-            goto ExitErr1;
-        }
-    }
-    else
-    {
-        Log_e("can not find switch, parse json failed");
-        goto ExitErr1;
-    }
-
-ExitErr1:
-    cJSON_Delete(json_root);
-    return;
+    colink_net_json_parse(data);
 }
 
 static void colinkRecvUpdateWithSeq(char* data, char* sequence)
@@ -191,7 +156,8 @@ static void colinkProcessTask(void* pData)
     ev.colinkSendUTCRequestCb = colinkSendUTCRequestCB;
     ev.colinkSendQueryCb = colinkSendQueryCB;
     ev.colinkRecvResetDispatchRequestCb = colinkRecvResetDispatchRequest;
-    ev.colinkRecvResetDispatchRegionRequestCb = colinkRecvResetDispatchRegionRequest;
+    ev.colinkRecvResetDispatchRegionRequestCb
+ = colinkRecvResetDispatchRegionRequest;
     ev.colinkNotifyDevEventCb = colinkNotifyDevEvent;
 
 #if 1
