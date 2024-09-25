@@ -53,7 +53,11 @@ colink_item_entry_t colink_item_arr[] = {
     COLINK_CMD_ENTRY(timers),
 };
 
-static char **light_mode_str_map = {
+#define COLINK_CMD_MAP_SIZE         (sizeof(colink_item_arr)/sizeof(colink_item_entry_t))
+#define COLINK_LIGHT_MODE_MAP_SIZE  (12)
+
+const static char *light_mode_str_map[COLINK_LIGHT_MODE_MAP_SIZE] = {
+    "null",
     "white",
     "color",
     "bright",
@@ -68,20 +72,18 @@ static char **light_mode_str_map = {
 };
 
 
-#define COLINK_CMD_MAP_SIZE (sizeof(colink_item_arr)/sizeof(colink_item_entry_t))
-#define COLINK_LIGHT_MODE_MAP_SIZE (sizeof(light_mode_str_map)/sizeof(char *))
 
 static int colink_light_set_switch(cJSON *obj, char **response)
 {
     if(0 == colinkStrcmp(obj->valuestring, "on"))
     {
         Log_i("sever on instruction");
-        coolkitLightSetOnoff(1);
+        light_state_p.on_off = true;
     }
     else if(0 == colinkStrcmp(obj->valuestring, "off"))
     {
         Log_i("sever off instruction");
-        coolkitLightSetOnoff(0);;
+        light_state_p.on_off = false;
     }
 
     return 0;
@@ -94,8 +96,12 @@ static int colink_light_set_ltype(cJSON *obj, char **response)
         if(0 == colinkStrcmp(obj->valuestring, light_mode_str_map[i]))
         {
             light_state_p.mode = i;
+            Log_e("ltype %d", light_state_p.mode);
+            break;
         }
     }
+
+    return 0;
 }
 
 static int colink_light_set_white(cJSON *obj, char **response)
@@ -121,6 +127,7 @@ static int colink_light_set_white(cJSON *obj, char **response)
 
 static int colink_light_set_color(cJSON *obj, char **response)
 {
+    ColorMode *color = &light_state_p.color;
     cJSON *r = cJSON_GetObjectItem(obj, "r");
     cJSON *g = cJSON_GetObjectItem(obj, "g");
     cJSON *b = cJSON_GetObjectItem(obj, "b");
@@ -129,11 +136,11 @@ static int colink_light_set_color(cJSON *obj, char **response)
 
     if(r && g && b && br)
     {
-        light_state_p.color.r = r->valueint;
-        light_state_p.color.g = g->valueint;
-        light_state_p.color.b = b->valueint;
-        light_state_p.color.br = br->valueint;
-        Log_e("r %d, g %d, b %d, br %d", r->valueint, g->valueint, b->valueint, br->valueint);
+        color->r = r->valueint;
+        color->g = g->valueint;
+        color->b = b->valueint;
+        color->br = br->valueint;
+        Log_e("r %d, g %d, b %d, br %d", color->r, color->g, color->b, color->br);
     }
     else
     {

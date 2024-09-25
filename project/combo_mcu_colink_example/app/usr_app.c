@@ -51,15 +51,15 @@ static void usr_app_task_entry(void *params)
     ln_pm_sleep_mode_set(ACTIVE);
 
     wifi_manager_init();
-	
-	ln_pm_always_clk_disable_select(CLK_G_I2S | CLK_G_WS2811 | CLK_G_SDIO | CLK_G_AES | CLK_G_SPI0 | CLK_G_SPI1 | CLK_G_ADV_TIMER);
-	
-	get_colink_handle()->start();
+
+    ln_pm_always_clk_disable_select(CLK_G_I2S | CLK_G_WS2811 | CLK_G_SDIO | CLK_G_AES | CLK_G_SPI0 | CLK_G_SPI1 | CLK_G_ADV_TIMER);
+
+    get_colink_handle()->start();
 
     while(1)
     {
         OS_MsDelay(5000);
-		Log_i("Free heap: %d",OS_GetFreeHeapSize());
+        Log_i("Free heap: %d",OS_GetFreeHeapSize());
     }
 }
 

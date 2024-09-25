@@ -59,9 +59,6 @@ static usr_colink_rgb_test()
 {
     log_printf("coolkit light lib test start!!\r\n");
 
-    coolkitLightSetOnoff(1);
-
-#if 0
     /**< The following is the test code. For device functions, refer to the actual requirements document */ 
     coolkitLightSetOnoff(1);
     //coolkitLightGetState(&light_state_p);
@@ -231,7 +228,6 @@ static usr_colink_rgb_test()
     log_printf("rhythm mode!\r\n");
     OS_MsDelay(5000);
     coolkitLightSetRhythmMode(100, 255, 255, 100);
-#endif
     /**< The configuration item is restored to factory Settings */
     // coolkitLightSetDefault();
 
@@ -245,9 +241,10 @@ static void colink_light_app_task_entry(void *params)
     {
         log_printf("init ok\r\n");
         coolkitLightGetState(&light_state_p);
+        coolkitLightSetOnoff(light_state_p.on_off);
     }
 
-    usr_colink_rgb_test();
+    //usr_colink_rgb_test();
 
     while(1)
     {
@@ -258,6 +255,12 @@ static void colink_light_app_task_entry(void *params)
 int colink_light_update(void)
 {
     LightState *p = &light_state_p;
+    log_printf("colink_light_update onoff:%d,mode %d\r\n",p->on_off, p->mode);
+
+    coolkitLightSetOnoff(p->on_off);
+    if(!p->on_off)
+        return 0;
+
     switch (p->mode)
     {
         case LIGHT_MODE_WHITE:

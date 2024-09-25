@@ -8,26 +8,29 @@
 
 int8_t lnFlashReadData(uint8_t * data, uint32_t len)
 {
-    // if (data == NULL)
-    // {
-    //     return -1;
-    // }
+    if (data == NULL)
+    {
+        return -1;
+    }
 
-    // return hal_flash_read(LIIGHT_INFO_FLASH_ADDRESS, len, (uint8_t *)data);
+#if (defined(FLASH_XIP) && (FLASH_XIP == 1))
+    hal_flash_read_by_cache(LIIGHT_INFO_FLASH_ADDRESS, len, data);
+#else
+    hal_flash_read(LIIGHT_INFO_FLASH_ADDRESS, len, buf);
+#endif
 
     return 0;
 }
 
 int8_t lnFlashWriteData(uint8_t * data, uint32_t len)
 {
-    // if (data == NULL)
-    // {
-    //     return -1;
-    // }
-    
-    // hal_flash_erase(LIIGHT_INFO_FLASH_ADDRESS, LIGHT_SECTOR_SIZE_4KB);
-    // return hal_flash_program(LIIGHT_INFO_FLASH_ADDRESS, len, (uint8_t *)data);
-    return 0;
+    if (data == NULL)
+    {
+     return -1;
+    }
+
+    hal_flash_erase(LIIGHT_INFO_FLASH_ADDRESS, LIGHT_SECTOR_SIZE_4KB);
+    return hal_flash_program(LIIGHT_INFO_FLASH_ADDRESS, len, (uint8_t *)data);
 }
 
 void lnFlashInit(void)
