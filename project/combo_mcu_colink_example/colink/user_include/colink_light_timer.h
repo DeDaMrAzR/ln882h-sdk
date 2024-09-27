@@ -1,0 +1,4 @@
+#ifndef COLINK_LIGHT_TIMER_H
+#define COLINK_LIGHT_TIMER_H
+
+#endif
