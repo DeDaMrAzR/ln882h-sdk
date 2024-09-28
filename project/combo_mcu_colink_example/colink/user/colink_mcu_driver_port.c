@@ -493,7 +493,7 @@ static void ln_update_timep(char* _time)
 	
 	//start timep scan
 	ln_start_timep_scan();
-	
+
 	//update timep
 	get_colink_mcu_handle()->timep = (uint32_t)mktime(&p);
 	Log_i("update timep: %d",get_colink_mcu_handle()->timep);

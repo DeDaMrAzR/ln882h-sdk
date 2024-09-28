@@ -5,6 +5,7 @@
 #include "usr_ctrl.h"
 
 #include "coolkit_light.h"
+#include "colink_light_timer.h"
 
 
 typedef struct
@@ -276,8 +277,9 @@ static int colink_light_set_colorful(cJSON *obj, LightState *state)
 
 static int colink_app_set_timers(cJSON *obj)
 {
-    cJSON *json_root = NULL;
+    cJSON *json_root = obj;
     cJSON *timers_p = NULL;
+    cJSON *mId = NULL;
     cJSON *one_timer_p = NULL;
     cJSON *timer_do_p = NULL;
     cJSON *timer_startDo_p = NULL;
@@ -286,60 +288,103 @@ static int colink_app_set_timers(cJSON *obj)
     uint8_t timer_num = 0;
     uint8_t i = 0;
     LightState state;
+    colink_light_timer cfg_timer;
+    bool find = false;
 
-    json_root = obj;
     if (!json_root)
     {
         colinkPrintf("parse json failed\r\n");
-        return -1;
+        return find;
     }
     timers_p = cJSON_GetObjectItem(json_root, "timers");
-    if (timers_p)
-    {
-        timer_num = cJSON_GetArraySize(timers_p);
-        for (i = 0; i < timer_num; i++)
-        {
-            one_timer_p = cJSON_GetArrayItem(timers_p, i);
-            json_temp_p = cJSON_GetObjectItem(one_timer_p, "type");
-            if (!colinkStrcmp(json_temp_p->valuestring, "once"))
-            {
-                colinkPrintf("timer type: once\r\n");
-                timer_do_p = cJSON_GetObjectItem(one_timer_p, "do");
-                colink_light_control_parse(timer_do_p, &state);
-                json_temp_p = cJSON_GetObjectItem(timer_do_p, "switch");
-                colinkPrintf("timer do: switch %s\r\n", json_temp_p->valuestring);
-            }
-            else if (!colinkStrcmp(json_temp_p->valuestring, "repeat"))
-            {
-                colinkPrintf("timer type: repeat\r\n");
-                timer_do_p = cJSON_GetObjectItem(one_timer_p, "do");
-                json_temp_p = cJSON_GetObjectItem(timer_do_p, "switch");
-                colinkPrintf("timer do: switch %s\r\n", json_temp_p->valuestring);
-            } 
-            else if (!colinkStrcmp(json_temp_p->valuestring, "duration"))
-            {
-                colinkPrintf("timer type: duration\r\n");
-                timer_startDo_p = cJSON_GetObjectItem(one_timer_p, "startDo");
-                json_temp_p = cJSON_GetObjectItem(timer_startDo_p, "switch");
 
-                colinkPrintf("timer start do: switch %s\r\n", json_temp_p->valuestring);
-                timer_endDo_p = cJSON_GetObjectItem(one_timer_p, "endDo");
-                json_temp_p = cJSON_GetObjectItem(timer_endDo_p, "switch");
-                colinkPrintf("timer end do: switch %s\r\n", json_temp_p->valuestring);
-            }
-            json_temp_p = cJSON_GetObjectItem(one_timer_p, "enabled");
-            colinkPrintf("timer enable: %d\r\n", json_temp_p->valueint);
-            json_temp_p = cJSON_GetObjectItem(one_timer_p, "at");
-            colinkPrintf("timer at: %s\r\n", json_temp_p->valuestring);
-        }
+    if (!timers_p)
+    {
+        colinkPrintf("no timer item\r\n");
+        return find;
     }
 
-    return 0;
+    timer_num = cJSON_GetArraySize(timers_p);
+    if(timer_num) {
+        find = true;
+    }
+
+    for (i = 0; i < timer_num; i++)
+    {
+        memset(&cfg_timer, 0, sizeof(cfg_timer));
+        one_timer_p = cJSON_GetArrayItem(timers_p, i);
+
+        mId = cJSON_GetObjectItem(one_timer_p, "mId");
+        strcpy(cfg_timer.mid, mId->valuestring);
+        colinkPrintf("timer mid: %s\r\n", mId->valuestring);
+
+        json_temp_p = cJSON_GetObjectItem(one_timer_p, "enabled");
+        cfg_timer.enable = json_temp_p->valueint;
+        colinkPrintf("timer enable: %d\r\n", cfg_timer.enable);
+
+        json_temp_p = cJSON_GetObjectItem(one_timer_p, "type");
+        if (!colinkStrcmp(json_temp_p->valuestring, "once"))
+        {
+            colinkPrintf("timer type: once\r\n");
+            cfg_timer.type = 0;
+            timer_do_p = cJSON_GetObjectItem(one_timer_p, "do");
+            colink_light_control_parse(timer_do_p, &state);
+            colink_light_state_ntoh(&state, &cfg_timer.light);
+
+            json_temp_p = cJSON_GetObjectItem(timer_do_p, "switch");
+            colinkPrintf("timer do: switch %s\r\n", json_temp_p->valuestring);
+            if(0 == colinkStrcmp(json_temp_p->valuestring, "on"))
+            {
+                cfg_timer.enable = true;
+            }
+            else if(0 == colinkStrcmp(json_temp_p->valuestring, "off"))
+            {
+                cfg_timer.enable = false;
+            }
+        }
+        else if (!colinkStrcmp(json_temp_p->valuestring, "repeat"))
+        {
+            colinkPrintf("timer type: repeat\r\n");
+            cfg_timer.type = 1;
+            timer_do_p = cJSON_GetObjectItem(one_timer_p, "do");
+            colink_light_control_parse(timer_do_p, &state);
+            colink_light_state_ntoh(&state, &cfg_timer.light);
+            json_temp_p = cJSON_GetObjectItem(timer_do_p, "switch");
+            colinkPrintf("timer do: switch %s\r\n", json_temp_p->valuestring);
+            if(0 == colinkStrcmp(json_temp_p->valuestring, "on"))
+            {
+                cfg_timer.enable = true;
+            }
+            else if(0 == colinkStrcmp(json_temp_p->valuestring, "off"))
+            {
+                cfg_timer.enable = false;
+            }
+        }
+        else if (!colinkStrcmp(json_temp_p->valuestring, "duration"))
+        {
+            colinkPrintf("timer type: duration\r\n");
+            cfg_timer.type = 2;
+            timer_startDo_p = cJSON_GetObjectItem(one_timer_p, "startDo");
+            json_temp_p = cJSON_GetObjectItem(timer_startDo_p, "switch");
+
+            colinkPrintf("timer start do: switch %s\r\n", json_temp_p->valuestring);
+            timer_endDo_p = cJSON_GetObjectItem(one_timer_p, "endDo");
+            json_temp_p = cJSON_GetObjectItem(timer_endDo_p, "switch");
+            colinkPrintf("timer end do: switch %s\r\n", json_temp_p->valuestring);
+        }
+        json_temp_p = cJSON_GetObjectItem(one_timer_p, "at");
+        colink_light_parse_time(json_temp_p->valuestring, &cfg_timer);
+        colink_light_tmr_insert(&cfg_timer);
+        colinkPrintf("timer at: %d\r\n", cfg_timer.time);
+    }
+
+    return find;
 }
 
 static int colink_app_set_lightScenes(cJSON *obj)
 {
 
+    return 0;
 }
 
 static int colink_light_control_parse(cJSON *obj, LightState *state)
@@ -364,8 +409,6 @@ static int colink_light_control_parse(cJSON *obj, LightState *state)
 int colink_net_json_parse(char *data)
 {
     cJSON *json_root = NULL;
-    cJSON *item_obj = NULL;
-    int find = false;
     LightState state = light_state_p;
 
     json_root = cJSON_Parse(data);
@@ -378,9 +421,9 @@ int colink_net_json_parse(char *data)
     if(colink_light_control_parse(json_root, &state)) {
         light_state_p = state;
         colink_light_update();
-    } else if(item_obj = cJSON_GetObjectItem(json_root, "timer")) {
-
-    } else if(item_obj = cJSON_GetObjectItem(json_root, "lightScenes")) {
+    } else if(colink_app_set_timers(json_root)) {
+        colink_light_tmr_save();
+    } else if(colink_app_set_lightScenes(json_root)) {
 
     } else{
     }

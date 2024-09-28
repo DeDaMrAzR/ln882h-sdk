@@ -31,6 +31,7 @@
 #include "colink_xcrypt_driver_port.h"
 
 #include "colink_light_control.h"
+#include "colink_light_timer.h"
 
 
 static OS_Thread_t g_usr_app_thread;
@@ -103,6 +104,7 @@ static void temp_cal_app_task_entry(void *params)
 
 void creat_usr_app_task(void)
 {
+    colink_light_timer_init();
     colink_light_control_init();
 
     if(OS_OK != OS_ThreadCreate(&g_usr_app_thread, "WifiUsrAPP", usr_app_task_entry, NULL, OS_PRIORITY_BELOW_NORMAL, USR_APP_TASK_STACK_SIZE)) {

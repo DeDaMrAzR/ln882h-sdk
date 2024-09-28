@@ -1802,6 +1802,11 @@
               <FileType>1</FileType>
               <FilePath>..\colink\user\colink_light_control.c</FilePath>
             </File>
+            <File>
+              <FileName>colink_light_timer.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\colink\user\colink_light_timer.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>

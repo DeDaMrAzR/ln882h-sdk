@@ -46,10 +46,13 @@ typedef enum
 #define DEVICE_COLINK_ID				{"kv_device_colink_id"}
 #define DEVICE_COLINK_APIKEY			{"kv_device_colink_apikey"}
 #define DEVICE_COLINK_CHIPID			{"kv_device_colink_chipid"}
+#define DEVICE_COLINK_TIMR_NUM  		("kv_device_colink_timer_num")
 
 #define DEVICE_CONFIG_PARA  			("kv_device_config_parameter")
 #define DEVICE_MATCH_MODE_PARA  		("kv_device_match_mode_parameter")
 #define	DEVICE_POWERON_SWITCH_COUNT		("kv_device_poweron_switch_count")
 #define DEVICE_POWERON_RESET_WITHIN_3S	("kv_device_poweron_reset_within_3s")
+
+
 
 #endif /* #ifndef __COLINK_DEFINE_H__ */

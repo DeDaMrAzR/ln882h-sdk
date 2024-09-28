@@ -7,7 +7,6 @@
 #include "coolkit_light.h"
 #include "colink_light_control.h"
 
-
 static OS_Thread_t g_light_ctl_thread;
 
 CoolkitLightInfo light_info_p = {
