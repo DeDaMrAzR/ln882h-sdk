@@ -8,6 +8,13 @@
 #include "colink_light_control.h"
 
 static OS_Thread_t g_light_ctl_thread;
+static OS_Queue_t g_light_ctl_queue;
+typedef struct
+{
+    uint16_t  id;
+    uint16_t  len;
+    void     *msg;
+} colink_light_msg_t;
 
 CoolkitLightInfo light_info_p = {
     .device_type = DEVICE_INIT_TYPE,
@@ -232,28 +239,9 @@ static usr_colink_rgb_test()
 
 }
 
-static void colink_light_app_task_entry(void *params)
+static int colink_light_update(void)
 {
-    LN_UNUSED(params);
-
-    if (ERROR_CODE_SUCCESS == coolkitLghtInit(light_info_p))
-    {
-        log_printf("init ok\r\n");
-        coolkitLightGetState(&light_state_p);
-        coolkitLightSetOnoff(light_state_p.on_off);
-    }
-
-    //usr_colink_rgb_test();
-
-    while(1)
-    {
-        OS_MsDelay(5000);
-    }
-}
-
-int colink_light_update(void)
-{
-    LightState *p = &light_state_p;
+    LightState *p = colink_light_get_state();
     log_printf("colink_light_update onoff:%d,mode %d\r\n",p->on_off, p->mode);
 
     coolkitLightSetOnoff(p->on_off);
@@ -387,9 +375,60 @@ int colink_light_update(void)
 
 }
 
+static void colink_light_app_task_entry(void *params)
+{
+    LN_UNUSED(params);
+    colink_light_msg_t msg;
+
+    if (ERROR_CODE_SUCCESS == coolkitLghtInit(light_info_p))
+    {
+        log_printf("init ok\r\n");
+        coolkitLightGetState(&light_state_p);
+        coolkitLightSetOnoff(light_state_p.on_off);
+    }
+
+    //usr_colink_rgb_test();
+
+    while(1)
+    {
+        if(OS_OK == OS_QueueReceive(&g_light_ctl_queue, (void *)&msg, OS_WAIT_FOREVER))
+        {
+            switch (msg.id)
+            {
+                case COLINK_LIGHT_MSG_UPDATE:
+                {
+                    colink_light_update();
+                }
+                    break;
+                default:
+                    break;
+            }
+        }
+    }
+}
+
+void colink_light_msg_send(uint16_t msg_id, void *msg, uint16_t length)
+{
+    colink_light_msg_t light_msg;
+    light_msg.id = msg_id;
+    light_msg.len = length;
+    light_msg.msg = msg;
+    OS_QueueSend(&g_light_ctl_queue, &light_msg, OS_WAIT_FOREVER);
+}
+
+LightState *colink_light_get_state(void)
+{
+    return &light_state_p;
+}
+
 int colink_light_control_init(void)
 {
-    if(OS_OK != OS_ThreadCreate(&g_light_ctl_thread, "ColinkLightAPP", colink_light_app_task_entry, NULL, OS_PRIORITY_BELOW_NORMAL, 4 * 1024)) {
+    if(OS_OK != OS_ThreadCreate(&g_light_ctl_thread, "ColinkLightAPP", colink_light_app_task_entry, NULL, OS_PRIORITY_BELOW_NORMAL, 4 * 1024))
+    {
+        LN_ASSERT(1);
+    }
+    if(OS_OK != OS_QueueCreate(&g_light_ctl_queue, 24, sizeof(colink_light_msg_t)))
+    {
         LN_ASSERT(1);
     }
 

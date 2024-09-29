@@ -21,13 +21,19 @@ typedef enum
 
 #define DEVICE_CONFIG_START_SEC (0x37C)
 
-#define MODEL			"CK-BL602-IIC-ABC-04 136"
-#define VERSION			"3.4.0"
+#define MODEL			"LN-882-GL"
+#define VERSION			"3.3.9"
+
+#define COLINK_USE_TEST_KEY             1
+#define COLINK_TEST_PID                 "100243eaf6"
+#define COLINK_TEST_APIKEY              "749a8aca-85f7-4f67-a069-a88e4696b9d7"
+#define COLINK_TEST_CHIPID              "03f20d845a8754fe"
+
 
 #define SDK_VERSION		"git-a26d881cb35261b001ed86b1fec75731796e6933"
 
 #ifndef COLINK_MDNS_SUPPORT
-#define COLINK_MDNS_SUPPORT			0
+#define COLINK_MDNS_SUPPORT         1
 #endif
 
 #define LOCAL_IP		"10.10.7.1" //192.168.1.1   10.10.7.1

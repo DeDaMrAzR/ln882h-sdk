@@ -22,30 +22,7 @@
 static OS_Timer_t s_lightTmr;
 int tmr_num = 0;
 static colinkList light_tmr_list;
-extern LightState light_state_p;
-#if 0
-typedef struct {
-    tmr_node_t          *next;
-    colink_light_timer  *tmr;
-} tmr_node_t;
 
-typedef struct {
-    tmr_node_t *next;
-    int node_num;
-} tmr_list_head_t;
-
-static tmr_list_head_t light_tmr_list = {NULL, 0};
-
-int colink_light_tmr_list_add(void)
-{
-    tmr_node_t *prev = light_tmr_list;
-    tmr_node_t *next = light_tmr_list->next;
-    for(; NULL != next; prev = next,next = next->next)
-    {
-        node->tmr = colinkMalloc(sizeof(colink_light_timer));
-    }
-}
-#endif
 
 int colink_light_tmr_save(void)
 {
@@ -244,7 +221,7 @@ static void colink_light_tmr_cb(void *arg)
         {
             ListNode *node = colinkListGetNodeFromIndex(&light_tmr_list, i);
             timer = (colink_light_timer *)node->pbase;
-            Log_e("timer enable %d\r\n", timer->enable);
+            Log_e("timer mid %s,enable %d\r\n", timer->mid, timer->enable);
 
             if(!timer->enable)
                 continue;
@@ -258,18 +235,20 @@ static void colink_light_tmr_cb(void *arg)
                     /*超时需要在一分钟以内，防止机器关机之后，重启直接超过定时时间执行*/
                     if((timer->time+60) > local_timep)
                     {
-                        colink_light_state_hton(&timer->light, &light_state_p);
-                        colink_light_update();
+                        LightState *p_state = colink_light_get_state();
+                        colink_light_state_hton(&timer->light, p_state);
+                        colink_light_msg_send(COLINK_LIGHT_MSG_UPDATE, NULL, 0);
                     }
                 }
             } else if(COLINK_LIGHT_TIMER_REPEAT == timer->type) {
                 Log_e("period 0x%02x, hour %d,min %d\r\n",timer->period, (timer->time>>8&0xff), timer->time&0xff);
                 if(timer->period & (1ul << p->tm_wday)
-                            && p->tm_hour == (timer->time >> 8 & 0xff)
-                            && p->tm_min == (timer->time & 0xff)) {
-                    colink_light_state_hton(&timer->light, &light_state_p);
+                                && p->tm_hour == (timer->time >> 8 & 0xff)
+                                && p->tm_min == (timer->time & 0xff)) {
+                    LightState *p_state = colink_light_get_state();
+                    colink_light_state_hton(&timer->light, p_state);
                     if(!(timer->period & 0x80))
-                        colink_light_update();
+                        colink_light_msg_send(COLINK_LIGHT_MSG_UPDATE, NULL, 0);
                     timer->period |= 0x80;
                 } else {
                     timer->period &= 0x7f;

@@ -477,14 +477,23 @@ static void ln_wifi_stop(void)
 	get_colink_wifi_handle()->bWifiInited = false;
 }
 
+const char *mdns_txt_record = 
+    "txttvers=1\r\n"
+    "id=100243eaf6\r\n"
+    "type=1\r\n"
+    "apivers=1.1.4\r\n"
+    "encrypt=false\r\n"
+    "data1=03f20d845a8754fe\r\n";
+
 #if LWIP_MDNS_RESPONDER
 static void
 srv_txt(struct mdns_service *service, void *txt_userdata)
 {
   err_t res;
   LWIP_UNUSED_ARG(txt_userdata);
-  
-  res = mdns_resp_add_service_txtitem(service, "path=/", 6);
+  LWIP_PLATFORM_DIAG(("mdns txt_userdata: %s\n",txt_userdata));
+
+  res = mdns_resp_add_service_txtitem(service, "path=/", strlen("path=/"));
   LWIP_ERROR("mdns add service txt failed\n", (res == ERR_OK), return);
 }
 #endif
@@ -502,8 +511,8 @@ void ln_mdns_init(void)
 #if LWIP_MDNS_RESPONDER
   mdns_resp_register_name_result_cb(mdns_example_report);
   mdns_resp_init();
-  mdns_resp_add_netif(netif_default, "lwip", 3600);
-  mdns_resp_add_service(netif_default, "myweb", "_http", DNSSD_PROTO_TCP, 8081, 3600, srv_txt, NULL);
+  mdns_resp_add_netif(netif_default, "eWeLink_100243eaf6", 3600);
+  mdns_resp_add_service(netif_default, "eWeLink_100243eaf6", "_ewelink._tcp", DNSSD_PROTO_TCP, 8081, 3600, srv_txt, &mdns_txt_record);
   mdns_resp_announce(netif_default);
 #endif
 }

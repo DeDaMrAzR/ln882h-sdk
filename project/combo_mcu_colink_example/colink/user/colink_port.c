@@ -123,10 +123,10 @@ static void colink_init(void *pDta)
 
 static bool colink_get_id_info(void)
 {
-#if 1
-    strcpy(get_colink_xcrypt_handle()->colinkId, "10024091a2");
-    strcpy(get_colink_xcrypt_handle()->colinkApikey, "578252e7-beaf-483d-9288-8532aec24941");
-    strcpy(get_colink_xcrypt_handle()->colinkChipid, "03f20d843d8754fe");
+#ifdef COLINK_USE_TEST_KEY
+    strcpy(get_colink_xcrypt_handle()->colinkId, COLINK_TEST_PID);
+    strcpy(get_colink_xcrypt_handle()->colinkApikey, COLINK_TEST_APIKEY);
+    strcpy(get_colink_xcrypt_handle()->colinkChipid, COLINK_TEST_CHIPID);
 
     strcpy(get_colink_xcrypt_handle()->colinkBleName, BLE_NAME_PRE);
     strcat(get_colink_xcrypt_handle()->colinkBleName, (char*)get_colink_xcrypt_handle()->colinkId);

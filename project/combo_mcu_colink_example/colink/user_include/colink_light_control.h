@@ -3,8 +3,13 @@
 
 #include "coolkit_light.h"
 
+enum {
+    COLINK_LIGHT_MSG_UPDATE,
+    COLINK_LIGHT_MSG_MAX
+};
 
-int colink_light_update(void);
+LightState *colink_light_get_state(void);
+void colink_light_msg_send(uint16_t msg_id, void *msg, uint16_t length);
 int colink_light_control_init(void);
 
 #endif
