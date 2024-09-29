@@ -17,11 +17,35 @@
 
 #define LIIGHT_TIMER_FLASH_ADDRESS          (USER_SPACE_OFFSET + 104 * 1024)
 #define LIGHT_SECTOR_SIZE_4KB               (1024 * 4)
+#define LIGHT_TIMER_MAX_NUM                 (LIGHT_SECTOR_SIZE_4KB / sizeof(colink_light_timer))
 
 static OS_Timer_t s_lightTmr;
 int tmr_num = 0;
 static colinkList light_tmr_list;
 extern LightState light_state_p;
+#if 0
+typedef struct {
+    tmr_node_t          *next;
+    colink_light_timer  *tmr;
+} tmr_node_t;
+
+typedef struct {
+    tmr_node_t *next;
+    int node_num;
+} tmr_list_head_t;
+
+static tmr_list_head_t light_tmr_list = {NULL, 0};
+
+int colink_light_tmr_list_add(void)
+{
+    tmr_node_t *prev = light_tmr_list;
+    tmr_node_t *next = light_tmr_list->next;
+    for(; NULL != next; prev = next,next = next->next)
+    {
+        node->tmr = colinkMalloc(sizeof(colink_light_timer));
+    }
+}
+#endif
 
 int colink_light_tmr_save(void)
 {
@@ -29,11 +53,13 @@ int colink_light_tmr_save(void)
     size_t size = 0;
     if(light_tmr_list.node_num > 0)
     {
+        if(num > LIGHT_TIMER_MAX_NUM)
+            num = LIGHT_TIMER_MAX_NUM;
         colink_light_timer *timer = colinkMalloc(sizeof(colink_light_timer)*num);
 
         for(int i=0; i<num;i++)
         {
-            ListNode *node = colinkListGetNodeFromIndex(&light_tmr_list, i+1);
+            ListNode *node = colinkListGetNodeFromIndex(&light_tmr_list, i);
             timer[i] = *((colink_light_timer *)node->pbase);
         }
 
@@ -60,6 +86,9 @@ int colink_light_tmr_load(void)
 
     ln_kv_get(DEVICE_COLINK_TIMR_NUM, &num, sizeof(num), &size);
 
+    if(!num)
+        return -1;
+
     timer = colinkMalloc(sizeof(colink_light_timer)*num);
 #if (defined(FLASH_XIP) && (FLASH_XIP == 1))
         hal_flash_read_by_cache(LIIGHT_TIMER_FLASH_ADDRESS, sizeof(colink_light_timer)*num, timer);
@@ -78,11 +107,40 @@ int colink_light_tmr_load(void)
     colinkFree(timer);
 }
 
+int colink_light_tmr_factory_reset(void)
+{
+    int num = light_tmr_list.node_num;
+    for(int i=0; i<num;i++)
+    {
+        ListNode *p_node = colinkListGetNodeFromIndex(&light_tmr_list, num-i-1);
+        colinkListDelNode(&light_tmr_list, p_node);
+    }
+    num = 0;
+
+    ln_kv_set(DEVICE_COLINK_TIMR_NUM, &num, sizeof(num));
+    hal_flash_erase(LIIGHT_TIMER_FLASH_ADDRESS, LIGHT_SECTOR_SIZE_4KB);
+
+    return 0;
+}
+
+int colink_light_tmr_clear(void)
+{
+    int num = light_tmr_list.node_num;
+    for(int i=0; i<num;i++)
+    {
+        ListNode *p_node = colinkListGetNodeFromIndex(&light_tmr_list, num-i-1);
+        colinkListDelNode(&light_tmr_list, p_node);
+    }
+    Log_e("colink_light_tmr_clear,num %d\r\n",light_tmr_list.node_num);
+
+    return 0;
+}
+
 int colink_light_tmr_insert(colink_light_timer *timer)
 {
     bool find = false;
 
-    if(light_tmr_list.node_num > 0)
+    /*if(light_tmr_list.node_num > 0)
     {
         colink_light_timer *t_timer = NULL;
 
@@ -93,6 +151,7 @@ int colink_light_tmr_insert(colink_light_timer *timer)
             if(!colinkStrcmp(timer->mid, t_timer->mid))
             {
                 find = true;
+                Log_e("find timer %s\r\n",t_timer->mid);
                 if(!timer->enable) {
                     colinkListDelNode(&light_tmr_list, p_node);
                 } else {
@@ -101,14 +160,15 @@ int colink_light_tmr_insert(colink_light_timer *timer)
             }
         }
     }
-    if(!find)
+    if(!find)*/
+    if(light_tmr_list.node_num < (LIGHT_TIMER_MAX_NUM-1))
     {
         ListNode node;
         node.pbase = timer;
         node.size = sizeof(colink_light_timer);
         colinkListAddNode(&light_tmr_list, &node);
     }
-    Log_e("colink_light_tmr_insert\r\n");
+    Log_e("colink_light_tmr_insert,num %d\r\n",light_tmr_list.node_num);
 }
 
 
@@ -116,7 +176,7 @@ void colink_light_parse_time(char *time, colink_light_timer *state)
 {
     char *pch;
 
-    if(0 == state->type) {
+    if(COLINK_LIGHT_TIMER_ONCE == state->type) {
         struct tm p;
         //parse time
         pch = strtok(time,"ZT.-:");
@@ -140,8 +200,9 @@ void colink_light_parse_time(char *time, colink_light_timer *state)
 
         //update timep
         state->time = (uint32_t)mktime(&p);
-    } else if(1 == state->type) {
+    } else if(COLINK_LIGHT_TIMER_REPEAT == state->type) {
         char *week  = strstr(time, " * * ") + strlen(" * * ");
+
         pch = strtok(time," ");
         uint8_t min = atoi(pch);
         state->time |= min;
@@ -157,18 +218,23 @@ void colink_light_parse_time(char *time, colink_light_timer *state)
                 state->period |= 1ul << n;
             }
         }
-
-        Log_e("tm:%0x,%d\r\n",state->time, state->period);
+        Log_e("week %s,period 0x%02x\r\n",week, state->period);
+        Log_e("hour:%d,min %d\r\n", (state->time>>8 & 0xff), (state->time & 0xff));
     }
 }
 
 static void colink_light_tmr_cb(void *arg)
 {
     struct tm *p;
-    Log_i("update timep: %d",get_colink_mcu_handle()->timep);
+    uint32_t local_timep = get_colink_mcu_handle()->timep;
 
-    p = localtime(&get_colink_mcu_handle()->timep);
-    Log_e("ln_update_timep tm:%d,%d,%d\r\n",p->tm_wday, p->tm_hour ,p->tm_min);
+    p = localtime(&local_timep);
+
+    Log_e("timep %d, tm:%d,%d,%d\r\n",local_timep, p->tm_wday, p->tm_hour ,p->tm_min);
+    Log_e("timer count %d\r\n",light_tmr_list.node_num);
+
+    if(!local_timep)
+        return;
 
     if(light_tmr_list.node_num > 0)
     {
@@ -176,23 +242,37 @@ static void colink_light_tmr_cb(void *arg)
 
         for(int i=0; i<light_tmr_list.node_num;i++)
         {
-            ListNode *node = colinkListGetNodeFromIndex(&light_tmr_list, i+1);
+            ListNode *node = colinkListGetNodeFromIndex(&light_tmr_list, i);
             timer = (colink_light_timer *)node->pbase;
+            Log_e("timer enable %d\r\n", timer->enable);
 
-            if(0 == timer->type) {
-                if(get_colink_mcu_handle()->timep >= timer->time)
+            if(!timer->enable)
+                continue;
+
+            if(COLINK_LIGHT_TIMER_ONCE == timer->type) {
+                Log_e("timep %d,time %d\r\n",local_timep, timer->time);
+                if(local_timep >= timer->time)
                 {
-                    colink_light_state_hton(&timer->light, &light_state_p);
-                    colinkListDelNode(&light_tmr_list, node);
-                    colink_light_update();
+                    //colinkListDelNode(&light_tmr_list, node);
+                    timer->enable = 0;
+                    /*超时需要在一分钟以内，防止机器关机之后，重启直接超过定时时间执行*/
+                    if((timer->time+60) > local_timep)
+                    {
+                        colink_light_state_hton(&timer->light, &light_state_p);
+                        colink_light_update();
+                    }
                 }
-            } else if(1 == timer->type) {
+            } else if(COLINK_LIGHT_TIMER_REPEAT == timer->type) {
+                Log_e("period 0x%02x, hour %d,min %d\r\n",timer->period, (timer->time>>8&0xff), timer->time&0xff);
                 if(timer->period & (1ul << p->tm_wday)
-                        && p->tm_hour == (timer->time >> 8 & 0xff)
-                        && p->tm_min == (timer->time & 0xff))
-                {
+                            && p->tm_hour == (timer->time >> 8 & 0xff)
+                            && p->tm_min == (timer->time & 0xff)) {
                     colink_light_state_hton(&timer->light, &light_state_p);
-                    colink_light_update();
+                    if(!(timer->period & 0x80))
+                        colink_light_update();
+                    timer->period |= 0x80;
+                } else {
+                    timer->period &= 0x7f;
                 }
             }
         }
@@ -508,6 +588,7 @@ void colink_light_state_ntoh(LightState *src, timerLightState *dst)
 void colink_light_timer_init(void)
 {
     colinkListInit(&light_tmr_list, 100);
+    Log_e("light_tmr_list count %d",light_tmr_list.node_num);
 
     colink_light_tmr_load();
 

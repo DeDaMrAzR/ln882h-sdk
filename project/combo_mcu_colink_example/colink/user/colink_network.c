@@ -53,6 +53,7 @@ static void colinkNotifyDevStatus(int32_t status)
 
     if (status == 3)
     {
+        colink_light_tmr_factory_reset();
         get_colink_mcu_handle()->reset_factory();
     }
     else if(status == 1)

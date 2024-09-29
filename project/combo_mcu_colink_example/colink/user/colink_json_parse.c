@@ -308,6 +308,7 @@ static int colink_app_set_timers(cJSON *obj)
     if(timer_num) {
         find = true;
     }
+    colink_light_tmr_clear();
 
     for (i = 0; i < timer_num; i++)
     {
