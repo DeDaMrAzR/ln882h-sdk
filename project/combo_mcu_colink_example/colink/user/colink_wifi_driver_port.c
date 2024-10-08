@@ -1,4 +1,5 @@
 #include "colink_wifi_driver_port.h"
+#include "colink_lan.h"
 #include "usr_ctrl.h"
 
 #define SOFTAPCFG_TASK_STACK_SIZE   (3 * 512)
@@ -20,7 +21,6 @@ static int ln_get_sta_stat(void);
 static char* ln_get_sta_ssid_buf(void);
 static char* ln_get_sta_pwd_buf(void);
 static uint8_t* ln_get_sta_bssid_buf(void);
-static void ln_mdns_init(void);
 
 static uint8_t 		psk_value[40]      = {0x0};
 static uint8_t 		mac_addr[6]        = {0x00, 0x50, 0xC2, 0x5E, 0x88, 0x99};
@@ -452,14 +452,14 @@ static int ln_wifi_softap_startup(const char * ssid, const char * pwd, const cha
 
 static int ln_softapcfg_start(void)
 {
-	COLINK_WIFI_DRIVER_ADAPTER* pWifi = get_colink_wifi_handle();
+    COLINK_WIFI_DRIVER_ADAPTER* pWifi = get_colink_wifi_handle();
     Log_i("[APCFG] ssid:[%s],pwd:[%s],local ip:[%s]",pWifi->sap.ssid, pWifi->sap.pwd, LOCAL_IP);
 
     if (LN_TRUE != ln_wifi_softap_startup(pWifi->sap.ssid, pWifi->sap.pwd, LOCAL_IP)) {
         return LN_FALSE;
     }
-	
-	OS_MsDelay(500);//wait for ap start
+
+    OS_MsDelay(500);//wait for ap start
 
     return LN_TRUE;
 }
@@ -474,46 +474,6 @@ static void ln_wifi_stop(void)
 {
     OS_MsDelay(250);
     wifi_stop();
-	get_colink_wifi_handle()->bWifiInited = false;
-}
-
-const char *mdns_txt_record = 
-    "txttvers=1\r\n"
-    "id=100243eaf6\r\n"
-    "type=1\r\n"
-    "apivers=1.1.4\r\n"
-    "encrypt=false\r\n"
-    "data1=03f20d845a8754fe\r\n";
-
-#if LWIP_MDNS_RESPONDER
-static void
-srv_txt(struct mdns_service *service, void *txt_userdata)
-{
-  err_t res;
-  LWIP_UNUSED_ARG(txt_userdata);
-  LWIP_PLATFORM_DIAG(("mdns txt_userdata: %s\n",txt_userdata));
-
-  res = mdns_resp_add_service_txtitem(service, "path=/", strlen("path=/"));
-  LWIP_ERROR("mdns add service txt failed\n", (res == ERR_OK), return);
-}
-#endif
-
-#if LWIP_MDNS_RESPONDER
-static void
-mdns_example_report(struct netif* netif, u8_t result)
-{
-  LWIP_PLATFORM_DIAG(("mdns status[netif %d]: %d\n", netif->num, result));
-}
-#endif
-
-void ln_mdns_init(void)
-{
-#if LWIP_MDNS_RESPONDER
-  mdns_resp_register_name_result_cb(mdns_example_report);
-  mdns_resp_init();
-  mdns_resp_add_netif(netif_default, "eWeLink_100243eaf6", 3600);
-  mdns_resp_add_service(netif_default, "eWeLink_100243eaf6", "_ewelink._tcp", DNSSD_PROTO_TCP, 8081, 3600, srv_txt, &mdns_txt_record);
-  mdns_resp_announce(netif_default);
-#endif
+    get_colink_wifi_handle()->bWifiInited = false;
 }
 

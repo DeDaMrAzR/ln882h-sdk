@@ -13,6 +13,7 @@
 #include "colink_mcu_driver_port.h"
 #include "colink_wifi_driver_port.h"
 #include "colink_ble_driver_port.h"
+#include "colink_lan.h"
 #include "usr_ble_app.h"
 
 static void colink_init(void *pDta);
@@ -293,10 +294,12 @@ static void colink_connect_ap(void *pDta)
 		}
 		Log_i("wait for getting ip ... ");
 		Log_i("Free heap: %d",OS_GetFreeHeapSize());
-#if COLINK_MDNS_SUPPORT
-		get_colink_wifi_handle()->mdns_init();
-#endif
+
 	}
+
+#if COLINK_MDNS_SUPPORT
+    get_colink_wifi_handle()->mdns_init();
+#endif
 
     colinkProcessStart();
 }

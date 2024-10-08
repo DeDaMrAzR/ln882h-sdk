@@ -285,7 +285,7 @@ static int ln_ble_receive_colink_msg(const uint8_t*_src, int _len)
 static void ln_ble_adapter_init()
 {
 	COLINK_BLE_DRIVER_ADAPTER* p = get_colink_ble_handle();
-	
+
 	//init xcrypt
 	p->pXcrypt = get_colink_xcrypt_handle();
 	

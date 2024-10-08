@@ -19,6 +19,7 @@
 #include "utils/sysparam_factory_setting.h"
 
 #include "lwip/apps/mdns.h"
+#include "lwip/apps/httpd_opts.h"
 
 #include "colink_define.h"
 #include "colink_ble_driver_port.h"
