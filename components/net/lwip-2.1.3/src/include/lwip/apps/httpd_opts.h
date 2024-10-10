@@ -98,7 +98,7 @@
  * can be used.
  */
 #if !defined LWIP_HTTPD_SSI || defined __DOXYGEN__
-#define LWIP_HTTPD_SSI            0
+#define LWIP_HTTPD_SSI            1
 #endif
 
 /** Set this to 1 to implement an SSI tag handler callback that gets a const char*
@@ -106,7 +106,7 @@
  * If this is 0, the SSI handler callback function is only called pre-registered tags.
  */
 #if !defined LWIP_HTTPD_SSI_RAW || defined __DOXYGEN__
-#define LWIP_HTTPD_SSI_RAW        0
+#define LWIP_HTTPD_SSI_RAW        1
 #endif
 
 /** Set this to 0 to prevent parsing the file extension at runtime to decide
@@ -172,7 +172,7 @@
 #endif
 
 #if !defined HTTPD_DEBUG || defined __DOXYGEN__
-#define HTTPD_DEBUG         LWIP_DBG_ON
+#define HTTPD_DEBUG         LWIP_DBG_OFF
 #endif
 
 /** Set this to 1 to use a memp pool for allocating 
@@ -293,7 +293,7 @@
 /** Set this to 0 to not send the SSI tag (default is on, so the tag will
  * be sent in the HTML page */
 #if !defined LWIP_HTTPD_SSI_INCLUDE_TAG || defined __DOXYGEN__
-#define LWIP_HTTPD_SSI_INCLUDE_TAG           1
+#define LWIP_HTTPD_SSI_INCLUDE_TAG           0
 #endif
 
 /** Set this to 1 to call tcp_abort when tcp_close fails with memory error.

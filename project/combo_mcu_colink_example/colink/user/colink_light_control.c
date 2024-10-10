@@ -243,8 +243,13 @@ static int colink_light_update(void)
 {
     LightState *p = colink_light_get_state();
     log_printf("colink_light_update onoff:%d,mode %d\r\n",p->on_off, p->mode);
+    char *light_data = NULL;
 
-    colink_net_json_packet();
+    colink_light_json_packet(&light_data);
+    if(light_data){
+        ln_mdns_update(light_data, strlen(light_data));
+        OS_Free(light_data);
+    }
 
     coolkitLightSetOnoff(p->on_off);
     if(!p->on_off)

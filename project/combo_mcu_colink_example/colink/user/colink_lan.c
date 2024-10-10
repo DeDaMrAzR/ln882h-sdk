@@ -43,43 +43,6 @@ COLINK_LAN_DRIVER_ADAPTER* get_colink_lan_handle()
     return &s_colinkLanDrvAdapter;
 }
 
-int colink_lan_json_parse(char *data)
-{
-    cJSON *json_root = NULL;
-    cJSON *sequence = NULL;
-    cJSON *deviceid = NULL;
-    cJSON *encrypt = NULL;
-    cJSON *iv = NULL;
-    cJSON *selfApikey = NULL;
-    cJSON *data_payload = NULL;
-    //LightState *p_state = colink_light_get_state();
-
-    json_root = cJSON_Parse(data);
-    if (!json_root)
-    {
-        LOG(LOG_LVL_INFO, "parse json failed\r\n");
-        return -1;
-    }
-
-    //seq = cJSON_GetObjectItem(json_root, "seq");
-    sequence = cJSON_GetObjectItem(json_root, "sequence");
-    LOG(LOG_LVL_INFO, "sequence: %s\r\n", sequence->valuestring);
-    deviceid = cJSON_GetObjectItem(json_root, "deviceid");
-    LOG(LOG_LVL_INFO, "deviceid: %s\r\n", deviceid->valuestring);
-    encrypt = cJSON_GetObjectItem(json_root, "encrypt");
-    LOG(LOG_LVL_INFO, "encrypt: %d\r\n", cJSON_IsTrue(encrypt));
-    iv = cJSON_GetObjectItem(json_root, "iv");
-    LOG(LOG_LVL_INFO, "iv: %s\r\n", iv->valuestring);
-    selfApikey = cJSON_GetObjectItem(json_root, "selfApikey");
-    LOG(LOG_LVL_INFO, "selfApikey: %s\r\n", selfApikey->valuestring);
-    data_payload = cJSON_GetObjectItem(json_root, "data");
-    LOG(LOG_LVL_INFO, "data: %s\r\n", data_payload->valuestring);
-
-    cJSON_Delete(json_root);
-
-    return 0;
-}
-
 err_t httpd_post_begin(void *connection, const char *uri, const char *http_request,
                        u16_t http_request_len, int content_len, char *response_uri,
                        u16_t response_uri_len, u8_t *post_auto_wnd)
@@ -93,7 +56,7 @@ err_t httpd_post_begin(void *connection, const char *uri, const char *http_reque
     memset(p_lan->uri, 0, LWIP_HTTPD_POST_MAX_URI_LEN);
     memset(p_lan->http_post_payload, 0, LWIP_HTTPD_POST_MAX_PAYLOAD_LEN);
 
-    LOG(LOG_LVL_INFO, "httpd_post_begin uri %s\r\n",http_request);
+    LOG(LOG_LVL_INFO, "httpd_post_begin uri %s\r\n",uri);
     LOG(LOG_LVL_INFO, "httpd_post_begin http_request %s\r\n",http_request);
     if(!uri || (uri[0] == '\0')) {
         return ERR_ARG;
@@ -139,7 +102,6 @@ err_t httpd_post_receive_data(void *connection, struct pbuf *p)
         // POST数据已经接收完毕 则处理
         LOG(LOG_LVL_INFO, "httpd_post_receive_data:%d\r\n%s\r\n", p_lan->http_post_payload_len, p_lan->http_post_payload);
         colink_lan_json_parse(p_lan->http_post_payload);
-
     }
     return ERR_OK;
 }
@@ -147,32 +109,38 @@ err_t httpd_post_receive_data(void *connection, struct pbuf *p)
 void httpd_post_finished(void *connection, char *response_uri, u16_t response_uri_len)
 {
     struct http_state *hs = (struct http_state *)connection;
-    char data[] = "{\"ltype\":\"white\",\"white\":{\"ct\":0,\"br\":100}}";
-
-    if(strlen(response_uri))
-        LOG(LOG_LVL_INFO, "response_uri %s\r\n", response_uri);
-
-    LOG(LOG_LVL_INFO, "httpd_post_finished\r\n");
-    sprintf(response_uri,
-            "HTTP/1.0 200 OK\r\n"
-            "User-Agent: Mozilla/4.0\r\n"
-            "Connection: Keep-Alive\r\n"
-            "Content-Type: application/json\r\n"
-            "Content-Length: %d\r\n"
-            "%s",
-            (int)strlen(data),
-            data);
-//            "Server: _ewelink._tcp\r\n",
-    //if(hs->response_file != NULL) {
-    //    strncpy(response_uri, hs->response_file,response_uri_len); // 拷贝uri 用于给浏览器响应相应的请求
-    //}
+    strcpy(response_uri, "/index.shtml");
 }
 
+static u16_t ln_ssi_handler(const char *ssi_tag_name, char *pcInsert, int iInsertLen)
+{
+    int len;
+    LOG(LOG_LVL_INFO, "ln_ssi_handler\r\n");
+    // 注: 不要直接返回snprintf函数的返回值
+    // 当iInsertLen空间不够时snprintf返回的是欲写入的字符个数，不是真正写入的个数
+    if (strcmp(ssi_tag_name, "data") == 0) {
+        char * data = NULL;
+        colink_lan_json_packet(&data);
+
+        if(data && strlen(data)) {
+            len = strlen(data);
+            LOG(LOG_LVL_INFO, "response_uri %d,%d,%s\r\n", len, iInsertLen, data);
+        } else {
+            LOG(LOG_LVL_INFO, "packet response_uri err\r\n");
+            return 0;
+        }
+        sprintf(pcInsert, "%s", data);
+    }
+
+    return len;
+}
 static int colink_http_svr_init(void)
 {
     COLINK_LAN_DRIVER_ADAPTER *p = get_colink_lan_handle();
 
     httpd_init();
+    http_set_ssi_handler(ln_ssi_handler, NULL, 0);
+
     LN_COLINK_MALLOC(p->uri, LWIP_HTTPD_POST_MAX_URI_LEN, 0);
     LN_COLINK_MALLOC(p->http_post_payload, LWIP_HTTPD_POST_MAX_PAYLOAD_LEN, 0);
     p->http_post_payload_len = 0;
@@ -343,11 +311,18 @@ static void ln_mdns_encrypt_init(void)
     p->dst_code_len = 0;
 
     memset(p->pKeyMd5, 0, AES_CBC_KEY_MD5_LENGTH);
+    memset(p->iv, 0, sizeof(p->iv));
+    strcpy(p->iv, "0000000000000000");
 
     p->pXcrypt->md5(get_colink_xcrypt_handle()->colinkApikey, p->pKeyMd5);
-
+/*
 #if 1
-    colink_net_json_packet();
+    char *light_data = NULL;
+    colink_light_json_packet(&light_data);
+    if(light_data){
+        ln_mdns_update(light_data, strlen(light_data));
+        OS_Free(light_data);
+    }
 #else
     char tmp[] = "{\"ltype\":\"white\",\"white\":{\"ct\":0,\"br\":100}}";
     //char tmp[] = "{\"switch\":\"on\",\"ltype\":\"color\",\"color\":{\"br\":100,\"r\":255,\"g\":0,\"b\":0}}";
@@ -355,11 +330,11 @@ static void ln_mdns_encrypt_init(void)
     p->src_code_len = strlen(tmp);
     ln_mdns_txt_src_encrypt();
 #endif
+*/
 }
 
 void ln_mdns_update(uint8_t *data, uint16_t len)
 {
-    //return 0;
     if(data && len)
     {
         COLINK_LAN_DRIVER_ADAPTER *p = get_colink_lan_handle();
@@ -379,17 +354,24 @@ void ln_mdns_update(uint8_t *data, uint16_t len)
 void ln_mdns_init(void)
 {
 #if LWIP_MDNS_RESPONDER
-  err_t res;
+    err_t res;
+    char *light_data = NULL;
 
-  colink_http_svr_init();
-  ln_mdns_encrypt_init();
+    colink_http_svr_init();
+    ln_mdns_encrypt_init();
 
-  mdns_resp_register_name_result_cb(mdns_example_report);
-  mdns_resp_init();
-  mdns_resp_add_netif(netif_default, "eWeLink_100243eaf6", 3600);
-  mdns_resp_add_service(netif_default, "eWeLink_100243eaf6", "_ewelink", DNSSD_PROTO_TCP, HTTPD_SERVER_PORT, 3600, srv_txt, NULL);
+    mdns_resp_register_name_result_cb(mdns_example_report);
+    mdns_resp_init();
+    mdns_resp_add_netif(netif_default, "eWeLink_100243eaf6", 3600);
+    mdns_resp_add_service(netif_default, "eWeLink_100243eaf6", "_ewelink", DNSSD_PROTO_TCP, HTTPD_SERVER_PORT, 3600, srv_txt, NULL);
 
-  mdns_resp_announce(netif_default);
+    colink_light_json_packet(&light_data);
+    if(light_data){
+        ln_mdns_update(light_data, strlen(light_data));
+        OS_Free(light_data);
+    } else {
+        mdns_resp_announce(netif_default);
+    }
 #endif
 }
 

@@ -150,7 +150,7 @@ a lot of data that needs to be copied, this should be set high. */
 #define LWIP_DNS                        1
 
 /*---------- DEBUG options ----------*/
-#define LWIP_DEBUG                      LWIP_DBG_ON
+#define LWIP_DEBUG                      LWIP_DBG_OFF
 #define PBUF_DEBUG                      LWIP_DBG_OFF
 
 #if !(LWIP_DEBUG)

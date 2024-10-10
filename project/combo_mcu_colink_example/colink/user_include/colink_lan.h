@@ -10,6 +10,7 @@ extern "C" {
 
 typedef struct
 {
+    char iv[48+1];
     uint8_t *pKeyMd5;
     char *src_code;
     uint8_t src_code_len;
@@ -22,6 +23,8 @@ typedef struct
     char *http_post_payload;
     uint16_t http_post_payload_len;
 
+    int seq;
+    char remote_seq[40];
     //char secret_buf[65];
 
     COLINK_XCRYPT_DRIVER_ADAPTER *pXcrypt;

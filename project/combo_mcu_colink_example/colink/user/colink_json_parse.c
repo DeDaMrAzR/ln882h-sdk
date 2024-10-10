@@ -2,6 +2,7 @@
 #include "colink_sysadapter.h"
 #include "json/cJSON.h"
 #include "utils/debug/log.h"
+
 #include "usr_ctrl.h"
 
 #include "coolkit_light.h"
@@ -242,12 +243,11 @@ static int colink_light_control_parse(cJSON *obj, usrLightState *state)
     return find;
 }
 
-int colink_net_json_packet(void)
+int colink_light_json_packet(char **data)
 {
     cJSON *root = NULL;
     cJSON *light_mode = NULL;
     LightState *p_state = colink_light_get_state();
-    char *data = NULL;
 
     root = cJSON_CreateObject();
     if(!root)
@@ -307,13 +307,9 @@ int colink_net_json_packet(void)
         }
     }
 
-    data = cJSON_PrintUnformatted(root);
-    Log_e("json packet [%s]", data);
+    *data = cJSON_PrintUnformatted(root);
+    Log_e("json packet [%s]", *data);
 
-    if(data){
-        ln_mdns_update(data, strlen(data));
-        cJSON_free(data);
-    }
     cJSON_Delete(root);
 
     return 0;
@@ -321,10 +317,11 @@ int colink_net_json_packet(void)
 
 int colink_net_json_parse(char *data)
 {
-    cJSON *json_root = NULL;
     LightState *p_state = colink_light_get_state();
     usrLightState usr_state;
+    cJSON *json_root = NULL;
 
+    os_printf("colinkRecvUpdate [%s]", data);
     json_root = cJSON_Parse(data);
     if (!json_root)
     {
@@ -344,6 +341,82 @@ int colink_net_json_parse(char *data)
 
     } else{
     }
+
+    cJSON_Delete(json_root);
+
+    return 0;
+}
+
+int colink_lan_json_packet(char **data)
+{
+    cJSON *root = NULL;
+    COLINK_LAN_DRIVER_ADAPTER* p_lan = get_colink_lan_handle();
+
+    root = cJSON_CreateObject();
+    if(!root)
+        return -1;
+
+    cJSON_AddNumberToObject(root, "seq", p_lan->seq++);
+    cJSON_AddStringToObject(root, "sequence", p_lan->remote_seq);
+    cJSON_AddNumberToObject(root, "error", 0);
+    cJSON_AddBoolToObject(root, "encrypt", p_lan->encrypt);
+    cJSON_AddStringToObject(root, "iv", p_lan->iv);
+
+    *data = cJSON_PrintUnformatted(root);
+    Log_e("json packet [%s]", *data);
+
+    cJSON_Delete(root);
+
+    return 0;
+}
+
+int colink_lan_json_parse(char *data)
+{
+    cJSON *json_root = NULL;
+    cJSON *sequence = NULL;
+    cJSON *deviceid = NULL;
+    cJSON *encrypt = NULL;
+    cJSON *iv = NULL;
+    cJSON *selfApikey = NULL;
+    cJSON *data_payload = NULL;
+    //LightState *p_state = colink_light_get_state();
+    COLINK_LAN_DRIVER_ADAPTER* p_lan = get_colink_lan_handle();
+
+    json_root = cJSON_Parse(data);
+    if (!json_root)
+    {
+        LOG(LOG_LVL_INFO, "parse json failed\r\n");
+        return -1;
+    }
+
+    //seq = cJSON_GetObjectItem(json_root, "seq");
+    sequence = cJSON_GetObjectItem(json_root, "sequence");
+    memset(p_lan->remote_seq, 0, sizeof(p_lan->remote_seq));
+    strcpy(p_lan->remote_seq, sequence->valuestring);
+    LOG(LOG_LVL_INFO, "sequence: %s\r\n", sequence->valuestring);
+
+    deviceid = cJSON_GetObjectItem(json_root, "deviceid");
+    LOG(LOG_LVL_INFO, "deviceid: %s\r\n", deviceid->valuestring);
+
+    encrypt = cJSON_GetObjectItem(json_root, "encrypt");
+    LOG(LOG_LVL_INFO, "encrypt: %d\r\n", cJSON_IsTrue(encrypt));
+
+    iv = cJSON_GetObjectItem(json_root, "iv");
+    LOG(LOG_LVL_INFO, "iv: %s\r\n", iv->valuestring);
+
+    selfApikey = cJSON_GetObjectItem(json_root, "selfApikey");
+    LOG(LOG_LVL_INFO, "selfApikey: %s\r\n", selfApikey->valuestring);
+
+    data_payload = cJSON_GetObjectItem(json_root, "data");
+    if(0 == strstr(p_lan->uri, "switch") || 0 == strstr(p_lan->uri, "dimmable")) {
+        colink_net_json_parse(data_payload->valuestring);
+    } else if(0 == strstr(p_lan->uri, "encrypt")) {
+        cJSON *data_encrypt = cJSON_GetObjectItem(data_payload, "encrypt");
+        get_colink_lan_handle()->encrypt = cJSON_IsTrue(data_encrypt);
+    } else if(0 == strstr(p_lan->uri, "password")) {
+
+    }
+    LOG(LOG_LVL_INFO, "data: %s\r\n", data_payload->valuestring);
 
     cJSON_Delete(json_root);
 
