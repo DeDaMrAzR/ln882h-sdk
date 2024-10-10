@@ -55,6 +55,7 @@ err_t httpd_post_begin(void *connection, const char *uri, const char *http_reque
 
     memset(p_lan->uri, 0, LWIP_HTTPD_POST_MAX_URI_LEN);
     memset(p_lan->http_post_payload, 0, LWIP_HTTPD_POST_MAX_PAYLOAD_LEN);
+    p_lan->http_post_payload_len = 0;
 
     LOG(LOG_LVL_INFO, "httpd_post_begin uri %s\r\n",uri);
     LOG(LOG_LVL_INFO, "httpd_post_begin http_request %s\r\n",http_request);
