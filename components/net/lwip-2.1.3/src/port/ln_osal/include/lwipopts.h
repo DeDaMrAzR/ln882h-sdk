@@ -195,7 +195,7 @@ a lot of data that needs to be copied, this should be set high. */
 /*----------- OS options ------------*/
 #define TCPIP_THREAD_NAME              "TCP/IP"
 #define TCPIP_THREAD_PRIO               OS_PRIORITY_ABOVE_NORMAL
-#define TCPIP_THREAD_STACKSIZE          (3*1024)
+#define TCPIP_THREAD_STACKSIZE          (6*1024)
 
 #define TCPIP_MBOX_SIZE                 (MEMP_NUM_TCPIP_MSG_INPKT + MEMP_NUM_TCPIP_MSG_API)
 #define DEFAULT_RAW_RECVMBOX_SIZE       (MEMP_NUM_NETBUF)

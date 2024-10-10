@@ -48,7 +48,7 @@ extern "C" {
 
 /* Domain struct and methods - visible for unit tests */
 
-#define MDNS_DOMAIN_MAXLEN 256
+#define MDNS_DOMAIN_MAXLEN 512
 #define MDNS_READNAME_ERROR 0xFFFF
 
 struct mdns_domain {

@@ -6,6 +6,7 @@
 
 #include "coolkit_light.h"
 #include "colink_light_timer.h"
+#include "colink_lan.h"
 
 
 typedef struct
@@ -404,6 +405,84 @@ static int colink_light_control_parse(cJSON *obj, LightState *state)
 
     return find;
 }
+
+int colink_net_json_packet(void)
+{
+    cJSON *root = NULL;
+    cJSON *light_mode = NULL;
+    LightState *p_state = colink_light_get_state();
+    char *data = NULL;
+
+    root = cJSON_CreateObject();
+    if(!root)
+        return -1;
+
+    cJSON_AddStringToObject(root, "switch", p_state->on_off?"on":"off" );
+    if(p_state->on_off)
+    {
+        cJSON_AddStringToObject(root, "ltype", colink_light_item_map[p_state->mode+1].item);
+        cJSON_AddItemToObject(root, colink_light_item_map[p_state->mode+1].item, light_mode = cJSON_CreateObject());
+        if(LIGHT_MODE_WHITE == p_state->mode) {
+            cJSON_AddNumberToObject(light_mode, "br", p_state->white.br);
+            cJSON_AddNumberToObject(light_mode, "ct", p_state->white.cw);
+
+        } else if (LIGHT_MODE_COLOR == p_state->mode) {
+            cJSON_AddNumberToObject(light_mode, "br", p_state->color.br);
+            cJSON_AddNumberToObject(light_mode, "r", p_state->color.r);
+            cJSON_AddNumberToObject(light_mode, "g", p_state->color.g);
+            cJSON_AddNumberToObject(light_mode, "b", p_state->color.b);
+
+        } else if (LIGHT_MODE_BRIGHT <= p_state->mode &&  LIGHT_MODE_WORK >= p_state->mode) {
+            StaticSceneMode *mode;
+            if(LIGHT_MODE_BRIGHT == p_state->mode)
+                mode = &p_state->bright;
+            else if(LIGHT_MODE_GOOD_NIGHT == p_state->mode)
+                mode = &p_state->good_night;
+            else if(LIGHT_MODE_READ == p_state->mode)
+                mode = &p_state->read;
+            else if(LIGHT_MODE_NIGHT_LIGHT == p_state->mode)
+                mode = &p_state->night_light;
+            else if(LIGHT_MODE_WORK == p_state->mode)
+                mode = &p_state->work;
+
+            cJSON_AddNumberToObject(light_mode, "br", mode->br);
+            cJSON_AddNumberToObject(light_mode, "ct", mode->cw);
+            cJSON_AddNumberToObject(light_mode, "r", mode->r);
+            cJSON_AddNumberToObject(light_mode, "g", mode->g);
+            cJSON_AddNumberToObject(light_mode, "b", mode->b);
+
+        } else if (LIGHT_MODE_PARTY <= p_state->mode &&  LIGHT_MODE_COLORFUL >= p_state->mode) {
+            DynamicSceneMode *mode;
+            if(LIGHT_MODE_PARTY == p_state->mode)
+                mode = &p_state->party;
+            else if(LIGHT_MODE_LEISURE == p_state->mode)
+                mode = &p_state->leisure;
+            else if(LIGHT_MODE_SOFT == p_state->mode)
+                mode = &p_state->soft;
+            else if(LIGHT_MODE_COLORFUL == p_state->mode)
+                mode = &p_state->colorful;
+
+            cJSON_AddNumberToObject(light_mode, "br", mode->br);
+            cJSON_AddNumberToObject(light_mode, "r", mode->r);
+            cJSON_AddNumberToObject(light_mode, "g", mode->g);
+            cJSON_AddNumberToObject(light_mode, "b", mode->b);
+            cJSON_AddNumberToObject(light_mode, "tf", mode->tf);
+            cJSON_AddNumberToObject(light_mode, "sp", mode->sp);
+        }
+    }
+
+    data = cJSON_PrintUnformatted(root);
+    Log_e("json packet [%s]", data);
+
+    if(data){
+        ln_mdns_update(data, strlen(data));
+        cJSON_free(data);
+    }
+    cJSON_Delete(root);
+
+    return 0;
+}
+
 
 int colink_net_json_parse(char *data)
 {

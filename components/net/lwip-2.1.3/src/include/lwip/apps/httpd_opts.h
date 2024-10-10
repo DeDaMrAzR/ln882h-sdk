@@ -187,7 +187,7 @@
 
 /** The server port for HTTPD to use */
 #if !defined HTTPD_SERVER_PORT || defined __DOXYGEN__
-#define HTTPD_SERVER_PORT                   LWIP_IANA_PORT_HTTP
+#define HTTPD_SERVER_PORT                   8081//LWIP_IANA_PORT_HTTP
 #endif
 
 /** The https server port for HTTPD to use */

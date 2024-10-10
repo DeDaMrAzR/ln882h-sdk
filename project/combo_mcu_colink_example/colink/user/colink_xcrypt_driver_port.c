@@ -105,6 +105,7 @@ static void ln_md5_encrypt(uint8_t *_src, uint8_t *_dst)
 static void ln_aes_cbc_pkcs7_128_encrypt(uint8_t *_src, uint8_t* _key, uint8_t *_dst)
 {
 	unsigned char cipher[128] = { 0 };
+    int ret = 0;
 
 	size_t olen = 0;
 	mbedtls_cipher_context_t ctx;
@@ -130,8 +131,8 @@ static void ln_aes_cbc_pkcs7_128_encrypt(uint8_t *_src, uint8_t* _key, uint8_t *
 	hexdump(LOG_LVL_INFO, "[CBC_ENCRYPT]", (void *)cipher, inlen);
     mbedtls_cipher_free(&ctx);
 	
-	mbedtls_base64_encode(_dst, 65, &olen, cipher, inlen);
-	Log_i("src_encrypt_base64:%s", _dst);
+	ret = mbedtls_base64_encode(_dst, 128, &olen, cipher, inlen);
+	Log_i("src_encrypt_base64:%d,%s", ret, _dst);
 }
 
 static void ln_aes_cbc_pkcs7_128_decrypt(uint8_t *_src, uint8_t* _key, uint8_t *_dst)
