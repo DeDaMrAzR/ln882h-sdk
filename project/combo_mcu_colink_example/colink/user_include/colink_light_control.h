@@ -8,6 +8,21 @@ enum {
     COLINK_LIGHT_MSG_MAX
 };
 
+typedef struct {
+    uint8_t on_off;
+    uint8_t mode;
+    uint8_t r;
+    uint8_t g;
+    uint8_t b;
+    uint8_t cw;
+    uint8_t br;
+    uint8_t tf;
+    uint8_t sp;
+} usrLightState;
+
+void colink_light_state_hton(usrLightState *src, LightState *dst);
+void colink_light_state_ntoh(LightState *src, usrLightState *dst);
+
 LightState *colink_light_get_state(void);
 void colink_light_msg_send(uint16_t msg_id, void *msg, uint16_t length);
 int colink_light_control_init(void);

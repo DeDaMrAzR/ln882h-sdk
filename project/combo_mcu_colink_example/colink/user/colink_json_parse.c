@@ -12,36 +12,16 @@
 typedef struct
 {
     char *item;
-    int (*func)(cJSON *obj, LightState *state);
+    int (*set_func)(cJSON *obj, usrLightState *state);
 } colink_item_entry_t;
 
-
-#define COLINK_LIGHT_SET_ENTRY(obj)     {#obj, colink_light_set_##obj}
-
-
-
-static int colink_light_set_switch(cJSON *obj, LightState *state);
-static int colink_light_set_ltype(cJSON *obj, LightState *state);
-static int colink_light_set_white(cJSON *obj, LightState *state);
-static int colink_light_set_color(cJSON *obj, LightState *state);
-static int colink_light_set_bright(cJSON *obj, LightState *state);
-static int colink_light_set_goodNight(cJSON *obj, LightState *state);
-static int colink_light_set_read(cJSON *obj, LightState *state);
-static int colink_light_set_nightLight(cJSON *obj, LightState *state);
-static int colink_light_set_computer(cJSON *obj, LightState *state);
-static int colink_light_set_party(cJSON *obj, LightState *state);
-static int colink_light_set_leisure(cJSON *obj, LightState *state);
-static int colink_light_set_soft(cJSON *obj, LightState *state);
-static int colink_light_set_colorful(cJSON *obj, LightState *state);
-static int colink_light_control_parse(cJSON *obj, LightState *state);
-
+static int colink_light_state_parse(cJSON *obj, usrLightState *state);
 static int colink_app_set_timers(cJSON *obj);
 static int colink_app_set_lightScenes(cJSON *obj);
 
+#define COLINK_LIGHT_SET_ENTRY(obj)     {#obj, colink_light_state_parse}
 
 colink_item_entry_t colink_light_item_map[] = {
-    COLINK_LIGHT_SET_ENTRY(switch),
-    COLINK_LIGHT_SET_ENTRY(ltype),
     COLINK_LIGHT_SET_ENTRY(white),
     COLINK_LIGHT_SET_ENTRY(color),
     COLINK_LIGHT_SET_ENTRY(bright),
@@ -56,223 +36,6 @@ colink_item_entry_t colink_light_item_map[] = {
 };
 
 #define COLINK_LIGHT_ITEM_MAP_SIZE  (sizeof(colink_light_item_map)/sizeof(colink_item_entry_t))
-/*#define COLINK_LIGHT_MODE_MAP_SIZE  (12)
-
-const static char *light_mode_str_map[COLINK_LIGHT_MODE_MAP_SIZE] = {
-    "null",
-    "white",
-    "color",
-    "bright",
-    "goodNight",
-    "read",
-    "nightLight",
-    "computer",
-    "party",
-    "leisure",
-    "soft",
-    "colorful",
-};
-*/
-
-static int colink_light_set_switch(cJSON *obj, LightState *state)
-{
-    if(0 == colinkStrcmp(obj->valuestring, "on"))
-    {
-        Log_i("sever on instruction");
-        state->on_off = true;
-    }
-    else if(0 == colinkStrcmp(obj->valuestring, "off"))
-    {
-        Log_i("sever off instruction");
-        state->on_off = false;
-    }
-
-    return 0;
-}
-
-static int colink_light_set_ltype(cJSON *obj, LightState *state)
-{
-    for(int i=2;i<COLINK_LIGHT_ITEM_MAP_SIZE;i++)
-    {
-        if(0 == colinkStrcmp(obj->valuestring, colink_light_item_map[i].item))
-        {
-            state->mode = i-1;
-            Log_e("ltype %d", state->mode);
-            break;
-        }
-    }
-
-    return 0;
-}
-
-static int colink_light_set_white(cJSON *obj, LightState *state)
-{
-
-    cJSON *br = cJSON_GetObjectItem(obj, "br");
-    cJSON *cw = cJSON_GetObjectItem(obj, "ct");
-    Log_e("json br %p, cw %p");
-
-    if(br && cw)
-    {
-        state->white.br = br->valueint;
-        state->white.cw = cw->valueint;
-        Log_e("br %d, cw %d", br->valueint, cw->valueint);
-    }
-    else
-    {
-        Log_e("parse json failed");
-    }
-
-    return 0;
-}
-
-static int colink_light_set_color(cJSON *obj, LightState *state)
-{
-    ColorMode *color = &state->color;
-    cJSON *r = cJSON_GetObjectItem(obj, "r");
-    cJSON *g = cJSON_GetObjectItem(obj, "g");
-    cJSON *b = cJSON_GetObjectItem(obj, "b");
-    cJSON *br = cJSON_GetObjectItem(obj, "br");
-    Log_e("json r %p, g %p, b %p, br %p");
-
-    if(r && g && b && br)
-    {
-        color->r = r->valueint;
-        color->g = g->valueint;
-        color->b = b->valueint;
-        color->br = br->valueint;
-        Log_e("r %d, g %d, b %d, br %d", color->r, color->g, color->b, color->br);
-    }
-    else
-    {
-        Log_e("parse json failed");
-    }
-}
-
-/* ------Static Scene Mode--------*/
-static int colink_light_set_static_scene(cJSON *obj, StaticSceneMode *Scene)
-{
-    cJSON *r = cJSON_GetObjectItem(obj, "r");
-    cJSON *g = cJSON_GetObjectItem(obj, "g");
-    cJSON *b = cJSON_GetObjectItem(obj, "b");
-    cJSON *br = cJSON_GetObjectItem(obj, "br");
-    cJSON *cw = cJSON_GetObjectItem(obj, "cw");
-
-    Log_e("json r %p, g %p, b %p, br %p");
-
-    if(r && g && b)
-    {
-        Scene->r = r->valueint;
-        Scene->g = g->valueint;
-        Scene->b = b->valueint;
-        if(Scene->br)
-            Scene->br = br->valueint;
-        if(Scene->cw)
-            Scene->cw = cw->valueint;
-        Log_e("r %d, g %d, b %d", r->valueint, g->valueint, b->valueint);
-    }
-    else
-    {
-        Log_e("parse json failed");
-    }
-    
-    return 0;
-}
-
-static int colink_light_set_bright(cJSON *obj, LightState *state)
-{
-    colink_light_set_static_scene(obj, &state->bright);
-
-    return 0;
-}
-
-static int colink_light_set_goodNight(cJSON *obj, LightState *state)
-{
-    colink_light_set_static_scene(obj, &state->good_night);
-
-    return 0;
-}
-
-static int colink_light_set_read(cJSON *obj, LightState *state)
-{
-    colink_light_set_static_scene(obj, &state->read);
-
-    return 0;
-}
-
-static int colink_light_set_nightLight(cJSON *obj, LightState *state)
-{
-    colink_light_set_static_scene(obj, &state->night_light);
-
-    return 0;
-}
-static int colink_light_set_computer(cJSON *obj, LightState *state)
-{
-    colink_light_set_static_scene(obj, &state->work);
-
-    return 0;
-}
-
-/* ------Dynamic Scene Mode--------*/
-static int colink_light_set_dynamic_scene(cJSON *obj, DynamicSceneMode *Scene)
-{
-    cJSON *r = cJSON_GetObjectItem(obj, "r");
-    cJSON *g = cJSON_GetObjectItem(obj, "g");
-    cJSON *b = cJSON_GetObjectItem(obj, "b");
-    cJSON *br = cJSON_GetObjectItem(obj, "br");
-    cJSON *tf = cJSON_GetObjectItem(obj, "tf");
-    cJSON *sp = cJSON_GetObjectItem(obj, "sp");
-
-    Log_e("json r %p, g %p, b %p, br %p");
-
-    if(r && g && b)
-    {
-        Scene->r = r->valueint;
-        Scene->g = g->valueint;
-        Scene->b = b->valueint;
-        if(Scene->br)
-            Scene->br = br->valueint;
-        if(Scene->tf)
-            Scene->tf = tf->valueint;
-        if(Scene->sp)
-            Scene->sp = sp->valueint;
-        Log_e("r %d, g %d, b %d", r->valueint, g->valueint, b->valueint);
-    }
-    else
-    {
-        Log_e("parse json failed");
-    }
-    
-    return 0;
-}
-
-static int colink_light_set_party(cJSON *obj, LightState *state)
-{
-    colink_light_set_dynamic_scene(obj, &state->party);
-
-    return 0;
-}
-
-static int colink_light_set_leisure(cJSON *obj, LightState *state)
-{
-    colink_light_set_dynamic_scene(obj, &state->leisure);
-
-    return 0;
-}
-
-static int colink_light_set_soft(cJSON *obj, LightState *state)
-{
-    colink_light_set_dynamic_scene(obj, &state->soft);
-
-    return 0;
-}
-
-static int colink_light_set_colorful(cJSON *obj, LightState *state)
-{
-    colink_light_set_dynamic_scene(obj, &state->colorful);
-
-    return 0;
-}
 
 static int colink_app_set_timers(cJSON *obj)
 {
@@ -328,8 +91,8 @@ static int colink_app_set_timers(cJSON *obj)
             colinkPrintf("timer type: once\r\n");
             cfg_timer.type = 0;
             timer_do_p = cJSON_GetObjectItem(one_timer_p, "do");
-            colink_light_control_parse(timer_do_p, &state);
-            colink_light_state_ntoh(&state, &cfg_timer.light);
+            colink_light_control_parse(timer_do_p, &cfg_timer.light);
+            //colink_light_state_ntoh(&state, &cfg_timer.light);
 
             /*json_temp_p = cJSON_GetObjectItem(timer_do_p, "switch");
             colinkPrintf("timer do: switch %s\r\n", json_temp_p->valuestring);
@@ -347,8 +110,8 @@ static int colink_app_set_timers(cJSON *obj)
             colinkPrintf("timer type: repeat\r\n");
             cfg_timer.type = 1;
             timer_do_p = cJSON_GetObjectItem(one_timer_p, "do");
-            colink_light_control_parse(timer_do_p, &state);
-            colink_light_state_ntoh(&state, &cfg_timer.light);
+            colink_light_control_parse(timer_do_p, &cfg_timer.light);
+            //colink_light_state_ntoh(&state, &cfg_timer.light);
             /*json_temp_p = cJSON_GetObjectItem(timer_do_p, "switch");
             colinkPrintf("timer do: switch %s\r\n", json_temp_p->valuestring);
             if(0 == colinkStrcmp(json_temp_p->valuestring, "on"))
@@ -383,22 +146,95 @@ static int colink_app_set_timers(cJSON *obj)
 
 static int colink_app_set_lightScenes(cJSON *obj)
 {
+    return 0;
+}
+
+static int colink_light_state_parse(cJSON *obj, usrLightState *state)
+{
+    cJSON *br = cJSON_GetObjectItem(obj, "br");
+    cJSON *cw = cJSON_GetObjectItem(obj, "ct");
+    cJSON *r = cJSON_GetObjectItem(obj, "r");
+    cJSON *g = cJSON_GetObjectItem(obj, "g");
+    cJSON *b = cJSON_GetObjectItem(obj, "b");
+    cJSON *tf = cJSON_GetObjectItem(obj, "tf");
+    cJSON *sp = cJSON_GetObjectItem(obj, "sp");
+
+    if(br) {
+        state->br = br->valueint;
+        Log_e("br %d", state->br);
+    }
+    if(cw) {
+        state->cw = cw->valueint;
+        Log_e("cw %d", state->cw);
+    }
+    if(r) {
+        state->r = r->valueint;
+        Log_e("r %d", state->r);
+    }
+    if(g) {
+        state->g = g->valueint;
+        Log_e("g %d", state->g);
+    }
+    if(b) {
+        state->b = b->valueint;
+        Log_e("b %d", state->b);
+    }
+    if(tf) {
+        state->tf = tf->valueint;
+        Log_e("tf %d", state->tf);
+    }
+    if(sp) {
+        state->sp = sp->valueint;
+        Log_e("sp %d", state->sp);
+    }
 
     return 0;
 }
 
-static int colink_light_control_parse(cJSON *obj, LightState *state)
+static int colink_light_control_parse(cJSON *obj, usrLightState *state)
 {
     cJSON *item_obj = NULL;
-
+    cJSON *onoff    = NULL;
+    cJSON *ltype    = NULL;
     bool find = false;
+
+    onoff = cJSON_GetObjectItem(obj, "switch");
+    if(onoff)
+    {
+        if(0 == colinkStrcmp(onoff->valuestring, "on"))
+        {
+            state->on_off = 1;
+        }
+        else if(0 == colinkStrcmp(onoff->valuestring, "off"))
+        {
+            state->on_off = 0;
+        }
+        Log_e("on_off %d", state->on_off);
+        find = true;
+    }
+
+    ltype = cJSON_GetObjectItem(obj, "ltype");
+    if(ltype)
+    {
+        for(int i=0;i<COLINK_LIGHT_ITEM_MAP_SIZE;i++)
+        {
+            if(0 == colinkStrcmp(ltype->valuestring, colink_light_item_map[i].item))
+            {
+                state->mode = i+1;
+                Log_e("ltype %d", state->mode);
+                break;
+            }
+        }
+        find = true;
+    }
+
     for(int i=0; i < COLINK_LIGHT_ITEM_MAP_SIZE; i++)
     {
         item_obj = cJSON_GetObjectItem(obj, colink_light_item_map[i].item);
         if (item_obj)
         {
             Log_e("item [%s] handle", colink_light_item_map[i].item);
-            colink_light_item_map[i].func(item_obj, state);
+            colink_light_item_map[i].set_func(item_obj, state);
             find = true;
         }
     }
@@ -483,11 +319,11 @@ int colink_net_json_packet(void)
     return 0;
 }
 
-
 int colink_net_json_parse(char *data)
 {
     cJSON *json_root = NULL;
     LightState *p_state = colink_light_get_state();
+    usrLightState usr_state;
 
     json_root = cJSON_Parse(data);
     if (!json_root)
@@ -496,7 +332,11 @@ int colink_net_json_parse(char *data)
         return -1;
     }
 
-    if(colink_light_control_parse(json_root, p_state)) {
+    memset(&usr_state, 0, sizeof(usr_state));
+    colink_light_state_ntoh(p_state, &usr_state);
+
+    if(colink_light_control_parse(json_root, &usr_state)) {
+        colink_light_state_hton(&usr_state, p_state);
         colink_light_msg_send(COLINK_LIGHT_MSG_UPDATE, NULL, 0);
     } else if(colink_app_set_timers(json_root)) {
         colink_light_tmr_save();
