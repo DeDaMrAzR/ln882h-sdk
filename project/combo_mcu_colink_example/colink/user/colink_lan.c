@@ -27,14 +27,7 @@
 #define LWIP_HTTPD_POST_MAX_URI_LEN         64
 
 
-static COLINK_LAN_DRIVER_ADAPTER s_colinkLanDrvAdapter = {
-    NULL,
-    NULL,
-    0,
-    NULL,
-    0,
-    NULL
-};
+static COLINK_LAN_DRIVER_ADAPTER s_colinkLanDrvAdapter = {0};
 
 static int ln_mdns_txt_src_encrypt(void);
 
@@ -47,9 +40,6 @@ err_t httpd_post_begin(void *connection, const char *uri, const char *http_reque
                        u16_t http_request_len, int content_len, char *response_uri,
                        u16_t response_uri_len, u8_t *post_auto_wnd)
 {
-#if LWIP_HTTPD_CGI
-    int i = 0;
-#endif
     struct http_state *hs = (struct http_state *)connection;
     COLINK_LAN_DRIVER_ADAPTER *p_lan = get_colink_lan_handle();
 
@@ -64,9 +54,6 @@ err_t httpd_post_begin(void *connection, const char *uri, const char *http_reque
     }
 
     strcpy(p_lan->uri, uri);
-
-    //hs->cgi_handler_index = -1;   // 此变量为本人自己在struct http_state 添加 用于保存CGI handler 索引 为-1表示无CGI handler索引
-    //hs->response_file = NULL; // 此变量为本人自己在struct http_state 添加 用于保存 CGI handler 处理完后返回的响应uri.
 
     return ERR_OK;
 }
@@ -147,8 +134,6 @@ static int colink_http_svr_init(void)
     p->http_post_payload_len = 0;
 
     LOG(LOG_LVL_INFO, "colink_http_svr_init\r\n");
-    //http_set_ssi_handler(ln_ssi_handler, NULL, 0);
-    //http_set_cgi_handlers(ln_cgi_handler, LWIP_ARRAYSIZE(ln_cgi_handler));
 
     return 0;
 }
@@ -158,16 +143,52 @@ static int colink_http_svr_deinit(void)
     return 0;
 }
 
-#define MDNS_TEXT_ITEM_NUM  5
-const char *mdns_txt_record[MDNS_TEXT_ITEM_NUM] = {
-    "txtvers= 1",
-    "id= 100243eaf6",
-    "type= light",
-    "apivers= 1",
-    "encrypt= false",
-};
-
 #if LWIP_MDNS_RESPONDER
+
+typedef struct
+{
+    char *item;
+    int (*get_val_func)(char *item, char *txt);
+} colink_mdns_item_entry_t;
+
+int colink_mdns_get_value(char *item, char *txt)
+{
+    char *value = NULL;
+    LN_COLINK_MALLOC(value, 50, 0);
+
+    if(strstr(item, "txtvers")) {
+        strcpy(value, "1");
+    } else if(strstr(item, "id")) {
+        strcpy(value, get_colink_xcrypt_handle()->colinkId);
+    } else if(strstr(item, "type")) {
+        strcpy(value, "light");
+    } else if(strstr(item, "apivers")) {
+        strcpy(value, "1");
+    } else if(strstr(item, "encrypt")) {
+        if(get_colink_lan_handle()->encrypt)
+            strcpy(value, "true");
+        else
+            strcpy(value, "false");
+    } else if(strstr(item, "iv")) {
+        strcpy(value, get_colink_lan_handle()->iv);
+    }
+    sprintf(txt, "%s=%s", item, value);
+    LOG(LOG_LVL_INFO, "colink_mdns_get_value:%s\r\n", txt);
+    OS_Free(value);
+}
+
+#define COLINK_MDNS_TXT_ENTRY(obj)     {#obj, colink_mdns_get_value}
+
+const colink_mdns_item_entry_t mdns_txt_record[] = {
+    COLINK_MDNS_TXT_ENTRY(txtvers),
+    COLINK_MDNS_TXT_ENTRY(id),
+    COLINK_MDNS_TXT_ENTRY(type),
+    COLINK_MDNS_TXT_ENTRY(apivers),
+    COLINK_MDNS_TXT_ENTRY(encrypt),
+    COLINK_MDNS_TXT_ENTRY(iv),
+};
+#define COLINK_MDNS_TXT_ITEM_MAP_SIZE  (sizeof(mdns_txt_record)/sizeof(colink_mdns_item_entry_t))
+
 static void
 srv_txt(struct mdns_service *service, void *txt_userdata)
 {
@@ -177,20 +198,14 @@ srv_txt(struct mdns_service *service, void *txt_userdata)
     int offset = 0;
     COLINK_LAN_DRIVER_ADAPTER *p = get_colink_lan_handle();
     LWIP_UNUSED_ARG(txt_userdata);
-    LWIP_PLATFORM_DIAG(("mdns txt_userdata: %s\n",txt_userdata));
 
-    for(int i=0;i<MDNS_TEXT_ITEM_NUM;i++)
+    for(int i=0;i<COLINK_MDNS_TXT_ITEM_MAP_SIZE;i++)
     {
-        res = mdns_resp_add_service_txtitem(service, mdns_txt_record[i], strlen(mdns_txt_record[i]));
+        memset(tmp_buf, 0, sizeof(tmp_buf));
+        colink_mdns_get_value(mdns_txt_record[i].item, tmp_buf);
+        res = mdns_resp_add_service_txtitem(service, tmp_buf, strlen(tmp_buf));
         LWIP_ERROR("mdns add service txt failed\n", (res == ERR_OK), return);
     }
-    strcpy(tmp_buf, "iv= ");
-    item_len = strlen("iv= ");
-    memcpy(tmp_buf+item_len,get_colink_xcrypt_handle()->iv, AES_CBC_IV_LENGTH);
-    item_len += AES_CBC_IV_LENGTH;
-    tmp_buf[item_len] = '\0';
-    res = mdns_resp_add_service_txtitem(service, tmp_buf, item_len);
-    LWIP_ERROR("mdns add service txt failed\n", (res == ERR_OK), return);
 
     if(!p->encrypt && p->src_code_len)
     {
@@ -212,7 +227,7 @@ srv_txt(struct mdns_service *service, void *txt_userdata)
         LOG(LOG_LVL_INFO, "srv_txt data len:%d\r\n", xcrypt_len);
 
         memset(tmp_buf, 0, sizeof(tmp_buf));
-        sprintf(tmp_buf, "data%d= ", item_len);
+        sprintf(tmp_buf, "data%d=", item_len);
         data_len = strlen(tmp_buf);
         memcpy(tmp_buf+data_len, p->dst_code+offset, xcrypt_len);
         data_len += xcrypt_len;
@@ -246,7 +261,7 @@ static int ln_mdns_txt_src_encrypt(void)
 {
     COLINK_LAN_DRIVER_ADAPTER *p = get_colink_lan_handle();
     int offset = 0;
-#if 1
+
     char *tmp_src_buf = NULL;
     char *tmp_drt_buf = NULL;
 
@@ -256,10 +271,6 @@ static int ln_mdns_txt_src_encrypt(void)
 
     if(!tmp_src_buf || !tmp_drt_buf)
         return -1;
-#else
-    char tmp_src_buf[65];
-    char tmp_drt_buf[128];
-#endif
 
     memset(p->dst_code, 0, MDNS_TXT_MAX_LENGTH);
     //get_colink_xcrypt_handle()->encrypt(p->src_code, p->pKeyMd5, p->dst_code);
@@ -281,13 +292,12 @@ static int ln_mdns_txt_src_encrypt(void)
         tmp_src_buf[xcrypt_len] = '\0';
         LOG(LOG_LVL_INFO, "tmp_src_buf len:%d\r\n", strlen(tmp_src_buf));
 
-        get_colink_xcrypt_handle()->encrypt(tmp_src_buf, p->pKeyMd5, tmp_drt_buf);
+        get_colink_xcrypt_handle()->encrypt(tmp_src_buf, p->iv, p->pKeyMd5, tmp_drt_buf);
         LOG(LOG_LVL_INFO, "tmp_src_buf:%s,tmp_drt_buf:%s\r\n", tmp_src_buf, tmp_drt_buf);
 
         strcpy(p->dst_code+p->dst_code_len, tmp_drt_buf);
         p->dst_code_len += strlen(tmp_drt_buf);
 
-        //memcpy(tmp_buf+item_len, get_colink_xcrypt_handle()->iv, AES_CBC_IV_LENGTH);
         offset += xcrypt_len;
     }
 
@@ -308,30 +318,14 @@ static void ln_mdns_encrypt_init(void)
     LN_COLINK_MALLOC(p->pKeyMd5, AES_CBC_KEY_MD5_LENGTH, AES_CBC_ARRAY_DEFAULT_VALUE);
     LN_COLINK_MALLOC(p->src_code, MDNS_TXT_MAX_LENGTH, AES_CBC_ARRAY_DEFAULT_VALUE);
     LN_COLINK_MALLOC(p->dst_code, MDNS_TXT_MAX_LENGTH, AES_CBC_ARRAY_DEFAULT_VALUE);
+    LN_COLINK_MALLOC(p->iv, AES_CBC_IV_LENGTH, AES_CBC_ARRAY_DEFAULT_VALUE);
     p->src_code_len = 0;
     p->dst_code_len = 0;
 
     memset(p->pKeyMd5, 0, AES_CBC_KEY_MD5_LENGTH);
-    memset(p->iv, 0, sizeof(p->iv));
-    strcpy(p->iv, "0000000000000000");
+    strcpy(p->iv, AES_CBC_IV_VALUE);
 
     p->pXcrypt->md5(get_colink_xcrypt_handle()->colinkApikey, p->pKeyMd5);
-/*
-#if 1
-    char *light_data = NULL;
-    colink_light_json_packet(&light_data);
-    if(light_data){
-        ln_mdns_update(light_data, strlen(light_data));
-        OS_Free(light_data);
-    }
-#else
-    char tmp[] = "{\"ltype\":\"white\",\"white\":{\"ct\":0,\"br\":100}}";
-    //char tmp[] = "{\"switch\":\"on\",\"ltype\":\"color\",\"color\":{\"br\":100,\"r\":255,\"g\":0,\"b\":0}}";
-    strcpy(p->src_code, tmp);
-    p->src_code_len = strlen(tmp);
-    ln_mdns_txt_src_encrypt();
-#endif
-*/
 }
 
 void ln_mdns_update(uint8_t *data, uint16_t len)

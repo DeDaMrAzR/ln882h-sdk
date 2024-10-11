@@ -33,7 +33,7 @@ static void colinkSendUpdateCB(int32_t error_code, uint32_t d_seq)
 
 static void colinkRecvUpdate(char* data)
 {
-    os_printf("colinkRecvUpdate [%s]", data);
+    os_printf("colinkRecvUpdate\r\n");
 
     colink_net_json_parse(data);
 }

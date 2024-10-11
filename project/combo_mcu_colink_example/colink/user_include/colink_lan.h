@@ -10,7 +10,7 @@ extern "C" {
 
 typedef struct
 {
-    char iv[48+1];
+    char *iv;
     uint8_t *pKeyMd5;
     char *src_code;
     uint8_t src_code_len;

@@ -321,7 +321,7 @@ int colink_net_json_parse(char *data)
     usrLightState usr_state;
     cJSON *json_root = NULL;
 
-    os_printf("colinkRecvUpdate [%s]", data);
+    os_printf("colink_net_json_parse [%s]", data);
     json_root = cJSON_Parse(data);
     if (!json_root)
     {

@@ -16,9 +16,9 @@ extern "C" {
 #include "colink_define.h"
 
 #define		AES_CBC_ARRAY_DEFAULT_VALUE					0
-#define		AES_CBC_IV_VALUE							48	
+#define		AES_CBC_IV_VALUE							"0000000000000000"
 
-#define		AES_CBC_IV_LENGTH							16
+#define		AES_CBC_IV_LENGTH							48+1
 #define		AES_CBC_KEY_MD5_LENGTH						48		
 #define		AES_CBC_APP_SRC_CODE_LENGTH					48		
 #define		AES_CBC_DEVICE_SRC_CODE_LENGTH				48		
@@ -42,14 +42,14 @@ typedef struct
 	char colinkBleName[20];
 	char colinkSoftapName[20];
 	
-	uint8_t *iv;
+	char *iv;
 	
 	void (*init)(void);
 	void (*uuid)(char *pBuf);
 	void (*md5)(uint8_t *_src, uint8_t *_dst);
 	void (*sha256)(uint8_t *_src, uint8_t *_dst);
-	void (*encrypt)(uint8_t *_src, uint8_t* _key, uint8_t *_dst);
-	void (*decrypt)(uint8_t *_src, uint8_t* _key, uint8_t *_dst);
+	void (*encrypt)(uint8_t *_src, uint8_t *iv, uint8_t* _key, uint8_t *_dst);
+	void (*decrypt)(uint8_t *_src, uint8_t *iv, uint8_t* _key, uint8_t *_dst);
 }COLINK_XCRYPT_DRIVER_ADAPTER;
 
 extern COLINK_XCRYPT_DRIVER_ADAPTER* get_colink_xcrypt_handle(void);
