@@ -116,6 +116,7 @@ static void colink_init(void *pDta)
 	get_colink_xcrypt_handle()->init();
 	get_colink_mcu_handle()->init();
 	get_colink_wifi_handle()->init();
+	get_colink_lan_handle()->init();
 	Log_i("Free heap: %d",OS_GetFreeHeapSize());
 
 	//check if factory test

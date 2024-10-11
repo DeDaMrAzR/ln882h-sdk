@@ -408,12 +408,42 @@ int colink_lan_json_parse(char *data)
     LOG(LOG_LVL_INFO, "selfApikey: %s\r\n", selfApikey->valuestring);
 
     data_payload = cJSON_GetObjectItem(json_root, "data");
-    if(0 == strstr(p_lan->uri, "switch") || 0 == strstr(p_lan->uri, "dimmable")) {
+
+    LOG(LOG_LVL_INFO, "uri: %s\r\n", p_lan->uri);
+    if(strstr(p_lan->uri, "switch") || strstr(p_lan->uri, "dimmable")) {
         colink_net_json_parse(data_payload->valuestring);
-    } else if(0 == strstr(p_lan->uri, "encrypt")) {
+    } else if(strstr(p_lan->uri, "encrypt")) {
         cJSON *data_encrypt = cJSON_GetObjectItem(data_payload, "encrypt");
-        get_colink_lan_handle()->encrypt = cJSON_IsTrue(data_encrypt);
-    } else if(0 == strstr(p_lan->uri, "password")) {
+        p_lan->encrypt = cJSON_IsTrue(data_encrypt);
+    } else if(strstr(p_lan->uri, "password")) {
+
+    } else if(strstr(p_lan->uri, "rhythmMode")) {
+        cJSON *ip = NULL;
+        cJSON *port = NULL;
+        cJSON *rhythm = NULL;
+        cJSON *data_base = cJSON_Parse(data_payload->valuestring);
+        LOG(LOG_LVL_INFO, "data_payload: %s\r\n", data_payload->valuestring);
+
+        rhythm = cJSON_GetObjectItem(data_base, "rhythm");
+        if(rhythm->valueint)
+        {
+            ip = cJSON_GetObjectItem(data_base, "ip");
+            port = cJSON_GetObjectItem(data_base, "port");
+            memset(p_lan->remote_ip, 0, sizeof(p_lan->remote_ip));
+            strcpy(p_lan->remote_ip, ip->valuestring);
+            p_lan->udp_port = port->valueint;
+            if(!p_lan->udp_port)
+                p_lan->udp_port = 8082;
+            LOG(LOG_LVL_INFO, "rhythmMode: %s, %d\r\n", p_lan->remote_ip, p_lan->udp_port);
+            //p_lan->udp_open();
+            colink_lan_msg_send(COLINK_LAN_MSG_UDP_OPEN, NULL, 0);
+            cJSON_Delete(data_base);
+        }
+        else
+        {
+            colink_lan_msg_send(COLINK_LAN_MSG_UDP_CLOSE, NULL, 0);
+            //p_lan->udp_close();
+        }
 
     }
     LOG(LOG_LVL_INFO, "data: %s\r\n", data_payload->valuestring);

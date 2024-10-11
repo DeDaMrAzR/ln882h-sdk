@@ -410,6 +410,8 @@ static void colink_light_app_task_entry(void *params)
                 default:
                     break;
             }
+            if(msg.msg)
+                OS_Free(msg.msg);
         }
     }
 }

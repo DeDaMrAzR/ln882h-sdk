@@ -116,6 +116,11 @@
       <TargetDriverDllRegistry>
         <SetRegEntry>
           <Number>0</Number>
+          <Key>DLGUARM</Key>
+          <Name></Name>
+        </SetRegEntry>
+        <SetRegEntry>
+          <Number>0</Number>
           <Key>UL2CM3</Key>
           <Name>UL2CM3(-S0 -C0 -P0 -FD20000000 -FC1000)</Name>
         </SetRegEntry>
@@ -140,72 +145,7 @@
           <Name></Name>
         </SetRegEntry>
       </TargetDriverDllRegistry>
-      <Breakpoint>
-        <Bp>
-          <Number>0</Number>
-          <Type>0</Type>
-          <LineNumber>1531</LineNumber>
-          <EnabledFlag>1</EnabledFlag>
-          <Address>268778894</Address>
-          <ByteObject>0</ByteObject>
-          <HtxType>0</HtxType>
-          <ManyObjects>0</ManyObjects>
-          <SizeOfObject>0</SizeOfObject>
-          <BreakByAccess>0</BreakByAccess>
-          <BreakIfRCount>1</BreakIfRCount>
-          <Filename>..\..\..\components\net\lwip-2.1.3\src\apps\http\httpd.c</Filename>
-          <ExecCommand></ExecCommand>
-          <Expression>\\firmware_XIP\../../../components/net/lwip-2.1.3/src/apps/http/httpd.c\1531</Expression>
-        </Bp>
-        <Bp>
-          <Number>1</Number>
-          <Type>0</Type>
-          <LineNumber>1221</LineNumber>
-          <EnabledFlag>1</EnabledFlag>
-          <Address>268779308</Address>
-          <ByteObject>0</ByteObject>
-          <HtxType>0</HtxType>
-          <ManyObjects>0</ManyObjects>
-          <SizeOfObject>0</SizeOfObject>
-          <BreakByAccess>0</BreakByAccess>
-          <BreakIfRCount>1</BreakIfRCount>
-          <Filename>..\..\..\components\net\lwip-2.1.3\src\apps\http\httpd.c</Filename>
-          <ExecCommand></ExecCommand>
-          <Expression>\\firmware_XIP\../../../components/net/lwip-2.1.3/src/apps/http/httpd.c\1221</Expression>
-        </Bp>
-        <Bp>
-          <Number>2</Number>
-          <Type>0</Type>
-          <LineNumber>1305</LineNumber>
-          <EnabledFlag>1</EnabledFlag>
-          <Address>268779482</Address>
-          <ByteObject>0</ByteObject>
-          <HtxType>0</HtxType>
-          <ManyObjects>0</ManyObjects>
-          <SizeOfObject>0</SizeOfObject>
-          <BreakByAccess>0</BreakByAccess>
-          <BreakIfRCount>1</BreakIfRCount>
-          <Filename>..\..\..\components\net\lwip-2.1.3\src\apps\http\httpd.c</Filename>
-          <ExecCommand></ExecCommand>
-          <Expression>\\firmware_XIP\../../../components/net/lwip-2.1.3/src/apps/http/httpd.c\1305</Expression>
-        </Bp>
-        <Bp>
-          <Number>3</Number>
-          <Type>0</Type>
-          <LineNumber>1355</LineNumber>
-          <EnabledFlag>1</EnabledFlag>
-          <Address>268779612</Address>
-          <ByteObject>0</ByteObject>
-          <HtxType>0</HtxType>
-          <ManyObjects>0</ManyObjects>
-          <SizeOfObject>0</SizeOfObject>
-          <BreakByAccess>0</BreakByAccess>
-          <BreakIfRCount>1</BreakIfRCount>
-          <Filename>..\..\..\components\net\lwip-2.1.3\src\apps\http\httpd.c</Filename>
-          <ExecCommand></ExecCommand>
-          <Expression>\\firmware_XIP\../../../components/net/lwip-2.1.3/src/apps/http/httpd.c\1355</Expression>
-        </Bp>
-      </Breakpoint>
+      <Breakpoint/>
       <WatchWindow1>
         <Ww>
           <count>0</count>
