@@ -8,6 +8,7 @@
 #include "colink_light_control.h"
 
 static OS_Thread_t g_light_ctl_thread;
+static OS_Thread_t g_thread_rhythm;
 static OS_Queue_t g_light_ctl_queue;
 typedef struct
 {
@@ -53,6 +54,15 @@ CoolkitLightInfo light_info_p = {
     .led_beads.cw_gamma = DEVICE_INIT_LED_BEADS_GAMMA_CW,
     .led_beads.rgb_gamma_point = DEVICE_INIT_LED_BEADS_GAMMA_POINT_RGB,
     .led_beads.rgb_gamma = DEVICE_INIT_LED_BEADS_GAMMA_RGB,
+    .led_beads.rgb_bead.red_x = 0.6847,
+    .led_beads.rgb_bead.red_y = 0.3107,
+    .led_beads.rgb_bead.red_Y = 15.6060,
+    .led_beads.rgb_bead.green_x = 0.2868,
+    .led_beads.rgb_bead.green_y = 0.5947,
+    .led_beads.rgb_bead.green_Y = 149.0600,
+    .led_beads.rgb_bead.blue_x = 0.1515,
+    .led_beads.rgb_bead.blue_y = 0.0295,
+    .led_beads.rgb_bead.blue_Y = 18.2010,
 
     .local_key.enable = DEVICE_INIT_LOCAL_KEY_STATUS,
     .local_key.io = DEVICE_INIT_LOCAL_KEY_GPIO,
@@ -407,6 +417,13 @@ static void colink_light_app_task_entry(void *params)
                     colink_light_update();
                 }
                     break;
+                case COLINK_LIGHT_MSG_RHYTHM:
+                {
+                    usrRhythmState *rhythm = (usrRhythmState *)msg.msg;
+                    coolkitLightRhythmUpdate(rhythm->token, rhythm->rid, rhythm->cd);
+                }
+                    break;
+
                 default:
                     break;
             }
@@ -421,7 +438,13 @@ void colink_light_msg_send(uint16_t msg_id, void *msg, uint16_t length)
     colink_light_msg_t light_msg;
     light_msg.id = msg_id;
     light_msg.len = length;
-    light_msg.msg = msg;
+    if(length) {
+        light_msg.msg = OS_Malloc(length);
+        memcpy(light_msg.msg, msg, length);
+    } else {
+        light_msg.msg = NULL;
+    }
+
     OS_QueueSend(&g_light_ctl_queue, &light_msg, OS_WAIT_FOREVER);
 }
 
@@ -735,16 +758,119 @@ LightState *colink_light_get_state(void)
     return &light_state_p;
 }
 
+unsigned char decrypt_data[512] = {0};
+static void colink_light_rhythm_task(void *params)
+{
+    LN_UNUSED(params);
+    uint8_t cnt = 0;
+    uint8_t rhythm_onoff = 0;
+    uint32_t rhythm_token = 0;
+    uint8_t rhythm_rid = 0;
+
+    OS_MsDelay(2000);
+    log_printf("rhythm test start!\r\n");
+
+    log_printf("Rhythmic target device recognition!\r\n");
+    // path: /zeroconf/identify
+    // Body: {"sequence":"1728723139033","deviceid":"10022b0bfb","selfApikey":"6c8fffc4-e090-4a45-a997-cc3b00446f1b","iv":"ODg5ODIzMTIwMTQ0NTA0Nw==","encrypt":true,"data":"YzQbYayznGiQDhPlhxBcBQ=="}
+    log_printf("\n\n\n");
+    memset(decrypt_data, 0 , 512);
+    // factory lisence : Y 10022b0bfb 666af126-2b19-49cc-986a-6d42cf5a6b2e d0:27:03:cc:d7:c8 d0:27:03:cc:d7:c9 CK-BL602-IIC-ABC-04 136
+    coolkitLightLanDecrypt("ODg5ODIzMTIwMTQ0NTA0Nw==", "YzQbYayznGiQDhPlhxBcBQ==", "666af126-2b19-49cc-986a-6d42cf5a6b2e", decrypt_data);
+    log_printf("decrypt data : %s\n\n",  decrypt_data);
+    // decrypt data : {"identify":1}
+
+    // rhythm identify
+    if (1) // "identify":1
+    {
+        coolkitLightRhythmIdentify();
+    }
+    OS_MsDelay(2000);
+
+
+
+    log_printf("rhythm start!\r\n");
+    // path: /zeroconf/rhythmMode
+    // Body: {"sequence":"1728723152831","deviceid":"10022b0bfb","selfApikey":"6c8fffc4-e090-4a45-a997-cc3b00446f1b","iv":"MTg0NzQ4MDc5MjA3MDI4Nw==","encrypt":true,"data":"acLndF/QjTbl/FiAKl5kYtYycyvnZc8mOkgci3SzKbno0GNfMA5xVKOUX4QveMnMUtSO1morU9DiyLtpzyrz2O5MIgd9hhSnApyZMOjv9hZcwJcGb2NFd5PQApNio5tm"}
+    log_printf("\n\n\n");
+    memset(decrypt_data, 0 , 512);
+    // factory lisence : Y 10022b0bfb 666af126-2b19-49cc-986a-6d42cf5a6b2e d0:27:03:cc:d7:c8 d0:27:03:cc:d7:c9 CK-BL602-IIC-ABC-04 136
+    coolkitLightLanDecrypt("MTg0NzQ4MDc5MjA3MDI4Nw==", "acLndF/QjTbl/FiAKl5kYtYycyvnZc8mOkgci3SzKbno0GNfMA5xVKOUX4QveMnMUtSO1morU9DiyLtpzyrz2O5MIgd9hhSnApyZMOjv9hZcwJcGb2NFd5PQApNio5tm", 
+                            "666af126-2b19-49cc-986a-6d42cf5a6b2e", decrypt_data);
+    log_printf("decrypt data : %s\n",  decrypt_data);
+    // decrypt data : {"rhythm":1,"cm":"xyYL","rid":1,"token":1535674411,"ip":"255.255.255.255","port":8082}
+    
+    // "rhythm":1
+    coolkitLightRhythmStart(1535674411, 1);
+
+
+
+    // UDP received rhythm tone color command
+    // {"token":1535674411,"seq":45,"rd":[{"rid":1,"cd":[3089,5929,7258,85],"isSuccessStart":true}]}
+    uint16_t cd[][4] = {
+        {6401, 3300, 2126, 1023},
+        {6114, 3527, 2482, 500},
+        {6114, 3527, 2482, 10},
+        {6114, 3527, 2482, 200},
+        {6114, 3527, 2482, 400},
+        {6114, 3527, 2482, 700},
+        {6114, 3527, 2482, 100},
+        {5442, 4061, 3644, 500},
+        {4193, 5053, 9278, 1023},
+        {3747, 5407, 8260, 100},
+        {3350, 5722, 7603, 345},
+        {3089, 5929, 7258, 85}
+    };
+
+    uint8_t udp_seq[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
+    uint8_t last_seq = 0xff;
+
+    while (1)
+    {
+        if (last_seq != udp_seq[cnt])
+        {
+            log_printf("rhythm param update!\r\n");
+            
+            last_seq = udp_seq[cnt];
+            /**< The token parameter and rid passed by the rhythmic update interface must be the same as that passed by the open interface; otherwise, the command is discarded. */
+            coolkitLightRhythmUpdate(1535674411, 1, cd[cnt]);
+            cnt ++;
+            if (cnt >= (sizeof(cd) / sizeof(cd[0])))
+            {
+                cnt = 0;
+                if (cnt == 0)
+                {
+                    coolkitLightRhythmStateGet(&rhythm_onoff, &rhythm_token, &rhythm_rid);
+                    log_printf("rhythm status : \nonoff: %d\ntoken: %d\nrid: %d!\r\n", rhythm_onoff, rhythm_token, rhythm_rid);
+
+                    // "rhythm":0
+                    coolkitLightRhythmStop();
+                }
+            }
+        }
+        else
+        {
+            cnt ++;
+        }
+
+        OS_MsDelay(1000);
+    }
+}
+
+
 int colink_light_control_init(void)
 {
     if(OS_OK != OS_ThreadCreate(&g_light_ctl_thread, "ColinkLightAPP", colink_light_app_task_entry, NULL, OS_PRIORITY_BELOW_NORMAL, 4 * 1024))
     {
         LN_ASSERT(1);
     }
-    if(OS_OK != OS_QueueCreate(&g_light_ctl_queue, 24, sizeof(colink_light_msg_t)))
+    if(OS_OK != OS_QueueCreate(&g_light_ctl_queue, 64, sizeof(colink_light_msg_t)))
     {
         LN_ASSERT(1);
     }
+    /*if(OS_OK != OS_ThreadCreate(&g_thread_rhythm, "ColinkLightRhythm", colink_light_rhythm_task, NULL, OS_PRIORITY_BELOW_NORMAL, 2 * 1024)) {
+        LN_ASSERT(1);
+    }*/
 
     return 0;
 }

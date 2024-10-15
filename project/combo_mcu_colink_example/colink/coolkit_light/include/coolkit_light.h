@@ -6,6 +6,7 @@
 #include <stdbool.h>
 
 #include "global.h"
+#include "app_rhythm.h"
 
 #include "utils/debug/log.h"
 #include "hal/hal_gpio.h"
@@ -14,6 +15,19 @@
 #include "ln_flash.h"
 #include "ln_timer.h"
 #include "ln_uart.h"
+#include "ln_encrypt.h"
+
+/**
+ * @brief LAN data decryption
+ * 
+ * @param encrypt_iv : Encrypted iv
+ * @param encrypt_data : Encrypted data
+ * @param apikey : device apikey
+ * @param decrypt_data : Decrypted data
+ * 
+ * @return ErrorCode 
+ */
+uint8_t coolkitLightLanDecrypt(uint8_t * encrypt_iv, uint8_t * encrypt_data, uint8_t * apikey, uint8_t * decrypt_data);
 
 /**
  * @brief Set the prompt light effect of the lamp

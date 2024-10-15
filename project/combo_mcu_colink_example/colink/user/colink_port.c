@@ -125,58 +125,56 @@ static void colink_init(void *pDta)
 
 static bool colink_get_id_info(void)
 {
-#ifdef COLINK_USE_TEST_KEY
-    strcpy(get_colink_xcrypt_handle()->colinkId, COLINK_TEST_PID);
-    strcpy(get_colink_xcrypt_handle()->colinkApikey, COLINK_TEST_APIKEY);
-    strcpy(get_colink_xcrypt_handle()->colinkChipid, COLINK_TEST_CHIPID);
+    int has_devid = ln_kv_has_key((const char *)DEVICE_COLINK_ID);
+    int has_apikey = ln_kv_has_key((const char *)DEVICE_COLINK_APIKEY);
+    int has_chipid = ln_kv_has_key((const char *)DEVICE_COLINK_CHIPID);
+    if(has_apikey && has_devid)
+    {
+        size_t r_len = 0;
+        //read deviceId
+        ln_kv_get((const char *)DEVICE_COLINK_ID, (void *)(get_colink_xcrypt_handle()->colinkId), COLINK_ID_LEN, &r_len);
+        Log_i("DeviceId: %s", get_colink_xcrypt_handle()->colinkId);
+        strcpy(get_colink_xcrypt_handle()->colinkBleName, BLE_NAME_PRE);
+        strcat(get_colink_xcrypt_handle()->colinkBleName, (char*)get_colink_xcrypt_handle()->colinkId);
+        strcpy(get_colink_xcrypt_handle()->colinkSoftapName, SOFTAP_NAME_PRE);
+        strcat(get_colink_xcrypt_handle()->colinkSoftapName, (char*)get_colink_xcrypt_handle()->colinkId);
 
-    strcpy(get_colink_xcrypt_handle()->colinkBleName, BLE_NAME_PRE);
-    strcat(get_colink_xcrypt_handle()->colinkBleName, (char*)get_colink_xcrypt_handle()->colinkId);
-    strcpy(get_colink_xcrypt_handle()->colinkSoftapName, SOFTAP_NAME_PRE);
-    strcat(get_colink_xcrypt_handle()->colinkSoftapName, (char*)get_colink_xcrypt_handle()->colinkId);
-#else
-	size_t r_len = 0;
-	//read deviceId
-	if (!ln_kv_has_key((const char *)DEVICE_COLINK_ID))
-	{
-		Log_w("ln kv can not find DEVICE_COLINK_ID");
-		return false;
-	}	
-	if (KV_ERR_NONE != ln_kv_get((const char *)DEVICE_COLINK_ID, (void *)(get_colink_xcrypt_handle()->colinkId), COLINK_ID_LEN, &r_len)) {
-		Log_e("ln_kv_get DEVICE_COLINK_ID error");
-		return false;
-	}
-	Log_i("DeviceId: %s", get_colink_xcrypt_handle()->colinkId);
-	strcpy(get_colink_xcrypt_handle()->colinkBleName, BLE_NAME_PRE);
-	strcat(get_colink_xcrypt_handle()->colinkBleName, (char*)get_colink_xcrypt_handle()->colinkId);
-	strcpy(get_colink_xcrypt_handle()->colinkSoftapName, SOFTAP_NAME_PRE);
-	strcat(get_colink_xcrypt_handle()->colinkSoftapName, (char*)get_colink_xcrypt_handle()->colinkId);
-	
-	//read 
-	if (!ln_kv_has_key((const char *)DEVICE_COLINK_APIKEY))
-	{
-		Log_w("ln kv can not find DEVICE_COLINK_APIKEY");
-		return false;
-	}	
-	if (KV_ERR_NONE != ln_kv_get((const char *)DEVICE_COLINK_APIKEY, (void *)(get_colink_xcrypt_handle()->colinkApikey), COLINK_APIKEY_LEN, &r_len)) {
-		Log_e("ln_kv_get DEVICE_COLINK_APIKEY error");
-		return false;
-	}
-	Log_i("Apikey: %s", get_colink_xcrypt_handle()->colinkApikey);
-	
-	//chipid
-	if (!ln_kv_has_key((const char *)DEVICE_COLINK_CHIPID))
-	{
-		Log_w("ln kv can not find DEVICE_COLINK_CHIPID");
-		return false;
-	}	
-	if (KV_ERR_NONE != ln_kv_get((const char *)DEVICE_COLINK_CHIPID, (void *)(get_colink_xcrypt_handle()->colinkChipid), COLINK_CHIPID_LEN, &r_len)) {
-		Log_e("ln_kv_get DEVICE_COLINK_CHIPID error");
-		return false;
-	}
-	Log_i("ChipID: %s", get_colink_xcrypt_handle()->colinkChipid);
-#endif
-	return true;
+        ln_kv_get((const char *)DEVICE_COLINK_APIKEY, (void *)(get_colink_xcrypt_handle()->colinkApikey), COLINK_APIKEY_LEN, &r_len);
+
+        Log_i("Apikey: %s", get_colink_xcrypt_handle()->colinkApikey);
+
+        //chipid
+        if (!has_chipid)
+        {
+            uint16_t chip_id[16];
+            uint8_t *colink_chip_id = get_colink_xcrypt_handle()->colinkChipid;
+            hal_flash_read_unique_id(chip_id);
+            for(int i=0;i<16;i++)
+            {
+                sprintf(colink_chip_id+i*2,"%02x", chip_id[i]);
+            }
+            colink_chip_id[32] = '\0';
+            //strcpy(get_colink_xcrypt_handle()->colinkChipid, COLINK_TEST_CHIPID);
+        }
+        else
+        {
+            ln_kv_get((const char *)DEVICE_COLINK_CHIPID, (void *)(get_colink_xcrypt_handle()->colinkChipid), COLINK_CHIPID_LEN, &r_len);
+        }
+        Log_i("ChipID: %s", get_colink_xcrypt_handle()->colinkChipid);
+    }
+    else
+    {
+        Log_i("use default key\n");
+        strcpy(get_colink_xcrypt_handle()->colinkId, COLINK_TEST_PID);
+        strcpy(get_colink_xcrypt_handle()->colinkApikey, COLINK_TEST_APIKEY);
+        strcpy(get_colink_xcrypt_handle()->colinkChipid, COLINK_TEST_CHIPID);
+
+        strcpy(get_colink_xcrypt_handle()->colinkBleName, BLE_NAME_PRE);
+        strcat(get_colink_xcrypt_handle()->colinkBleName, (char*)get_colink_xcrypt_handle()->colinkId);
+        strcpy(get_colink_xcrypt_handle()->colinkSoftapName, SOFTAP_NAME_PRE);
+        strcat(get_colink_xcrypt_handle()->colinkSoftapName, (char*)get_colink_xcrypt_handle()->colinkId);
+    }
+    return true;
 }
 
 static void colink_check_id(void *pDta)

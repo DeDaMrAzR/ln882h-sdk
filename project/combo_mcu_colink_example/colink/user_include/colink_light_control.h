@@ -5,6 +5,7 @@
 
 enum {
     COLINK_LIGHT_MSG_UPDATE,
+    COLINK_LIGHT_MSG_RHYTHM,
     COLINK_LIGHT_MSG_MAX
 };
 
@@ -19,6 +20,12 @@ typedef struct {
     uint8_t tf;
     uint8_t sp;
 } usrLightState;
+
+typedef struct {
+    uint32_t token;
+    uint8_t rid;
+    uint16_t cd[4];
+} usrRhythmState;
 
 void colink_light_state_hton(usrLightState *src, LightState *dst);
 void colink_light_state_ntoh(LightState *src, usrLightState *dst);

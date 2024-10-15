@@ -8,6 +8,7 @@
 #include "coolkit_light.h"
 #include "colink_light_timer.h"
 #include "colink_lan.h"
+#include "app_rhythm.h"
 
 
 typedef struct
@@ -420,6 +421,8 @@ int colink_lan_json_parse(char *data)
     } else if(strstr(p_lan->uri, "rhythmMode")) {
         cJSON *ip = NULL;
         cJSON *port = NULL;
+        cJSON *token = NULL;
+        cJSON *rid = NULL;
         cJSON *rhythm = NULL;
         cJSON *data_base = cJSON_Parse(data_payload->valuestring);
         LOG(LOG_LVL_INFO, "data_payload: %s\r\n", data_payload->valuestring);
@@ -429,6 +432,8 @@ int colink_lan_json_parse(char *data)
         {
             ip = cJSON_GetObjectItem(data_base, "ip");
             port = cJSON_GetObjectItem(data_base, "port");
+            token = cJSON_GetObjectItem(data_base, "token");
+            rid = cJSON_GetObjectItem(data_base, "rid");
             memset(p_lan->remote_ip, 0, sizeof(p_lan->remote_ip));
             strcpy(p_lan->remote_ip, ip->valuestring);
             p_lan->udp_port = port->valueint;
@@ -436,11 +441,13 @@ int colink_lan_json_parse(char *data)
                 p_lan->udp_port = 8082;
             LOG(LOG_LVL_INFO, "rhythmMode: %s, %d\r\n", p_lan->remote_ip, p_lan->udp_port);
             //p_lan->udp_open();
+            coolkitLightRhythmStart((uint32_t)token->valueint, rid->valueint);
             colink_lan_msg_send(COLINK_LAN_MSG_UDP_OPEN, NULL, 0);
             cJSON_Delete(data_base);
         }
         else
         {
+            coolkitLightRhythmStop();
             colink_lan_msg_send(COLINK_LAN_MSG_UDP_CLOSE, NULL, 0);
             //p_lan->udp_close();
         }
@@ -448,6 +455,63 @@ int colink_lan_json_parse(char *data)
     }
     LOG(LOG_LVL_INFO, "data: %s\r\n", data_payload->valuestring);
 
+    cJSON_Delete(json_root);
+
+    return 0;
+}
+
+int colink_rhythm_json_parse(char *data)
+{
+    cJSON *json_root = NULL;
+    cJSON *token = NULL;
+    cJSON *rd = NULL;
+    cJSON *rid = NULL;
+    cJSON *cd = NULL;
+    int rd_num = 0;
+    int cd_num = 0;
+    uint16_t cd_arr[4];
+
+    LOG(LOG_LVL_INFO, "colink_rhythm_json_parse :%s\r\n", data);
+
+    json_root = cJSON_Parse(data);
+    if (!json_root)
+    {
+        LOG(LOG_LVL_INFO, "parse json failed\r\n");
+        return -1;
+    }
+
+    token = cJSON_GetObjectItem(json_root, "token");
+    rd = cJSON_GetObjectItem(json_root, "rd");
+
+    if (!rd)
+    {
+        LOG(LOG_LVL_INFO, "parse json failed\r\n");
+        return -1;
+    }
+
+    rd_num = cJSON_GetArraySize(rd);
+    for (int i = 0; i < rd_num; i++)
+    {
+        cJSON *one_rid_p = NULL;
+        one_rid_p = cJSON_GetArrayItem(rd, i);
+        rid = cJSON_GetObjectItem(one_rid_p, "rid");
+        cd = cJSON_GetObjectItem(one_rid_p, "cd");
+        cd_num = cJSON_GetArraySize(cd);
+        LOG(LOG_LVL_INFO, "coolkitLightRhythmUpdate cd_num %d\r\n" , cd_num);
+
+        if(!one_rid_p || !rid ||!cd || 4 != cd_num)
+            return -1;
+
+        for (int j = 0; j < cd_num; j++)
+        {
+            cJSON *one_cd_p = NULL;
+            one_cd_p = cJSON_GetArrayItem(cd, i);
+            cd_arr[j] = one_cd_p->valueint;
+        }
+        coolkitLightRhythmUpdate((uint32_t)token->valueint, rid->valueint, cd_arr);
+        LOG(LOG_LVL_INFO, "coolkitLightRhythmUpdate %d,%d,%d\r\n" ,token->valueint, rid->valueint, cd_arr);
+
+    }
     cJSON_Delete(json_root);
 
     return 0;

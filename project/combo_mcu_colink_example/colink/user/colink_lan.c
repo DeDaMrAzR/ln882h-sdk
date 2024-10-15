@@ -35,11 +35,6 @@ typedef struct
     void     *msg;
 } colink_lan_msg_t;
 
-enum {
-    COLINK_LIGHT_MSG_UPDATE,
-    COLINK_LIGHT_MSG_MAX
-};
-
 static int colink_lan_init(void);
 static int colink_lan_udp_open(void);
 static int colink_lan_udp_close(void);
@@ -170,7 +165,7 @@ static int colink_http_svr_deinit(void)
 #include "netif/ethernetif.h"
 
 
-#define UDP_STACK_STACK_SIZE            (1024)
+#define UDP_STACK_STACK_SIZE            (4*1024)
 #define UDP_READ_TIMEOUT                (5*1000)
 #define UDP_WRITE_TIMEOUT               (5*1000)
 
@@ -259,6 +254,18 @@ static int udp_close(void)
     return ret;
 }
 
+static void colink_lan_udp_data_handle(uint8_t *data, uint16_t len)
+{
+    uint16_t payload_len = data[4]<<8 | data[5];
+    if(0x55 == data[0] && 0xaa == data[1] && payload_len == (len-10))
+    {
+        data[len-4] = '\0';
+        char *payload = (char *)&data[6];
+        colink_rhythm_json_parse(payload);
+    }
+}
+
+
 static void colink_lan_udp_recv_task(void *params)
 {
     COLINK_LAN_DRIVER_ADAPTER *p = get_colink_lan_handle();
@@ -268,17 +275,18 @@ static void colink_lan_udp_recv_task(void *params)
     {
         bytes_received = udp_read(p->udp_rx_buf, MDNS_UDP_BUF_SIZE - p->udp_rx_buf_len-1);
         LOG(LOG_LVL_INFO, "tcp_net_recv_task read len: %d\r\n", bytes_received);
+        LOG(LOG_LVL_INFO, "Total:%d; Free:%ld;\r\n", OS_HeapSizeGet(), OS_GetFreeHeapSize());
         if(bytes_received > 0)
         {
             p->udp_rx_buf_len += bytes_received;
 
-#if 1
-            LOG(LOG_LVL_INFO, "tcp_net_recv_task : %d, %s\r\n", p->udp_rx_buf_len, p->udp_rx_buf);
-            hexdump(LOG_LVL_INFO, "[recv data]", (void *)p->udp_rx_buf, p->udp_rx_buf_len);
+            LOG(LOG_LVL_INFO, "tcp_net_recv_task : %d\r\n", p->udp_rx_buf_len);
+            //hexdump(LOG_LVL_INFO, "[recv data]", (void *)p->udp_rx_buf, p->udp_rx_buf_len);
+            colink_lan_udp_data_handle(p->udp_rx_buf, p->udp_rx_buf_len);
+
             memset(p->udp_rx_buf, 0, MDNS_UDP_BUF_SIZE);
             p->udp_rx_buf_len = 0;
         }
-#endif
     }
 }
 
@@ -496,16 +504,16 @@ static void ln_mdns_encrypt_init(void)
     COLINK_LAN_DRIVER_ADAPTER *p = get_colink_lan_handle();
     p->pXcrypt = get_colink_xcrypt_handle();
     p->encrypt = false;
+    p->udp_sock = -1;
 
     LN_COLINK_MALLOC(p->pKeyMd5, AES_CBC_KEY_MD5_LENGTH, AES_CBC_ARRAY_DEFAULT_VALUE);
     LN_COLINK_MALLOC(p->src_code, MDNS_TXT_MAX_LENGTH, AES_CBC_ARRAY_DEFAULT_VALUE);
     LN_COLINK_MALLOC(p->dst_code, MDNS_TXT_MAX_LENGTH, AES_CBC_ARRAY_DEFAULT_VALUE);
-    LN_COLINK_MALLOC(p->iv, AES_CBC_IV_LENGTH, AES_CBC_ARRAY_DEFAULT_VALUE);
+    LN_COLINK_MALLOC(p->iv, AES_CBC_IV_LENGTH, AES_CBC_IV_VALUE);
     p->src_code_len = 0;
     p->dst_code_len = 0;
 
     memset(p->pKeyMd5, 0, AES_CBC_KEY_MD5_LENGTH);
-    strcpy(p->iv, AES_CBC_IV_VALUE);
 
     p->pXcrypt->md5(get_colink_xcrypt_handle()->colinkApikey, p->pKeyMd5);
 }

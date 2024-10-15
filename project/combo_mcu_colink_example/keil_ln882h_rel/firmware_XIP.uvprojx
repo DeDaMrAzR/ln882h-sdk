@@ -1887,6 +1887,11 @@
               <FileType>1</FileType>
               <FilePath>..\colink\coolkit_light\ln\ln_uart.c</FilePath>
             </File>
+            <File>
+              <FileName>ln_encrypt.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\colink\coolkit_light\ln\ln_encrypt.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>

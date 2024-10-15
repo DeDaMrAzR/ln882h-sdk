@@ -233,4 +233,101 @@ int main(void)
     }
 } 
 
+
+
+
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+
+
+log_printf("rhythm test start!\r\n");
+
+
+
+log_printf("Rhythmic target device recognition!\r\n");
+// path: /zeroconf/identify
+// Body: {"sequence":"1728723139033","deviceid":"10022b0bfb","selfApikey":"6c8fffc4-e090-4a45-a997-cc3b00446f1b","iv":"ODg5ODIzMTIwMTQ0NTA0Nw==","encrypt":true,"data":"YzQbYayznGiQDhPlhxBcBQ=="}
+log_printf("\n\n\n");
+memset(decrypt_data, 0 , 512);
+// factory lisence : Y 10022b0bfb 666af126-2b19-49cc-986a-6d42cf5a6b2e d0:27:03:cc:d7:c8 d0:27:03:cc:d7:c9 CK-BL602-IIC-ABC-04 136
+coolkitLightLanDecrypt("ODg5ODIzMTIwMTQ0NTA0Nw==", "YzQbYayznGiQDhPlhxBcBQ==", "666af126-2b19-49cc-986a-6d42cf5a6b2e", decrypt_data);
+log_printf("decrypt data : %s\n\n",  decrypt_data);
+// decrypt data : {"identify":1}
+
+// rhythm identify
+if (1) // "identify":1
+{
+    coolkitLightRhythmIdentify();
+}
+OS_MsDelay(2000);
+
+
+
+log_printf("rhythm start!\r\n");
+// path: /zeroconf/rhythmMode
+// Body: {"sequence":"1728723152831","deviceid":"10022b0bfb","selfApikey":"6c8fffc4-e090-4a45-a997-cc3b00446f1b","iv":"MTg0NzQ4MDc5MjA3MDI4Nw==","encrypt":true,"data":"acLndF/QjTbl/FiAKl5kYtYycyvnZc8mOkgci3SzKbno0GNfMA5xVKOUX4QveMnMUtSO1morU9DiyLtpzyrz2O5MIgd9hhSnApyZMOjv9hZcwJcGb2NFd5PQApNio5tm"}
+log_printf("\n\n\n");
+memset(decrypt_data, 0 , 512);
+// factory lisence : Y 10022b0bfb 666af126-2b19-49cc-986a-6d42cf5a6b2e d0:27:03:cc:d7:c8 d0:27:03:cc:d7:c9 CK-BL602-IIC-ABC-04 136
+coolkitLightLanDecrypt("MTg0NzQ4MDc5MjA3MDI4Nw==", "acLndF/QjTbl/FiAKl5kYtYycyvnZc8mOkgci3SzKbno0GNfMA5xVKOUX4QveMnMUtSO1morU9DiyLtpzyrz2O5MIgd9hhSnApyZMOjv9hZcwJcGb2NFd5PQApNio5tm", 
+                        "666af126-2b19-49cc-986a-6d42cf5a6b2e", decrypt_data);
+log_printf("decrypt data : %s\n",  decrypt_data);
+// decrypt data : {"rhythm":1,"cm":"xyYL","rid":1,"token":1535674411,"ip":"255.255.255.255","port":8082}
+
+// "rhythm":1
+coolkitLightRhythmStart(1535674411, 1);
+
+
+
+// UDP received rhythm tone color command
+// {"token":1535674411,"seq":45,"rd":[{"rid":1,"cd":[3089,5929,7258,85],"isSuccessStart":true}]}
+uint16_t cd[][4] = {
+    {6401, 3300, 2126, 1023},
+    {6114, 3527, 2482, 500},
+    {6114, 3527, 2482, 10},
+    {6114, 3527, 2482, 200},
+    {6114, 3527, 2482, 400},
+    {6114, 3527, 2482, 700},
+    {6114, 3527, 2482, 100},
+    {5442, 4061, 3644, 500},
+    {4193, 5053, 9278, 1023},
+    {3747, 5407, 8260, 100},
+    {3350, 5722, 7603, 345},
+    {3089, 5929, 7258, 85}
+};
+
+uint8_t udp_seq[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
+uint8_t last_seq = 0xff;
+
+while (1)
+{
+    if (last_seq != udp_seq[cnt])
+    {
+        log_printf("rhythm param update!\r\n");
+        
+        last_seq = udp_seq[cnt];
+        /**< The token parameter and rid passed by the rhythmic update interface must be the same as that passed by the open interface; otherwise, the command is discarded. */
+        coolkitLightRhythmUpdate(1535674411, 1, cd[cnt]);
+        cnt ++;
+        if (cnt >= (sizeof(cd) / sizeof(cd[0])))
+        {
+            cnt = 0;
+            if (cnt == 0)
+            {
+                coolkitLightRhythmStateGet(&rhythm_onoff, &rhythm_token, &rhythm_rid);
+                log_printf("rhythm status : \nonoff: %d\ntoken: %d\nrid: %d!\r\n", rhythm_onoff, rhythm_token, rhythm_rid);
+
+                // "rhythm":0
+                coolkitLightRhythmStop();
+            }
+        }
+    }
+    else
+    {
+        cnt ++;
+    }
+
+    OS_MsDelay(1000);
+}
+
 -->

@@ -90,12 +90,12 @@ static int ota_download_precheck(uint32_t app_offset, image_hdr_t * ota_hdr)
         (ota_hdr->image_type == IMAGE_TYPE_ORIGINAL_XZ)) 
     {
         // check version
-        if (((ota_hdr->ver.ver_major << 8) + ota_hdr->ver.ver_minor) == \
+        /*if (((ota_hdr->ver.ver_major << 8) + ota_hdr->ver.ver_minor) == \
             ((app_hdr->ver.ver_major << 8) + app_hdr->ver.ver_minor)) {
             LOG(LOG_LVL_ERROR, "[%s:%d] same version, do not upgrade!\r\n", __func__, __LINE__);
             goto ret_err;
-        }
-        
+        }*/
+
         // check file size
         if (((ota_hdr->img_size_orig + sizeof(image_hdr_t)) > APP_SPACE_SIZE) || \
             ((ota_hdr->img_size_orig_xz + sizeof(image_hdr_t)) > OTA_SPACE_SIZE)) {
@@ -161,7 +161,7 @@ static int ota_persistent_write(const char *buf, const int32_t buf_len)
         temp4k_offset += buf_len - part_len;
     }
 
-    if (temp4k_offset >= (SECTOR_SIZE_4KB - 1) ) {
+    if (temp4k_offset >= SECTOR_SIZE_4KB) {
         // write to flash
         LOG(LOG_LVL_INFO, "write at flash: 0x%08x\r\n", flash_ota_start_addr + flash_ota_offset);
         
@@ -173,7 +173,7 @@ static int ota_persistent_write(const char *buf, const int32_t buf_len)
             }
             is_precheck_ok = LN_TRUE;
         }
-        
+
         hal_flash_erase(flash_ota_start_addr + flash_ota_offset, SECTOR_SIZE_4KB);
         hal_flash_program(flash_ota_start_addr + flash_ota_offset, SECTOR_SIZE_4KB, (uint8_t *)temp4K_buf);
 
@@ -353,10 +353,10 @@ flag_exit:
     {
         if ( (LN_TRUE == is_ready_to_verify) && (LN_TRUE == ota_verify_download()) ) {
             update_ota_state();
-			
-			//start reboot tmr
-			OS_TimerCreate(&upgrade_timer, OS_TIMER_PERIODIC, (OS_TimerCallback_t)cb2UpgradeTimer, NULL, 1000);
-			OS_TimerStart(&upgrade_timer);
+
+            //start reboot tmr
+            OS_TimerCreate(&upgrade_timer, OS_TIMER_PERIODIC, (OS_TimerCallback_t)cb2UpgradeTimer, NULL, 1000);
+            OS_TimerStart(&upgrade_timer);
             //ln_chip_reboot();
         }
     }

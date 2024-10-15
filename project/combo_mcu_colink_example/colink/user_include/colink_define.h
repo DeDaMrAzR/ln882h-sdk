@@ -22,7 +22,7 @@ typedef enum
 #define DEVICE_CONFIG_START_SEC (0x37C)
 
 #define MODEL			"LN-882-GL"
-#define VERSION			"3.3.9"
+#define VERSION			"1.0.0"
 
 #define COLINK_USE_TEST_KEY             1
 #define COLINK_TEST_PID                 "100243eaf6"
@@ -47,7 +47,7 @@ typedef enum
 
 #define	COLINK_ID_LEN					(10 + 1)
 #define COLINK_APIKEY_LEN				(36 + 1)
-#define COLINK_CHIPID_LEN				(24 + 1)
+#define COLINK_CHIPID_LEN				(32 + 1)
 
 #define DEVICE_COLINK_ID				{"kv_device_colink_id"}
 #define DEVICE_COLINK_APIKEY			{"kv_device_colink_apikey"}

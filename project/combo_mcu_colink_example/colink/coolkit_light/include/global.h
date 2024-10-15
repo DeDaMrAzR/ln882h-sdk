@@ -44,6 +44,8 @@
 #define DEVICE_CHANNEL_NUM_MAX                                  (5)                             /**< The maximum number of channels supported by the module */
 #define DEVICE_DISABLE                                          (0)
 #define DEVICE_ENABLE                                           (1)
+#define PWM_COUNTER_RELOAD_VALUE                                (20000)
+#define LAN_DECRYPT_BUFFER_SIZE                                 (1024)
 
 /**
  * @defgroup ErrorCode
@@ -53,6 +55,7 @@
 #define ERROR_CODE_INIIT_FAILED                                 (-1)                            /**< init failed */
 #define ERROR_CODE_INIIT_DRIVER_FAILED                          (-2)                            /**< init failed */
 #define ERROR_CODE_NOT_AGING                                    (-3)                            /**< no in age test mode */
+#define ERROR_CODE_RHYTHM_IDENTIFY_FAILED                       (-4)                            /**< Pulsation function is enabled, instruction recognition failed */
 #define ERROR_CODE_PARAM_ERROR                                  (-100)                          /**< param error */
 /** @} */
 

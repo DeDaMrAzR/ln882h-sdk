@@ -295,8 +295,7 @@ static void ln_ble_adapter_init()
 	LN_COLINK_MALLOC(p->pDeviceSrcCode, AES_CBC_DEVICE_SRC_CODE_LENGTH, AES_CBC_ARRAY_DEFAULT_VALUE);
 	LN_COLINK_MALLOC(p->pDeviceSecretCode, AES_CBC_DEVICE_SECRET_CODE_LENGTH, AES_CBC_ARRAY_DEFAULT_VALUE);
 	LN_COLINK_MALLOC(p->pAuthSrcCode, AES_CBC_AUTH_SRC_CODE_LENGTH, AES_CBC_ARRAY_DEFAULT_VALUE);
-	LN_COLINK_MALLOC(p->iv, AES_CBC_IV_LENGTH, AES_CBC_ARRAY_DEFAULT_VALUE);
-	strcpy(p->iv, AES_CBC_IV_VALUE);
+	LN_COLINK_MALLOC(p->iv, AES_CBC_IV_LENGTH, AES_CBC_IV_VALUE);
 
 	memset(p->sendBuf.cmd, 0, sizeof(p->sendBuf));
 	memset(p->recvBuf.cmd, 0, sizeof(p->recvBuf));

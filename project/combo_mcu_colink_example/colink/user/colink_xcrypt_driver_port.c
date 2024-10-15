@@ -32,8 +32,7 @@ COLINK_XCRYPT_DRIVER_ADAPTER* get_colink_xcrypt_handle(void)
 
 static void ln_xcrypt_init(void)
 {
-	LN_COLINK_MALLOC(get_colink_xcrypt_handle()->iv, AES_CBC_IV_LENGTH, AES_CBC_ARRAY_DEFAULT_VALUE);
-    strcpy(get_colink_xcrypt_handle()->iv, AES_CBC_IV_VALUE);
+	LN_COLINK_MALLOC(get_colink_xcrypt_handle()->iv, AES_CBC_IV_LENGTH, AES_CBC_IV_VALUE);
 
 	memset(get_colink_xcrypt_handle()->colinkId, 0, sizeof(get_colink_xcrypt_handle()->colinkId));
 	memset(get_colink_xcrypt_handle()->colinkApikey, 0, sizeof(get_colink_xcrypt_handle()->colinkApikey));
@@ -108,15 +107,13 @@ static void ln_aes_cbc_pkcs7_128_encrypt(uint8_t *_src, uint8_t *iv, uint8_t* _k
 	unsigned char cipher[128] = { 0 };
     int ret = 0;
 
-    Log_i("iv:%s", (char *)iv);
-
 	size_t olen = 0;
 	mbedtls_cipher_context_t ctx;
 	mbedtls_cipher_init(&ctx);
 	mbedtls_cipher_set_padding_mode(&ctx, MBEDTLS_PADDING_PKCS7);
 	mbedtls_cipher_setup(&ctx, mbedtls_cipher_info_from_values(MBEDTLS_CIPHER_ID_AES, 128,MBEDTLS_MODE_CBC));
 	mbedtls_cipher_setkey(&ctx, _key, 128, MBEDTLS_ENCRYPT);
-	mbedtls_cipher_set_iv(&ctx, iv, strlen((char *)iv));
+	mbedtls_cipher_set_iv(&ctx, iv, 16);
 	mbedtls_cipher_reset(&ctx);
 	
 	char *pSrc = (char *)_src;

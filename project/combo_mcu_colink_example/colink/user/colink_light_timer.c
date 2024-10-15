@@ -209,6 +209,7 @@ static void colink_light_tmr_cb(void *arg)
 
     Log_e("timep %d, tm:%d,%d,%d\r\n",local_timep, p->tm_wday, p->tm_hour ,p->tm_min);
     Log_e("timer count %d\r\n",light_tmr_list.node_num);
+    LOG(LOG_LVL_INFO, "Total:%d; Free:%ld;\r\n", OS_HeapSizeGet(), OS_GetFreeHeapSize());
 
     if(!local_timep)
         return;
