@@ -193,23 +193,25 @@ static ln_at_err_t ln_at_set_colink_info(uint8_t para_num, const char *name)
 		ln_at_printf(LN_AT_RET_FAIL_STR);
 		return LN_AT_ERR_PARSE;
 	}
-	
-	//chipid
-    if(LN_AT_PSR_ERR_NONE != ln_at_parser_get_str_param(3, &is_default, &pBuf))
-    {
-        return LN_AT_ERR_PARSE;
-    }
-	Log_d("%s", pBuf);
-	kvret = ln_kv_set((const char *)DEVICE_COLINK_CHIPID, (void *)(pBuf), strlen(pBuf) + 1);
-	if (KV_ERR_NONE != kvret)
-	{
-		Log_e("error ln_kv_set DEVICE_COLINK_CHIPID with return %d", kvret);
-		ln_at_printf(LN_AT_RET_FAIL_STR);
-		return LN_AT_ERR_PARSE;
-	}
 
-	ln_at_printf(LN_AT_RET_OK_STR);
-	return LN_AT_ERR_NONE;
+    if(para_num >2)
+    {
+        //chipid
+        if(LN_AT_PSR_ERR_NONE != ln_at_parser_get_str_param(3, &is_default, &pBuf))
+        {
+            return LN_AT_ERR_PARSE;
+        }
+        Log_d("%s", pBuf);
+        kvret = ln_kv_set((const char *)DEVICE_COLINK_CHIPID, (void *)(pBuf), strlen(pBuf) + 1);
+        if (KV_ERR_NONE != kvret)
+        {
+            Log_e("error ln_kv_set DEVICE_COLINK_CHIPID with return %d", kvret);
+            ln_at_printf(LN_AT_RET_FAIL_STR);
+            return LN_AT_ERR_PARSE;
+        }
+    }
+    ln_at_printf(LN_AT_RET_OK_STR);
+    return LN_AT_ERR_NONE;
 }
 LN_AT_CMD_REG(COLINKINFO, NULL, ln_at_set_colink_info, NULL, NULL);
 

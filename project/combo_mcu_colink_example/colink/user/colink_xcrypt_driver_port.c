@@ -104,8 +104,11 @@ static void ln_md5_encrypt(uint8_t *_src, uint8_t *_dst)
 
 static void ln_aes_cbc_pkcs7_128_encrypt(uint8_t *_src, uint8_t *iv, uint8_t* _key, uint8_t *_dst)
 {
-	unsigned char cipher[128] = { 0 };
+    //unsigned char cipher[128] = { 0 };
+    uint8_t *cipher = NULL;
     int ret = 0;
+
+    LN_COLINK_MALLOC(cipher, AES_CBC_DST_BUF_LENGTH, 0);
 
 	size_t olen = 0;
 	mbedtls_cipher_context_t ctx;
@@ -131,35 +134,43 @@ static void ln_aes_cbc_pkcs7_128_encrypt(uint8_t *_src, uint8_t *iv, uint8_t* _k
 	hexdump(LOG_LVL_INFO, "[CBC_ENCRYPT]", (void *)cipher, inlen);
     mbedtls_cipher_free(&ctx);
 	
-	ret = mbedtls_base64_encode(_dst, 128, &olen, cipher, inlen);
+	ret = mbedtls_base64_encode(_dst, AES_CBC_DST_BUF_LENGTH, &olen, cipher, inlen);
+	OS_Free(cipher);
 	Log_i("src_encrypt_base64:%d,%s", ret, _dst);
 }
 
 static void ln_aes_cbc_pkcs7_128_decrypt(uint8_t *_src, uint8_t *iv, uint8_t* _key, uint8_t *_dst)
 {
-	unsigned char cipher[128] = { 0 };
+    //unsigned char cipher[128] = { 0 };
+    uint8_t *cipher = NULL;
+    size_t olen = 0;
 
-	size_t olen = 0;
+    LN_COLINK_MALLOC(cipher, AES_CBC_DST_BUF_LENGTH, 0);
+
 	mbedtls_cipher_context_t ctx;
 	mbedtls_cipher_init(&ctx);
 	mbedtls_cipher_set_padding_mode(&ctx, MBEDTLS_PADDING_PKCS7);
 	mbedtls_cipher_setup(&ctx,mbedtls_cipher_info_from_values(MBEDTLS_CIPHER_ID_AES, 128,MBEDTLS_MODE_CBC));
 	mbedtls_cipher_setkey(&ctx, _key, 128, MBEDTLS_DECRYPT);
-	mbedtls_cipher_set_iv(&ctx, iv, strlen((char *)iv));
+	mbedtls_cipher_set_iv(&ctx, iv, 16);
 	mbedtls_cipher_reset(&ctx);
 	
 	Log_i("src_encrypt_base64:%s", _src);
-	mbedtls_base64_decode(cipher, 128, &olen, _src, strlen((char *)_src));
+	mbedtls_base64_decode(cipher, AES_CBC_DST_BUF_LENGTH, &olen, _src, strlen((char *)_src));
 	hexdump(LOG_LVL_INFO, "[BASE64_DECODE]", (void *)cipher, olen);
 	
 	int cipherLen = olen;
 	mbedtls_cipher_update(&ctx, cipher, cipherLen, _dst, &olen);
+	Log_i("total_len:%d",olen);
 	size_t total_len = olen;
 	mbedtls_cipher_finish(&ctx, _dst + olen, &olen);
+    Log_i("total_len:%d",olen);
 	total_len += olen;
 	_dst[total_len] = 0;
-	hexdump(LOG_LVL_INFO, "[CBC_DECRYPT]", (void *)_dst, total_len);
+	Log_i("total_len:%d,%d,%d", cipherLen, olen, total_len);
+	//hexdump(LOG_LVL_INFO, "[CBC_DECRYPT]", (void *)_dst, total_len);
 	mbedtls_cipher_free(&ctx);
+	OS_Free(cipher);
 }
 
 static void ln_sha256_encrypt(uint8_t *_src, uint8_t *_dst)

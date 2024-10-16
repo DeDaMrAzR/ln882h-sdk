@@ -352,16 +352,20 @@ int colink_lan_json_packet(char **data)
 {
     cJSON *root = NULL;
     COLINK_LAN_DRIVER_ADAPTER* p_lan = get_colink_lan_handle();
+    char cipher[64];
+    size_t olen = 0;
 
     root = cJSON_CreateObject();
     if(!root)
         return -1;
 
+    mbedtls_base64_encode(cipher, 64, &olen, p_lan->iv, AES_CBC_IV_LENGTH);
+
     cJSON_AddNumberToObject(root, "seq", p_lan->seq++);
     cJSON_AddStringToObject(root, "sequence", p_lan->remote_seq);
     cJSON_AddNumberToObject(root, "error", 0);
     cJSON_AddBoolToObject(root, "encrypt", p_lan->encrypt);
-    cJSON_AddStringToObject(root, "iv", p_lan->iv);
+    cJSON_AddStringToObject(root, "iv", cipher);
 
     *data = cJSON_PrintUnformatted(root);
     Log_e("json packet [%s]", *data);
@@ -380,7 +384,7 @@ int colink_lan_json_parse(char *data)
     cJSON *iv = NULL;
     cJSON *selfApikey = NULL;
     cJSON *data_payload = NULL;
-    //LightState *p_state = colink_light_get_state();
+    char *data_payload_decrypt = NULL;
     COLINK_LAN_DRIVER_ADAPTER* p_lan = get_colink_lan_handle();
 
     json_root = cJSON_Parse(data);
@@ -409,13 +413,50 @@ int colink_lan_json_parse(char *data)
     LOG(LOG_LVL_INFO, "selfApikey: %s\r\n", selfApikey->valuestring);
 
     data_payload = cJSON_GetObjectItem(json_root, "data");
+    LN_COLINK_MALLOC(data_payload_decrypt, AES_CBC_DST_BUF_LENGTH, 0);
+    if(p_lan->encrypt)
+    {
+        size_t olen = 0;
+#if 0
+        uint8_t iv_val[16];
+
+        mbedtls_base64_decode(iv_val, 16, &olen, iv->valuestring, strlen(iv->valuestring));
+        //p_lan->pXcrypt->md5(p_lan->pXcrypt->colinkApikey, key_val);
+        hexdump(LOG_LVL_INFO, "[iv]", (void *)iv_val, olen);
+        //hexdump(LOG_LVL_INFO, "[key]", (void *)key_val, 24);
+
+        //p_lan->pXcrypt->encrypt(data_payload->valuestring, iv_val, p_lan->pKeyMd5, fasgfgsg);
+        p_lan->pXcrypt->decrypt(data_payload->valuestring, iv_val, p_lan->pKeyMd5, data_payload_decrypt);
+#else
+        coolkitLightLanDecrypt(iv->valuestring, data_payload->valuestring, p_lan->pXcrypt->colinkApikey, data_payload_decrypt);
+        olen = strlen(data_payload_decrypt);
+        for(int i=0;i<olen;i++)
+        {
+            if(data_payload_decrypt[olen-i] == '}')
+            {
+                data_payload_decrypt[olen-i+1] = '\0';
+                break;
+            }
+        }
+#endif
+        //hexdump(LOG_LVL_INFO, "[lan]", (void *)data_payload_decrypt, 64);
+    }
+    else
+    {
+        strcpy(data_payload_decrypt, data_payload->valuestring);
+    }
+    LOG(LOG_LVL_INFO, "data_payload_decrypt: %s\r\n", data_payload_decrypt);
 
     LOG(LOG_LVL_INFO, "uri: %s\r\n", p_lan->uri);
     if(strstr(p_lan->uri, "switch") || strstr(p_lan->uri, "dimmable")) {
-        colink_net_json_parse(data_payload->valuestring);
+        colink_net_json_parse(data_payload_decrypt);
     } else if(strstr(p_lan->uri, "encrypt")) {
-        cJSON *data_encrypt = cJSON_GetObjectItem(data_payload, "encrypt");
-        p_lan->encrypt = cJSON_IsTrue(data_encrypt);
+        //cJSON *data_encrypt = cJSON_GetObjectItem(data_payload, "encrypt");
+        //p_lan->encrypt = cJSON_IsTrue(data_encrypt);
+        if(strstr(data_payload_decrypt, "false"))
+            p_lan->encrypt = 0;
+        else if(strstr(data_payload_decrypt, "true"))
+            p_lan->encrypt = 1;
     } else if(strstr(p_lan->uri, "password")) {
 
     } else if(strstr(p_lan->uri, "rhythmMode")) {
@@ -424,8 +465,8 @@ int colink_lan_json_parse(char *data)
         cJSON *token = NULL;
         cJSON *rid = NULL;
         cJSON *rhythm = NULL;
-        cJSON *data_base = cJSON_Parse(data_payload->valuestring);
-        LOG(LOG_LVL_INFO, "data_payload: %s\r\n", data_payload->valuestring);
+        cJSON *data_base = cJSON_Parse(data_payload_decrypt);
+        LOG(LOG_LVL_INFO, "data_payload: %s\r\n", data_payload_decrypt);
 
         rhythm = cJSON_GetObjectItem(data_base, "rhythm");
         if(rhythm->valueint)
@@ -453,7 +494,11 @@ int colink_lan_json_parse(char *data)
         }
 
     }
-    LOG(LOG_LVL_INFO, "data: %s\r\n", data_payload->valuestring);
+
+    if(data_payload_decrypt)
+    {
+        OS_Free(data_payload_decrypt);
+    }
 
     cJSON_Delete(json_root);
 

@@ -55,7 +55,7 @@ enum mdns_sd_proto {
 #define MDNS_PROBING_CONFLICT   0
 #define MDNS_PROBING_SUCCESSFUL 1
 
-#define MDNS_LABEL_MAXLEN  72
+#define MDNS_LABEL_MAXLEN  (128+8)
 
 struct mdns_host;
 struct mdns_service;
