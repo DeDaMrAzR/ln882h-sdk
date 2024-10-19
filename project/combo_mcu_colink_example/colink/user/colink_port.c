@@ -14,6 +14,8 @@
 #include "colink_wifi_driver_port.h"
 #include "colink_ble_driver_port.h"
 #include "colink_lan.h"
+#include "colink_light_control.h"
+
 #include "usr_ble_app.h"
 
 static void colink_init(void *pDta);
@@ -264,9 +266,11 @@ static void colink_match_mode(void *pDta)
 	switch(matchMode)
 	{
 		case MATCH_SOFTAP:
+            colink_light_msg_send(COLINK_LIGHT_MSG_AP_PAIR, NULL, 0);
 			colink_softap_match(pDta);
 			break;
 		case MATCH_BLE:
+            colink_light_msg_send(COLINK_LIGHT_MSG_BLE_PAIR, NULL, 0);
 			colink_ble_match(pDta);
 			break;
 		default:
@@ -293,8 +297,8 @@ static void colink_connect_ap(void *pDta)
 		}
 		Log_i("wait for getting ip ... ");
 		Log_i("Free heap: %d",OS_GetFreeHeapSize());
-
 	}
+    colink_light_msg_send(COLINK_LIGHT_MSG_WIFI_CONN, NULL, 0);
 
 #if COLINK_MDNS_SUPPORT
     get_colink_wifi_handle()->mdns_init();

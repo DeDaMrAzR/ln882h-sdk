@@ -447,12 +447,14 @@ mdns_example_report(struct netif* netif, u8_t result)
 }
 #endif
 
+#include "ln_encrypt.h"
+
 static int ln_mdns_txt_src_encrypt(void)
 {
     COLINK_LAN_DRIVER_ADAPTER *p = get_colink_lan_handle();
     int offset = 0;
 
-    char *tmp_src_buf = NULL;
+    /*char *tmp_src_buf = NULL;
     char *tmp_drt_buf = NULL;
 
 
@@ -460,13 +462,18 @@ static int ln_mdns_txt_src_encrypt(void)
     LN_COLINK_MALLOC(tmp_drt_buf, 128, 0);
 
     if(!tmp_src_buf || !tmp_drt_buf)
-        return -1;
+        return -1;*/
 
     memset(p->dst_code, 0, AES_CBC_DST_BUF_LENGTH);
 #if 1
-    get_colink_xcrypt_handle()->encrypt(p->src_code, p->iv, p->pKeyMd5, p->dst_code);
+
+    LOG(LOG_LVL_INFO, "ln_mdns_txt_src_encrypt src: %d,%s\r\n", p->src_code_len, p->src_code);
+    //lnAes128CBCEncrypt(p->src_code, p->src_code_len, p->pXcrypt->colinkApikey, p->iv, p->dst_code, &p->dst_code_len);
+    p->pXcrypt->encrypt(p->src_code, p->iv, p->pKeyMd5, p->dst_code);
     p->dst_code_len = strlen(p->dst_code);
-    LOG(LOG_LVL_INFO, "ln_mdns_txt_src_encrypt:%d,%s\r\n", p->src_code_len, p->src_code);
+    LOG(LOG_LVL_INFO, "ln_mdns_txt_src_encrypt dst:%d,%s\r\n", p->dst_code_len, p->dst_code);
+    //p->pXcrypt->decrypt(p->dst_code, p->iv, p->pKeyMd5, tmp_drt_buf);
+    //LOG(LOG_LVL_INFO, "ln_mdns_txt_src_encrypt dst:%s\r\n", tmp_drt_buf);
 #else
     while(p->src_code_len > 0 && offset < p->src_code_len)
     {
@@ -491,10 +498,11 @@ static int ln_mdns_txt_src_encrypt(void)
 
         offset += xcrypt_len;
     }
-
-    OS_Free(tmp_src_buf);
-    OS_Free(tmp_drt_buf);
 #endif
+
+    //OS_Free(tmp_src_buf);
+    //OS_Free(tmp_drt_buf);
+
     LOG(LOG_LVL_INFO, "dst_code:%d,%s\r\n", p->dst_code_len, p->dst_code);
 
     return 0;
@@ -504,7 +512,7 @@ static void ln_mdns_encrypt_init(void)
 {
     COLINK_LAN_DRIVER_ADAPTER *p = get_colink_lan_handle();
     p->pXcrypt = get_colink_xcrypt_handle();
-    p->encrypt = true;
+    p->encrypt = false;
     p->udp_sock = -1;
 
     LN_COLINK_MALLOC(p->pKeyMd5, AES_CBC_KEY_MD5_LENGTH, AES_CBC_ARRAY_DEFAULT_VALUE);

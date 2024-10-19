@@ -59,18 +59,22 @@ int8_t lnAes128CBCEncrypt(const unsigned char * input, size_t input_len, const u
 {
     uint8_t key[16];
     size_t src_len = 0;
-    unsigned char src[1024] = {0};
+    int ret = 0;
+    //unsigned char src[1024] = {0};
+    uint8_t *src = OS_Malloc(512);
 
     if (input == NULL || aeskey == NULL || output == NULL || iv == NULL)
     {
-        return -1;
+        ret = -1;
+        goto __exit;
     }
 
     if (lanPkcs7Padding(input, input_len, src, &src_len))
     {
         LOG(LOG_LVL_INFO, "padd failed\r\n");
-        output = NULL;
-        return -1;
+        //output = NULL;
+        ret = -1;
+        goto __exit;
     }
     mbedtls_md5_ret(aeskey, 36, key);
     mbedtls_aes_context aes;
@@ -80,7 +84,10 @@ int8_t lnAes128CBCEncrypt(const unsigned char * input, size_t input_len, const u
     mbedtls_aes_free( &aes );
 
     *output_len = src_len;
-    return 0;
+
+__exit:
+    OS_Free(src);
+    return ret;
 }
 
 int8_t lnAes128CBCDecrypt(const unsigned char * input, size_t input_len, const uint8_t aeskey[36], 

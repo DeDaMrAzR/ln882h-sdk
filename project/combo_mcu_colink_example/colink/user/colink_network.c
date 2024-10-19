@@ -15,6 +15,7 @@
 #include "colink_link.h"
 #include "colink_sysadapter.h"
 #include "colink_wifi_driver_port.h"
+#include "colink_light_control.h"
 #include "coolkit_light.h"
 #include "colink_json_parse.h"
 
@@ -65,7 +66,8 @@ static void colinkNotifyDevStatus(int32_t status)
         params = cJSON_CreateObject();
         item = cJSON_AddStringToObject(params, "fwVersion", VERSION);
         raw = cJSON_PrintUnformatted(params);
-        get_colink_mcu_handle()->cloud_indicate_led_on();
+        colink_light_msg_send(COLINK_LIGHT_MSG_CLOUD_CONN, NULL, 0);
+        //get_colink_mcu_handle()->cloud_indicate_led_on();
         if (!raw)
         {
             os_printf("cJSON_PrintUnformatted failed");

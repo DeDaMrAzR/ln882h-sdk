@@ -257,8 +257,8 @@ int colink_light_json_packet(char **data)
     cJSON_AddStringToObject(root, "switch", p_state->on_off?"on":"off" );
     if(p_state->on_off)
     {
-        cJSON_AddStringToObject(root, "ltype", colink_light_item_map[p_state->mode+1].item);
-        cJSON_AddItemToObject(root, colink_light_item_map[p_state->mode+1].item, light_mode = cJSON_CreateObject());
+        cJSON_AddStringToObject(root, "ltype", colink_light_item_map[p_state->mode-1].item);
+        cJSON_AddItemToObject(root, colink_light_item_map[p_state->mode-1].item, light_mode = cJSON_CreateObject());
         if(LIGHT_MODE_WHITE == p_state->mode) {
             cJSON_AddNumberToObject(light_mode, "br", p_state->white.br);
             cJSON_AddNumberToObject(light_mode, "ct", p_state->white.cw);
@@ -527,6 +527,7 @@ int colink_rhythm_json_parse(char *data)
 
     token = cJSON_GetObjectItem(json_root, "token");
     rd = cJSON_GetObjectItem(json_root, "rd");
+    LOG(LOG_LVL_INFO, "token=%d\r\n" ,token->valueint);
 
     if (!rd)
     {
@@ -542,20 +543,21 @@ int colink_rhythm_json_parse(char *data)
         rid = cJSON_GetObjectItem(one_rid_p, "rid");
         cd = cJSON_GetObjectItem(one_rid_p, "cd");
         cd_num = cJSON_GetArraySize(cd);
-        LOG(LOG_LVL_INFO, "coolkitLightRhythmUpdate cd_num %d\r\n" , cd_num);
+        LOG(LOG_LVL_INFO, "cd_num %d\r\n" , cd_num);
+        LOG(LOG_LVL_INFO, "rid %d\r\n" , rid->valueint);
 
         if(!one_rid_p || !rid ||!cd || 4 != cd_num)
             return -1;
 
+        LOG(LOG_LVL_INFO, "cd: ");
         for (int j = 0; j < cd_num; j++)
         {
             cJSON *one_cd_p = NULL;
-            one_cd_p = cJSON_GetArrayItem(cd, i);
+            one_cd_p = cJSON_GetArrayItem(cd, j);
             cd_arr[j] = one_cd_p->valueint;
         }
+        LOG(LOG_LVL_INFO, "%d,%d,%d,%d\r\n" , cd_arr[0],cd_arr[1],cd_arr[2],cd_arr[3]);
         coolkitLightRhythmUpdate((uint32_t)token->valueint, rid->valueint, cd_arr);
-        LOG(LOG_LVL_INFO, "coolkitLightRhythmUpdate %d,%d,%d\r\n" ,token->valueint, rid->valueint, cd_arr);
-
     }
     cJSON_Delete(json_root);
 

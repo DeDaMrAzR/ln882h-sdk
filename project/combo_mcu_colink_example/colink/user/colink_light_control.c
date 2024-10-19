@@ -10,6 +10,8 @@
 static OS_Thread_t g_light_ctl_thread;
 static OS_Thread_t g_thread_rhythm;
 static OS_Queue_t g_light_ctl_queue;
+static int g_light_is_pair_mode = 0;;
+
 typedef struct
 {
     uint16_t  id;
@@ -424,6 +426,34 @@ static void colink_light_app_task_entry(void *params)
                 }
                     break;
 
+                case COLINK_LIGHT_MSG_BLE_PAIR:
+                {
+                    coolkitLightSetHintEffect(LIGHT_EFFECT_PAIRING_SLOW_FLASH);
+                    g_light_is_pair_mode = 1;
+                }
+                    break;
+
+                case COLINK_LIGHT_MSG_AP_PAIR:
+                {
+                    coolkitLightSetHintEffect(LIGHT_EFFECT_PAIRING_FLASH);
+                    g_light_is_pair_mode = 1;
+                }
+                    break;
+
+                case COLINK_LIGHT_MSG_WIFI_CONN:
+                {
+                    if(g_light_is_pair_mode) {
+                        light_state_p.on_off = 1;
+                        light_state_p.mode = LIGHT_MODE_WHITE;
+                        light_state_p.white.br = 100;
+                        light_state_p.white.cw = 100;
+                        colink_light_msg_send(COLINK_LIGHT_MSG_UPDATE, NULL, 0);
+                        //coolkitLightSetWhiteMode(100, 100);
+                    }
+                    g_light_is_pair_mode = 0;
+                }
+                    break;
+
                 default:
                     break;
             }
@@ -799,7 +829,7 @@ static void colink_light_rhythm_task(void *params)
                             "666af126-2b19-49cc-986a-6d42cf5a6b2e", decrypt_data);
     log_printf("decrypt data : %s\n",  decrypt_data);
     // decrypt data : {"rhythm":1,"cm":"xyYL","rid":1,"token":1535674411,"ip":"255.255.255.255","port":8082}
-    
+
     // "rhythm":1
     coolkitLightRhythmStart(1535674411, 1);
 
