@@ -133,6 +133,8 @@ static bool colink_get_id_info(void)
     if(has_apikey && has_devid)
     {
         size_t r_len = 0;
+
+        Log_i("use store key\n");
         //read deviceId
         ln_kv_get((const char *)DEVICE_COLINK_ID, (void *)(get_colink_xcrypt_handle()->colinkId), COLINK_ID_LEN, &r_len);
         Log_i("DeviceId: %s", get_colink_xcrypt_handle()->colinkId);
@@ -166,15 +168,20 @@ static bool colink_get_id_info(void)
     }
     else
     {
+        COLINK_XCRYPT_DRIVER_ADAPTER *p_xcrypt = get_colink_xcrypt_handle();
         Log_i("use default key\n");
-        strcpy(get_colink_xcrypt_handle()->colinkId, COLINK_TEST_PID);
-        strcpy(get_colink_xcrypt_handle()->colinkApikey, COLINK_TEST_APIKEY);
-        strcpy(get_colink_xcrypt_handle()->colinkChipid, COLINK_TEST_CHIPID);
+        strcpy(p_xcrypt->colinkId, COLINK_TEST_PID);
+        strcpy(p_xcrypt->colinkApikey, COLINK_TEST_APIKEY);
+        strcpy(p_xcrypt->colinkChipid, COLINK_TEST_CHIPID);
 
-        strcpy(get_colink_xcrypt_handle()->colinkBleName, BLE_NAME_PRE);
-        strcat(get_colink_xcrypt_handle()->colinkBleName, (char*)get_colink_xcrypt_handle()->colinkId);
-        strcpy(get_colink_xcrypt_handle()->colinkSoftapName, SOFTAP_NAME_PRE);
-        strcat(get_colink_xcrypt_handle()->colinkSoftapName, (char*)get_colink_xcrypt_handle()->colinkId);
+        ln_kv_set((const char *)DEVICE_COLINK_ID, (void *)(p_xcrypt->colinkId), strlen(p_xcrypt->colinkId) + 1);
+        ln_kv_set((const char *)DEVICE_COLINK_APIKEY, (void *)(p_xcrypt->colinkApikey), strlen(p_xcrypt->colinkApikey) + 1);
+        ln_kv_set((const char *)DEVICE_COLINK_CHIPID, (void *)(p_xcrypt->colinkChipid), strlen(p_xcrypt->colinkChipid) + 1);
+
+        strcpy(p_xcrypt->colinkBleName, BLE_NAME_PRE);
+        strcat(p_xcrypt->colinkBleName, (char*)p_xcrypt->colinkId);
+        strcpy(p_xcrypt->colinkSoftapName, SOFTAP_NAME_PRE);
+        strcat(p_xcrypt->colinkSoftapName, (char*)p_xcrypt->colinkId);
     }
     return true;
 }
