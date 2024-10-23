@@ -70,7 +70,7 @@ static void print_software_ver()
 {
 	Log_i("LWIP Ver: %s", LWIP_VERSION_STRING);
 	Log_i("LN SDK Ver: %s", SDK_VERSION);
-	Log_i("APP Ver: %s", VERSION);
+	Log_i("APP Ver: %s", COLINK_FW_VERSION);
 	Log_i("CoLink Lib Ver: %s", colinkGetVersion());
 	Log_i("cJson Ver: %s", cJSON_Version());
 	Log_i("Free heap: %d",OS_GetFreeHeapSize());
@@ -204,7 +204,7 @@ static void colink_check_para(void *pDta)
 	//check power on reset cnt
 	if (get_colink_mcu_handle()->check_reset(MATCH_MODE_CHANGE_THLD_TIMES))
 	{
-		uint8_t matchMode = colink_read_match_mode_para() == MATCH_SOFTAP ? MATCH_BLE : MATCH_SOFTAP;
+		uint8_t matchMode = MATCH_BLE;//colink_read_match_mode_para() == MATCH_SOFTAP ? MATCH_BLE : MATCH_SOFTAP;
 		int kvret = ln_kv_set((const char *)DEVICE_MATCH_MODE_PARA, (void *)(&matchMode), sizeof(matchMode));
 		if (KV_ERR_NONE != kvret)
 		{
@@ -269,7 +269,7 @@ static void colink_ble_match(void *pDta)
 
 static void colink_match_mode(void *pDta)
 {
-	uint8_t matchMode = colink_read_match_mode_para();
+	uint8_t matchMode = MATCH_BLE;//colink_read_match_mode_para();
 	switch(matchMode)
 	{
 		case MATCH_SOFTAP:

@@ -41,6 +41,8 @@ typedef struct
 	uint8_t colinkId[COLINK_ID_LEN];
 	uint8_t colinkApikey[COLINK_APIKEY_LEN];
 	uint8_t colinkChipid[COLINK_CHIPID_LEN];
+	uint8_t colinkModel[COLINK_MODEL_LEN];
+	int  colinkUiid;
 	char colinkBleName[20];
 	char colinkSoftapName[20];
 	

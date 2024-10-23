@@ -13,6 +13,7 @@
 
 #include "ln_at.h"
 
+int ln_transfer_rcv_data_req(int len, void *cbk);
 ln_at_transfer_t *ln_transfer_create(void);
 
 #endif /* __LN_AT_TRANSFER_H__ */

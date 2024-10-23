@@ -92,6 +92,15 @@ typedef struct _ln_at_transfer
     char (*getc)(void);   /* getc, In this func, will wait until getting a new char */
     int  (*write)(const char *buff, size_t size);
 
+    void (*rcv_data_hdl)(char ch);
+    void (*rcv_data_cbk)(const char *buff, size_t size);
+
+    int      rcv_mode;
+    int      rcv_req_len;
+    char     *rcv_buff;
+    int      rcv_buff_len;
+    void     *rcv_timer;
+
     void     *sem;
     void     *thread;
     uint32_t  status; /* 0:not init; 1:init */

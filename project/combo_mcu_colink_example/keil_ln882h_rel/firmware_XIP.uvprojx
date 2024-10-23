@@ -1812,6 +1812,11 @@
               <FileType>1</FileType>
               <FilePath>..\colink\user\colink_lan.c</FilePath>
             </File>
+            <File>
+              <FileName>colink_at_cmd.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\colink\user\colink_at_cmd.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>

@@ -353,6 +353,8 @@ int colink_mdns_get_value(char *item, char *txt)
         strcpy(value, "light");
     } else if(strstr(item, "apivers")) {
         strcpy(value, "1");
+    } else if(strstr(item, "seq")) {
+        sprintf(value, "%d", get_colink_lan_handle()->seq++);
     } else if(strstr(item, "encrypt")) {
         if(get_colink_lan_handle()->encrypt)
             strcpy(value, "true");
@@ -374,6 +376,7 @@ const colink_mdns_item_entry_t mdns_txt_record[] = {
     COLINK_MDNS_TXT_ENTRY(id),
     COLINK_MDNS_TXT_ENTRY(type),
     COLINK_MDNS_TXT_ENTRY(apivers),
+    COLINK_MDNS_TXT_ENTRY(seq),
     COLINK_MDNS_TXT_ENTRY(encrypt),
     COLINK_MDNS_TXT_ENTRY(iv),
 };
@@ -383,7 +386,7 @@ static void
 srv_txt(struct mdns_service *service, void *txt_userdata)
 {
     err_t res;
-    char tmp_buf[150] = {0};
+    char tmp_buf[MDNS_LABEL_MAXLEN] = {0};
     int item_len = 0;
     int offset = 0;
     COLINK_LAN_DRIVER_ADAPTER *p = get_colink_lan_handle();
@@ -404,6 +407,8 @@ srv_txt(struct mdns_service *service, void *txt_userdata)
         p->dst_code_len = p->src_code_len;
     }
 
+    LOG(LOG_LVL_INFO, "srv_txt src data:%s\r\n", p->src_code);
+
     item_len = 1;
     while(p->dst_code_len > 0 && offset < p->dst_code_len)
     {
@@ -413,8 +418,6 @@ srv_txt(struct mdns_service *service, void *txt_userdata)
             xcrypt_len = MDNS_TXT_ITEM_LENGTH;
         else
             xcrypt_len = p->dst_code_len - offset;
-
-        LOG(LOG_LVL_INFO, "srv_txt data len:%d\r\n", xcrypt_len);
 
         memset(tmp_buf, 0, sizeof(tmp_buf));
         sprintf(tmp_buf, "data%d=", item_len);
@@ -453,20 +456,10 @@ static int ln_mdns_txt_src_encrypt(void)
 {
     COLINK_LAN_DRIVER_ADAPTER *p = get_colink_lan_handle();
     int offset = 0;
-
-    /*char *tmp_src_buf = NULL;
-    char *tmp_drt_buf = NULL;
-
-
-    LN_COLINK_MALLOC(tmp_src_buf, 65, 0);
-    LN_COLINK_MALLOC(tmp_drt_buf, 128, 0);
-
-    if(!tmp_src_buf || !tmp_drt_buf)
-        return -1;*/
+    //char tmp_drt_buf[128] = {0};
 
     memset(p->dst_code, 0, AES_CBC_DST_BUF_LENGTH);
 #if 1
-
     LOG(LOG_LVL_INFO, "ln_mdns_txt_src_encrypt src: %d,%s\r\n", p->src_code_len, p->src_code);
     //lnAes128CBCEncrypt(p->src_code, p->src_code_len, p->pXcrypt->colinkApikey, p->iv, p->dst_code, &p->dst_code_len);
     p->pXcrypt->encrypt(p->src_code, p->iv, p->pKeyMd5, p->dst_code);
@@ -475,6 +468,15 @@ static int ln_mdns_txt_src_encrypt(void)
     //p->pXcrypt->decrypt(p->dst_code, p->iv, p->pKeyMd5, tmp_drt_buf);
     //LOG(LOG_LVL_INFO, "ln_mdns_txt_src_encrypt dst:%s\r\n", tmp_drt_buf);
 #else
+    char *tmp_src_buf = NULL;
+    char *tmp_drt_buf = NULL;
+
+    LN_COLINK_MALLOC(tmp_src_buf, 65, 0);
+    LN_COLINK_MALLOC(tmp_drt_buf, 128, 0);
+
+    if(!tmp_src_buf || !tmp_drt_buf)
+        return -1;
+
     while(p->src_code_len > 0 && offset < p->src_code_len)
     {
         int xcrypt_len = 0;
@@ -498,10 +500,9 @@ static int ln_mdns_txt_src_encrypt(void)
 
         offset += xcrypt_len;
     }
+    OS_Free(tmp_src_buf);
+    OS_Free(tmp_drt_buf);
 #endif
-
-    //OS_Free(tmp_src_buf);
-    //OS_Free(tmp_drt_buf);
 
     LOG(LOG_LVL_INFO, "dst_code:%d,%s\r\n", p->dst_code_len, p->dst_code);
 
@@ -512,7 +513,7 @@ static void ln_mdns_encrypt_init(void)
 {
     COLINK_LAN_DRIVER_ADAPTER *p = get_colink_lan_handle();
     p->pXcrypt = get_colink_xcrypt_handle();
-    p->encrypt = false;
+    p->encrypt = true;
     p->udp_sock = -1;
 
     LN_COLINK_MALLOC(p->pKeyMd5, AES_CBC_KEY_MD5_LENGTH, AES_CBC_ARRAY_DEFAULT_VALUE);

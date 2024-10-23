@@ -21,12 +21,34 @@ typedef enum
 
 #define DEVICE_CONFIG_START_SEC (0x37C)
 
-#define MODEL                           "LN-882-GL"
-#define VERSION                         "1.0.3"
+#define COLINK_PRD_MODEL                "LN-882-GL"
+#define COLINK_FW_VERSION               "1.0.3"
 
+//my
 #define COLINK_TEST_PID                 "100243eaf6"
 #define COLINK_TEST_APIKEY              "749a8aca-85f7-4f67-a069-a88e4696b9d7"
 #define COLINK_TEST_CHIPID              "03f20d845a8754fe"
+
+//1#
+//#define COLINK_TEST_PID                 "1002467e6b"
+//#define COLINK_TEST_APIKEY              "6aefad75-c980-4c98-a3a6-f17e287254ab"
+//#define COLINK_TEST_CHIPID              "11f20d845a8754fe"
+//2#
+//#define COLINK_TEST_PID                 "1002467e6c"
+//#define COLINK_TEST_APIKEY              "af083d38-f222-4b45-b0da-86283b51779e"
+//#define COLINK_TEST_CHIPID              "22f20d845a8754fe"
+//3#
+//#define COLINK_TEST_PID                 "1002467e6d"
+//#define COLINK_TEST_APIKEY              "ce055f89-ecfe-4321-8ccd-e90352f28ba5"
+//#define COLINK_TEST_CHIPID              "33f20d845a8754fe"
+//4#
+//#define COLINK_TEST_PID                 "1002467e6e"
+//#define COLINK_TEST_APIKEY              "8be4b7a1-23bb-4717-af0a-19913f3c6be2"
+//#define COLINK_TEST_CHIPID              "44f20d845a8754fe"
+//5#
+//#define COLINK_TEST_PID                 "1002467e6f"
+//#define COLINK_TEST_APIKEY              "724c7b79-bb4e-4000-a2e8-a41702eb46f2"
+//#define COLINK_TEST_CHIPID              "55f20d845a8754fe"
 
 
 #define SDK_VERSION		"git-a26d881cb35261b001ed86b1fec75731796e6933"
@@ -44,13 +66,17 @@ typedef enum
 #define SOFTAP_NAME_PRE		  			("ITEAD-")
 #define SOFTAP_PWD		 				("12345678")
 
-#define	COLINK_ID_LEN					(10 + 1)
-#define COLINK_APIKEY_LEN				(36 + 1)
-#define COLINK_CHIPID_LEN				(32 + 1)
+#define	COLINK_ID_LEN                   (10 + 1)
+#define COLINK_APIKEY_LEN               (36 + 1)
+#define COLINK_CHIPID_LEN               (32 + 1)
+#define	COLINK_MODEL_LEN                (10 + 1)
 
 #define DEVICE_COLINK_ID				{"kv_device_colink_id"}
 #define DEVICE_COLINK_APIKEY			{"kv_device_colink_apikey"}
 #define DEVICE_COLINK_CHIPID			{"kv_device_colink_chipid"}
+#define DEVICE_COLINK_MODEL			    {"kv_device_colink_model"}
+#define DEVICE_COLINK_UIID			    {"kv_device_colink_uiid"}
+
 #define DEVICE_COLINK_TIMR_NUM  		("kv_device_colink_timer_num")
 
 #define DEVICE_CONFIG_PARA  			("kv_device_config_parameter")

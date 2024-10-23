@@ -51,6 +51,45 @@ static char ln_transfer_getc(void)
     return 0;
 }
 
+static void ln_transfer_rcv_mode_rst(void)
+{
+    ln_at_transfer_t *transfer = &g_at_transfer;
+
+    ln_at_timer_stop(transfer->rcv_timer);
+
+    if(transfer->rcv_mode)
+    {
+        transfer->rcv_mode = 0;
+        transfer->rcv_req_len = 0;
+        ln_at_free(transfer->rcv_buff);
+        transfer->rcv_buff = NULL;
+        transfer->rcv_buff_len = 0;
+        transfer->rcv_data_cbk = NULL;
+    }
+}
+
+static void ln_transfer_rcv_mode_handle(char ch)
+{
+    ln_at_transfer_t *transfer = &g_at_transfer;
+
+    if(transfer->rcv_buff)
+    {
+        transfer->rcv_buff[transfer->rcv_buff_len++] = ch;
+        if(transfer->rcv_buff_len >= transfer->rcv_req_len)
+        {
+            if(transfer->rcv_data_cbk)
+                transfer->rcv_data_cbk(transfer->rcv_buff, transfer->rcv_buff_len);
+            ln_transfer_rcv_mode_rst();
+        }
+    }
+    return 0;
+}
+
+static void ln_transfer_rcv_mode_timeout(void *arg)
+{
+    ln_transfer_rcv_mode_rst();
+}
+
 static void ln_transfer_task(void *arg)
 {
     ln_at_transfer_t *transfer = &g_at_transfer;
@@ -73,7 +112,10 @@ static void ln_transfer_task(void *arg)
                 len = serial_read(port, &ch, 1);
                 if(len > 0)
                 {
-                    ln_at_preparser(ch);
+                    if(transfer->rcv_mode)
+                        transfer->rcv_data_hdl(ch);
+                    else
+                        ln_at_preparser(ch);
                 }
             }
         }
@@ -110,6 +152,11 @@ static int ln_transfer_init(void)
         return -1;
     }
 
+    transfer->rcv_timer = ln_at_timer_create(LN_AT_TIMER_ONCE, ln_transfer_rcv_mode_timeout, NULL, 10*1000);
+    if (transfer->rcv_timer == NULL) {
+        return -1;
+    }
+
     if(ln_at_task_create("AT_Transfer",   \
                 (void *)ln_transfer_task, \
                 fd,                       \
@@ -130,6 +177,20 @@ static int ln_transfer_deinit(void)
     return 0;
 }
 
+int ln_transfer_rcv_data_req(int len, void *cbk)
+{
+    ln_at_transfer_t *transfer = &g_at_transfer;
+
+    transfer->rcv_mode = 1;
+    transfer->rcv_req_len = len;
+    transfer->rcv_buff = ln_at_calloc(1, len+1);
+    transfer->rcv_buff_len = 0;
+
+    transfer->rcv_data_cbk = cbk;
+
+    ln_at_timer_start(transfer->rcv_timer);
+}
+
 ln_at_transfer_t *ln_transfer_create(void)
 {
     ln_at_transfer_t *transfer = &g_at_transfer;
@@ -140,6 +201,16 @@ ln_at_transfer_t *ln_transfer_create(void)
     transfer->getc   = ln_transfer_getc;
     transfer->putc   = ln_transfer_putc;
     transfer->write  = ln_transfer_write;
+    transfer->write  = ln_transfer_write;
+
+    transfer->rcv_data_hdl  = ln_transfer_rcv_mode_handle;
+    transfer->rcv_data_cbk  = NULL;
+
+    transfer->rcv_mode      = 0;
+    transfer->rcv_req_len   = 0;
+    transfer->rcv_buff      = NULL;
+    transfer->rcv_buff_len  = 0;
+
     transfer->status = 1;
     return transfer;
 }

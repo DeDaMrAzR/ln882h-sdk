@@ -64,7 +64,7 @@ static void colinkNotifyDevStatus(int32_t status)
         char* raw = NULL;
 
         params = cJSON_CreateObject();
-        item = cJSON_AddStringToObject(params, "fwVersion", VERSION);
+        item = cJSON_AddStringToObject(params, "fwVersion", COLINK_FW_VERSION);
         raw = cJSON_PrintUnformatted(params);
         colink_light_msg_send(COLINK_LIGHT_MSG_CLOUD_CONN, NULL, 0);
         //get_colink_mcu_handle()->cloud_indicate_led_on();
@@ -176,10 +176,13 @@ static void colinkProcessTask(void* pData)
 #endif
     strcpy(dev_data->deviceid, (char *)get_colink_xcrypt_handle()->colinkId);
     strcpy(dev_data->apikey, (char *)get_colink_xcrypt_handle()->colinkApikey);
-    strcpy(dev_data->model, MODEL);
+    if (KV_ERR_NONE != ln_kv_get((const char *)DEVICE_COLINK_MODEL, (void *)(dev_data->model), sizeof(dev_data->model), &r_len)) {
+        strcpy(dev_data->model, COLINK_PRD_MODEL);
+    }
+
     //chipid此处随便填充一个就行了
     strcpy(dev_data->chipid, (char *)get_colink_xcrypt_handle()->colinkChipid);
-    strcpy(dev_data->version, VERSION);
+    strcpy(dev_data->version, COLINK_FW_VERSION);
     dev_data->dev_type = COLINK_SINGLE;
     dev_data->temporary_server_enable = false;
 
