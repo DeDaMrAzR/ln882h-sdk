@@ -21,13 +21,17 @@ typedef enum
 
 #define DEVICE_CONFIG_START_SEC (0x37C)
 
-#define COLINK_PRD_MODEL                "LN-882-GL"
-#define COLINK_FW_VERSION               "1.0.3"
+
+#define COLINK_FW_VERSION               "1.0.4"
+#define COLINK_HW_VERSION               "1.0.0"
+//#define COLINK_DEVELOP_MODE             (1)
 
 //my
 #define COLINK_TEST_PID                 "100243eaf6"
 #define COLINK_TEST_APIKEY              "749a8aca-85f7-4f67-a069-a88e4696b9d7"
 #define COLINK_TEST_CHIPID              "03f20d845a8754fe"
+#define COLINK_TEST_MODEL               "LN-882-GL"
+#define COLINK_TEST_UIID                (136)
 
 //1#
 //#define COLINK_TEST_PID                 "1002467e6b"

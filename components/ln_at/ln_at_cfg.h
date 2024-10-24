@@ -14,7 +14,7 @@
 // #define LN_AT_DEBUG_ENABLE
 
 #define LN_AT_USING_SERVER      (1)
-#define LN_AT_ENABLE_ECHO       (1) /* enable */
+#define LN_AT_ENABLE_ECHO       (0) /* enable */
 
 #define LN_AT_MAX_LINE_SIZE     (512)
 #define LN_AT_PRINTF_BUF_SIZE   (256)

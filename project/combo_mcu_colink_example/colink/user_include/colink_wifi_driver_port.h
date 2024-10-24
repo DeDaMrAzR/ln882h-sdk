@@ -67,7 +67,7 @@ typedef struct
 	void (*scan_node_add)(const char* _ssid, const uint8_t* _bssid);
 	void (*scan_list_release)(void);
 	bool (*scan_list_find_ssid)(char* _ssid, const uint8_t* _bssid);
-	
+
 	int (*start_softap)(void);
 	void (*cfg_softap)(const char* _ssid, const char* _pwd);
 	void (*stop)(void);

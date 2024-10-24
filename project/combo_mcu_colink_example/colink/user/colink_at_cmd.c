@@ -1,34 +1,20 @@
 #include "utils/debug/log.h"
-#include "utils/ln_psk_calc.h"
 #include "utils/system_parameter.h"
-#include "utils/ln_list.h"
-#include "utils/ln_misc.h"
-#include <stdlib.h>
-#include <string.h>
+#include "utils/reboot_trace/reboot_trace.h"
 
 #include <lwip/sockets.h>
 #include "lwip/inet.h"
-#include "wifi_manager.h"
 
-#include "dhcpd_api.h"
-#include "dhcpd.h"
-#include "wifi.h"
+#include "wifi_manager.h"
 #include "wifi_port.h"
-#include "dhcpd.h"
 
 #include "ln_at.h"
-#include "ln_nvds.h"
-#include "utils/reboot_trace/reboot_trace.h"
+#include "ln_at_transfer.h"
 
 #include "colink_profile.h"
-#include "colink_global.h"
-#include "colink_upgrade.h"
-#include "colink_link.h"
-#include "colink_sysadapter.h"
 #include "colink_wifi_driver_port.h"
 #include "colink_light_control.h"
-#include "coolkit_light.h"
-#include "colink_json_parse.h"
+#include "colink_factory_test.h"
 
 static inline uint8_t char2int(char c)
 {
@@ -57,6 +43,17 @@ static int str2mac(char *src, uint8_t *mac)
     return 0;
 }
 
+ln_at_err_t colink_at_exec_factory_mode(const char *name)
+{
+    LN_UNUSED(name);
+
+    COLINK_FACTORY_TEST_DRIVER_ADAPTER *p_fact = get_colink_factory_test_handle();
+
+    p_fact->init();
+
+    return LN_AT_ERR_NONE;
+}
+
 ln_at_err_t colink_at_exec_sys_rst(const char *name)
 {
     LN_UNUSED(name);
@@ -72,7 +69,7 @@ ln_at_err_t colink_at_get_ver(const char *name)
 {
     LN_UNUSED(name);
 
-    ln_at_printf("AT+VER=%s-v%s\r\n", COLINK_PRD_MODEL, COLINK_FW_VERSION);
+    ln_at_printf("AT+VER=%s-v%s\r\n", get_colink_xcrypt_handle()->colinkModel, COLINK_FW_VERSION);
 
     return LN_AT_ERR_NONE;
 }
@@ -298,19 +295,19 @@ static void colink_set_license_rcv_cbk(const char *lic, int len)
     }*/
 
     ret = ln_kv_set((const char *)DEVICE_COLINK_ID, (void *)(p_xcrypt->colinkId), strlen(p_xcrypt->colinkId) + 1);
-    if(!ret)
+    if(ret)
         goto  __exit;
     ret = ln_kv_set((const char *)DEVICE_COLINK_APIKEY, (void *)(p_xcrypt->colinkApikey), strlen(p_xcrypt->colinkApikey) + 1);
-    if(!ret)
+    if(ret)
         goto  __exit;
     ret = ln_kv_set((const char *)DEVICE_COLINK_MODEL, (void *)(p_xcrypt->colinkModel), strlen(p_xcrypt->colinkModel) + 1);
-    if(!ret)
+    if(ret)
         goto  __exit;
     ret = ln_kv_set((const char *)DEVICE_COLINK_UIID, (void *)(p_xcrypt->colinkUiid), sizeof(int));
-    if(!ret)
+    if(ret)
         goto  __exit;
     ret = sysparam_sta_mac_update(sta_mac_addr);
-    if(!ret)
+    if(ret)
         goto  __exit;
     ret = sysparam_softap_mac_update(ap_mac_addr);
 
@@ -379,8 +376,118 @@ __exit:
     return LN_AT_ERR_COMMON;
 }
 
+ln_at_err_t colink_at_get_wifi(const char *name)
+{
+    LN_UNUSED(name);
+    COLINK_FACTORY_TEST_DRIVER_ADAPTER *p_fact = get_colink_factory_test_handle();
+    char ip_str[16] = {0};
+    tcpip_ip_info_t  ip_info = {0};
+
+    p_fact->rssi = p_fact->get_rssi(p_fact->ssid);
+
+    if(!p_fact->ip_got || 0x7f == p_fact->rssi)
+        goto __exit;
+
+    netdev_get_ip_info(netdev_get_active(), &ip_info);
+    inet_ntop(AF_INET, &ip_info.ip, ip_str, sizeof(ip_str));
+
+    ln_at_printf("AT+WIFI=3,%s,%d,%d\r\n", ip_str, p_fact->rssi, p_fact->conn_time_count);
+
+    return LN_AT_ERR_NONE;
+
+__exit:
+    ln_at_printf("AT+WIFI=ERROR\r\n");
+    return LN_AT_ERR_COMMON;
+}
+
+ln_at_err_t colink_at_get_model(const char *name)
+{
+    LN_UNUSED(name);
+
+    COLINK_XCRYPT_DRIVER_ADAPTER *p_xcrypt = get_colink_xcrypt_handle();
+
+    if(!strlen(p_xcrypt->colinkModel))
+        goto __exit;
+
+    ln_at_printf("AT+MODEL=%s\r\n", p_xcrypt->colinkModel);
+
+    return LN_AT_ERR_NONE;
+
+__exit:
+    ln_at_printf("AT+MODEL=ERROR\r\n");
+    return LN_AT_ERR_COMMON;
+}
+
+ln_at_err_t colink_at_set_water_lamp(uint8_t para_num, const char *name)
+{
+    LN_UNUSED(name);
+    bool is_default = false;
+    uint8_t para_index = 1;
+    int mode = 0;
+
+    if(LN_AT_PSR_ERR_NONE != ln_at_parser_get_int_param(para_index++, &is_default, &mode))
+    {
+        goto __exit;
+    }
+
+    if(mode)
+        colink_light_msg_send(COLINK_LIGHT_MSG_FACTORY_PROCESS2, NULL, 0);
+    else
+        colink_light_msg_send(COLINK_LIGHT_MSG_FACTORY_ENTER, NULL, 0);
 
 
+    ln_at_printf("AT+WATER_LAMP=OK\r\n");
+    return LN_AT_ERR_NONE;
+
+__exit:
+    ln_at_printf("AT+WATER_LAMP=ERROR\r\n");
+    return LN_AT_ERR_COMMON;
+}
+
+ln_at_err_t colink_at_set_rssi_thd(uint8_t para_num, const char *name)
+{
+    LN_UNUSED(name);
+    bool is_default = false;
+    uint8_t para_index = 1;
+    int thd = 0;
+    COLINK_FACTORY_TEST_DRIVER_ADAPTER *p_fact = get_colink_factory_test_handle();
+
+    if(LN_AT_PSR_ERR_NONE != ln_at_parser_get_int_param(para_index++, &is_default, &thd))
+    {
+        goto __exit;
+    }
+
+    p_fact->rssi_thd = thd;
+
+    ln_at_printf("AT+SET_RSSI=OK\r\n");
+    return LN_AT_ERR_NONE;
+
+__exit:
+    ln_at_printf("AT+SET_RSSI=ERROR\r\n");
+    return LN_AT_ERR_COMMON;
+}
+
+ln_at_err_t colink_at_set_txpower(uint8_t para_num, const char *name)
+{
+    LN_UNUSED(name);
+    bool is_default = false;
+    uint8_t para_index = 1;
+    int tx_power = 0;
+
+    if(LN_AT_PSR_ERR_NONE != ln_at_parser_get_int_param(para_index++, &is_default, &tx_power))
+    {
+        goto __exit;
+    }
+
+    //ln_at_printf("AT+SET_TXPWR=OK\r\n");
+    //return LN_AT_ERR_NONE;
+
+__exit:
+    ln_at_printf("AT+SET_TXPWR=ERROR\r\n");
+    return LN_AT_ERR_COMMON;
+}
+
+LN_AT_CMD_REG(FACTORY, NULL, NULL, NULL, colink_at_exec_factory_mode);
 LN_AT_CMD_REG(RESTART, NULL, NULL, NULL, colink_at_exec_sys_rst);
 LN_AT_CMD_REG(VER, colink_at_get_ver, NULL, NULL, NULL);
 LN_AT_CMD_REG(BUILD, colink_at_get_build_time, NULL, NULL, NULL);
@@ -390,7 +497,8 @@ LN_AT_CMD_REG(MAC, colink_at_get_mac, NULL, NULL, NULL);
 LN_AT_CMD_REG(DATA_WRITE, NULL, colink_at_set_license, NULL, NULL);
 LN_AT_CMD_REG(DATA_READ, colink_at_get_license, NULL, NULL, NULL);
 LN_AT_CMD_REG(DATA_DELETE, NULL, NULL, NULL, colink_at_exec_del_license);
-
-
-
-
+LN_AT_CMD_REG(WIFI, colink_at_get_wifi, NULL, NULL, NULL);
+LN_AT_CMD_REG(MODEL, colink_at_get_model, NULL, NULL, NULL);
+LN_AT_CMD_REG(WATER_LAMP, NULL, colink_at_set_water_lamp, NULL, NULL);
+LN_AT_CMD_REG(SET_RSSI, NULL, colink_at_set_rssi_thd, NULL, NULL);
+LN_AT_CMD_REG(SET_TXPWR, NULL, colink_at_set_txpower, NULL, NULL);

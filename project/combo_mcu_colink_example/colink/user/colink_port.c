@@ -15,17 +15,20 @@
 #include "colink_ble_driver_port.h"
 #include "colink_lan.h"
 #include "colink_light_control.h"
+#include "colink_factory_test.h"
 
 #include "usr_ble_app.h"
 
 static void colink_init(void *pDta);
 static void colink_check_id(void *pDta);
+static void colink_check_factory_mode(void *pDta);
 static void colink_check_para(void *pDta);
 static void colink_match_mode(void *pDta);
 static void colink_connect_ap(void *pDta);
 
 typedef enum{
 	COLINK_EVENT_CHECK_ID = 1,
+	COLINK_EVENT_CHECK_FACTORY,
 	COLINK_EVENT_CHECK_PARA,
 	COLINK_EVENT_NO_PARA,
 	COLINK_EVENT_HAS_PARA,
@@ -37,7 +40,8 @@ typedef enum{
 static usr_stat_transf s_stateTran[] = {
 		{DEVICE_MODE_INVALID,		COLINK_EVENT_INIT,			DEVICE_MODE_INIT,			colink_init},
 		{DEVICE_MODE_INIT,			COLINK_EVENT_CHECK_ID,		DEVICE_MODE_GET_DEVICEID,	colink_check_id},
-		{DEVICE_MODE_GET_DEVICEID,	COLINK_EVENT_CHECK_PARA,	DEVICE_MODE_START,			colink_check_para},
+		{DEVICE_MODE_GET_DEVICEID,	COLINK_EVENT_CHECK_FACTORY,	DEVICE_MODE_FACTORY,		colink_check_factory_mode},
+		{DEVICE_MODE_FACTORY,	    COLINK_EVENT_CHECK_PARA,	DEVICE_MODE_START,			colink_check_para},
 		{DEVICE_MODE_START,			COLINK_EVENT_NO_PARA,		DEVICE_MODE_SETTING,		colink_match_mode},
 		{DEVICE_MODE_START,			COLINK_EVENT_HAS_PARA,		DEVICE_MODE_WORK_NORMAL,	colink_connect_ap},
 		{DEVICE_MODE_SETTING,		COLINK_EVENT_CONNECT_AP,	DEVICE_MODE_WORK_NORMAL,	colink_connect_ap}
@@ -130,7 +134,9 @@ static bool colink_get_id_info(void)
     int has_devid = ln_kv_has_key((const char *)DEVICE_COLINK_ID);
     int has_apikey = ln_kv_has_key((const char *)DEVICE_COLINK_APIKEY);
     int has_chipid = ln_kv_has_key((const char *)DEVICE_COLINK_CHIPID);
-    if(has_apikey && has_devid)
+    int has_model = ln_kv_has_key((const char *)DEVICE_COLINK_MODEL);
+    int has_uiid = ln_kv_has_key((const char *)DEVICE_COLINK_UIID);
+    if(has_apikey && has_devid && has_model && has_uiid)
     {
         size_t r_len = 0;
 
@@ -146,6 +152,9 @@ static bool colink_get_id_info(void)
         ln_kv_get((const char *)DEVICE_COLINK_APIKEY, (void *)(get_colink_xcrypt_handle()->colinkApikey), COLINK_APIKEY_LEN, &r_len);
 
         Log_i("Apikey: %s", get_colink_xcrypt_handle()->colinkApikey);
+
+        ln_kv_get((const char *)DEVICE_COLINK_MODEL, (void *)(get_colink_xcrypt_handle()->colinkModel), COLINK_MODEL_LEN, &r_len);
+        ln_kv_get((const char *)DEVICE_COLINK_UIID, (void *)(get_colink_xcrypt_handle()->colinkUiid), sizeof(int), &r_len);
 
         //chipid
         if (!has_chipid)
@@ -165,37 +174,72 @@ static bool colink_get_id_info(void)
             ln_kv_get((const char *)DEVICE_COLINK_CHIPID, (void *)(get_colink_xcrypt_handle()->colinkChipid), COLINK_CHIPID_LEN, &r_len);
         }
         Log_i("ChipID: %s", get_colink_xcrypt_handle()->colinkChipid);
+        return true;
     }
     else
     {
+#ifdef COLINK_DEVELOP_MODE
         COLINK_XCRYPT_DRIVER_ADAPTER *p_xcrypt = get_colink_xcrypt_handle();
         Log_i("use default key\n");
         strcpy(p_xcrypt->colinkId, COLINK_TEST_PID);
         strcpy(p_xcrypt->colinkApikey, COLINK_TEST_APIKEY);
         strcpy(p_xcrypt->colinkChipid, COLINK_TEST_CHIPID);
+        strcpy(p_xcrypt->colinkModel, COLINK_TEST_MODEL);
+        p_xcrypt->colinkUiid =  COLINK_TEST_UIID;
 
         ln_kv_set((const char *)DEVICE_COLINK_ID, (void *)(p_xcrypt->colinkId), strlen(p_xcrypt->colinkId) + 1);
         ln_kv_set((const char *)DEVICE_COLINK_APIKEY, (void *)(p_xcrypt->colinkApikey), strlen(p_xcrypt->colinkApikey) + 1);
         ln_kv_set((const char *)DEVICE_COLINK_CHIPID, (void *)(p_xcrypt->colinkChipid), strlen(p_xcrypt->colinkChipid) + 1);
+        ln_kv_set((const char *)DEVICE_COLINK_MODEL, (void *)(p_xcrypt->colinkModel), strlen(p_xcrypt->colinkChipid) + 1);
+        ln_kv_set((const char *)DEVICE_COLINK_UIID, (void *)(p_xcrypt->colinkUiid), sizeof(int));
 
         strcpy(p_xcrypt->colinkBleName, BLE_NAME_PRE);
         strcat(p_xcrypt->colinkBleName, (char*)p_xcrypt->colinkId);
         strcpy(p_xcrypt->colinkSoftapName, SOFTAP_NAME_PRE);
         strcat(p_xcrypt->colinkSoftapName, (char*)p_xcrypt->colinkId);
+        return true;
+#else
+        return false;
+#endif
     }
-    return true;
 }
 
 static void colink_check_id(void *pDta)
 {
+#if 0
 	while (!colink_get_id_info())
 	{
 		OS_MsDelay(1000);
 		Log_i("wait for get colink id info ... ");
 	}
-	
-	colink_start_fsm(get_colink_fsm(), COLINK_EVENT_CHECK_PARA, NULL);
+#endif
+    COLINK_FACTORY_TEST_DRIVER_ADAPTER *p_fact =  get_colink_factory_test_handle();
+
+    p_fact->get_id_info = colink_get_id_info();
+    colink_start_fsm(get_colink_fsm(), COLINK_EVENT_CHECK_FACTORY, NULL);
 }
+
+static void colink_check_factory_mode(void *pDta)
+{
+    COLINK_FACTORY_TEST_DRIVER_ADAPTER *p_fact =  get_colink_factory_test_handle();
+
+    if(!p_fact->get_id_info)
+    {
+        p_fact->init();
+    }
+    else
+    {
+        p_fact->check_factory_enter();
+    }
+
+    Log_i("colink_check_factory_mode %d\n", p_fact->enable);
+    while (p_fact->enable)
+    {
+        OS_Delay(1);
+    }
+    colink_start_fsm(get_colink_fsm(), COLINK_EVENT_CHECK_PARA, NULL);
+}
+
 
 static void colink_check_para(void *pDta)
 {

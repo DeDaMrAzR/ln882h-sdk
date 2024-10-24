@@ -454,6 +454,37 @@ static void colink_light_app_task_entry(void *params)
                 }
                     break;
 
+                case COLINK_LIGHT_MSG_FACTORY_ENTER:
+                {
+                    coolkitLightEnterFactoryMode();
+                }
+                break;
+
+                case COLINK_LIGHT_MSG_FACTORY_PROCESS2:
+                {
+                    coolkitLightStartFactoryProcess2();
+                }
+                break;
+
+                case COLINK_LIGHT_MSG_FACTORY_AGE_RSSI_LOW:
+                {
+                    coolkitLightAgeTestRssiLow();
+                }
+                break;
+
+                case COLINK_LIGHT_MSG_FACTORY_AGE:
+                {
+
+                    coolkitLightIsInAgingTest();
+                }
+                break;
+
+                case COLINK_LIGHT_MSG_FACTORY_PROCESS2_AND_AGE:
+                {
+                    coolkitLightStartFactoryProcess1AndAgingTest();
+                }
+                break;
+
                 default:
                     break;
             }

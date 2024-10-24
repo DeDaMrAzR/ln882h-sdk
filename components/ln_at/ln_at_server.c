@@ -557,6 +557,14 @@ void ln_at_preparser(char ch)
             transfer->putc(ch);
         }
         _server->in_buff[_server->index++] = ch;
+        if(strstr(_server->in_buff, "factory!"))
+        {
+            ln_at_lock();
+            memset(_server->in_buff, 0, sizeof(_server->in_buff));
+            strcpy(_server->in_buff, "AT+FACTORY");
+            _server->index = strlen("AT+FACTORY");
+            ln_at_unlock();
+        }
     }
     else if (ch == SPECIAL_KEY_ESC)
     {

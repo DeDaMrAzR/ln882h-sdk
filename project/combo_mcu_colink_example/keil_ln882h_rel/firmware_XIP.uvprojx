@@ -1817,6 +1817,11 @@
               <FileType>1</FileType>
               <FilePath>..\colink\user\colink_at_cmd.c</FilePath>
             </File>
+            <File>
+              <FileName>colink_factory_test.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\colink\user\colink_factory_test.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>

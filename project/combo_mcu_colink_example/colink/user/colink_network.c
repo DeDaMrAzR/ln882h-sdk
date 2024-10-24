@@ -176,9 +176,7 @@ static void colinkProcessTask(void* pData)
 #endif
     strcpy(dev_data->deviceid, (char *)get_colink_xcrypt_handle()->colinkId);
     strcpy(dev_data->apikey, (char *)get_colink_xcrypt_handle()->colinkApikey);
-    if (KV_ERR_NONE != ln_kv_get((const char *)DEVICE_COLINK_MODEL, (void *)(dev_data->model), sizeof(dev_data->model), &r_len)) {
-        strcpy(dev_data->model, COLINK_PRD_MODEL);
-    }
+    strcpy(dev_data->model, (char *)get_colink_xcrypt_handle()->colinkModel);
 
     //chipid此处随便填充一个就行了
     strcpy(dev_data->chipid, (char *)get_colink_xcrypt_handle()->colinkChipid);

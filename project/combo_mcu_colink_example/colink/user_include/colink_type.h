@@ -12,8 +12,9 @@ typedef enum
     DEVICE_MODE_SETTING_SELFAP = 2,/**< 进入AP配网模式 */
     DEVICE_MODE_WORK_NORMAL    = 3,/**< 进入正常工作模式 */
     DEVICE_MODE_UPGRADE        = 4,/**< 升级 */
-	DEVICE_MODE_INIT,
-	DEVICE_MODE_GET_DEVICEID,
+    DEVICE_MODE_INIT,
+    DEVICE_MODE_GET_DEVICEID,
+    DEVICE_MODE_FACTORY,
 
     DEVICE_MODE_INVALID        = 255,/**< 初始无效的设备模式 */
 }CoLinkDeviceMode;
