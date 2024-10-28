@@ -244,6 +244,28 @@ static int colink_light_control_parse(cJSON *obj, usrLightState *state)
     return find;
 }
 
+int colink_fw_ver_json_packet(char **data)
+{
+    cJSON *root = NULL;
+
+    root = cJSON_CreateObject();
+    if (!root)
+    {
+        Log_e("cJSON_PrintUnformatted failed");
+        cJSON_Delete(root);
+        return -1;
+    }
+
+    cJSON_AddStringToObject(root, "fwVersion", COLINK_FW_VERSION);
+    *data = cJSON_PrintUnformatted(root);
+
+    Log_e("json packet [%s]", *data);
+
+    cJSON_Delete(root);
+
+    return 0;
+}
+
 int colink_light_json_packet(char **data)
 {
     cJSON *root = NULL;

@@ -8,7 +8,6 @@
 #include "lwip/sockets.h"
 #include "lwip/dns.h"
 #include "lwip/netdb.h"
-#include "json/cJSON.h"
 #include "colink_profile.h"
 #include "colink_global.h"
 #include "colink_upgrade.h"
@@ -59,27 +58,26 @@ static void colinkNotifyDevStatus(int32_t status)
     }
     else if(status == 1)
     {
-        cJSON* params = NULL;
-        cJSON* item = NULL;
-        char* raw = NULL;
+        char *fw_ver = NULL;
+        char *light = NULL;
 
-        params = cJSON_CreateObject();
-        item = cJSON_AddStringToObject(params, "fwVersion", COLINK_FW_VERSION);
-        raw = cJSON_PrintUnformatted(params);
         colink_light_msg_send(COLINK_LIGHT_MSG_CLOUD_CONN, NULL, 0);
-        //get_colink_mcu_handle()->cloud_indicate_led_on();
-        if (!raw)
+
+        //send software version
+        colink_fw_ver_json_packet(&fw_ver);
+        if(fw_ver)
         {
-            os_printf("cJSON_PrintUnformatted failed");
-            cJSON_Delete(params);
-            return;
+            colinkSendUpdate(fw_ver);
+            OS_Free(fw_ver);
         }
 
-        os_printf(raw);
-
-        colinkSendUpdate(raw);
-        cJSON_Delete(params);
-        cJSON_free(raw);
+        //send light status
+        colink_light_json_packet(&light);
+        if(light)
+        {
+            colinkSendUpdate(light);
+            OS_Free(light);
+        }
 
         colinkSendUTCRequest();
     }
@@ -159,8 +157,7 @@ static void colinkProcessTask(void* pData)
     ev.colinkSendUTCRequestCb = colinkSendUTCRequestCB;
     ev.colinkSendQueryCb = colinkSendQueryCB;
     ev.colinkRecvResetDispatchRequestCb = colinkRecvResetDispatchRequest;
-    ev.colinkRecvResetDispatchRegionRequestCb
- = colinkRecvResetDispatchRegionRequest;
+    ev.colinkRecvResetDispatchRegionRequestCb = colinkRecvResetDispatchRegionRequest;
     ev.colinkNotifyDevEventCb = colinkNotifyDevEvent;
 
 #if 1
