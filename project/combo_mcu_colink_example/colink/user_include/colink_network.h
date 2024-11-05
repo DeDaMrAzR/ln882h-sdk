@@ -9,5 +9,6 @@
 void colinkProcessStart(void);
 void enterSettingSelfAPMode(void);
 void colinkSoftOverStart(void);
+int colinkGetNetStatus(void);
 
 #endif /* #ifndef __COLINK_NETWORK_H__ */

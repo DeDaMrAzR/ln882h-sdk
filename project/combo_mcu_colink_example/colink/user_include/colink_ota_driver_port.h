@@ -16,6 +16,7 @@ typedef struct {
     char ip[24];//
     uint16_t port;//
     uint32_t file_length;
+    void (*cbk)(int res);
 } OTAFileInfo;
 
 extern void http_ota_task_creat(void* para);

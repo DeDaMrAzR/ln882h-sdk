@@ -36,6 +36,12 @@ typedef enum{
 	COLINK_EVENT_CONNECT_AP
 } COLINK_EVENT_TYPE;
 
+enum {
+    COLINK_PAIR_IDLE    = 0,
+    COLINK_PAIR_EN,
+    COLINK_PAIR_FAIL,
+};
+
 
 static usr_stat_transf s_stateTran[] = {
 		{DEVICE_MODE_INVALID,		COLINK_EVENT_INIT,			DEVICE_MODE_INIT,			colink_init},
@@ -52,6 +58,8 @@ static usr_fsm_t s_colinkFsm = {
 	.transNum = sizeof(s_stateTran) / sizeof(usr_stat_transf),
 	.fsmTbl = s_stateTran,
 };
+static OS_Timer_t g_colink_match_timer;
+static int g_colink_match_timer_count = 0;
 
 static usr_fsm_t* get_colink_fsm()
 {
@@ -108,6 +116,30 @@ static uint8_t colink_read_match_mode_para(void)
 	return matchMode;
 }
 
+static void colink_match_tmr_cb(void *arg)
+{
+    int macth_state = COLINK_PAIR_IDLE;
+    g_colink_match_timer_count++;
+    if(10 == g_colink_match_timer_count)
+    {
+        macth_state = COLINK_PAIR_EN;
+        ln_kv_set((const char *)DEVICE_MATCH_STATE, (void *)(&macth_state), sizeof(macth_state));
+        Log_e("COLINK_PAIR_EN");
+    }
+
+    if(180 == g_colink_match_timer_count)
+    {
+        macth_state = COLINK_PAIR_FAIL;
+        ln_kv_set((const char *)DEVICE_MATCH_STATE, (void *)(&macth_state), sizeof(macth_state));
+        colink_light_msg_send(COLINK_LIGHT_MSG_PAIR_FAIL, NULL, 0);
+        get_colink_ble_handle()->stop();
+        if(get_colink_wifi_handle()->bWifiInited)
+            get_colink_wifi_handle()->stop();
+        OS_TimerStop(&g_colink_match_timer);
+        Log_e("COLINK_PAIR_FAIL");
+    }
+}
+
 static void colink_init(void *pDta)
 {
 	//print
@@ -124,6 +156,12 @@ static void colink_init(void *pDta)
 	get_colink_wifi_handle()->init();
 	get_colink_lan_handle()->init();
 	Log_i("Free heap: %d",OS_GetFreeHeapSize());
+
+    if (OS_OK != OS_TimerCreate(&g_colink_match_timer, OS_TIMER_PERIODIC, colink_match_tmr_cb, NULL, 1000))
+    {
+        Log_e("OS_TimerCreate fail!");
+        while(1);
+    }
 
 	//check if factory test
 	colink_start_fsm(get_colink_fsm(), COLINK_EVENT_CHECK_ID, NULL);
@@ -162,6 +200,8 @@ static bool colink_get_id_info(void)
 #ifdef COLINK_DEVELOP_MODE
         strcpy(p_xcrypt->colinkModel, COLINK_TEST_MODEL);
         p_xcrypt->colinkUiid =  COLINK_TEST_UIID;
+        ln_kv_set((const char *)DEVICE_COLINK_MODEL, (void *)(p_xcrypt->colinkModel), strlen(p_xcrypt->colinkChipid) + 1);
+        ln_kv_set((const char *)DEVICE_COLINK_UIID, (void *)(p_xcrypt->colinkUiid), sizeof(int));
 #else
         ln_kv_get((const char *)DEVICE_COLINK_MODEL, (void *)(p_xcrypt->colinkModel), COLINK_MODEL_LEN, &r_len);
         ln_kv_get((const char *)DEVICE_COLINK_UIID, (void *)(p_xcrypt->colinkUiid), sizeof(int), &r_len);
@@ -254,38 +294,55 @@ static void colink_check_factory_mode(void *pDta)
 
 static void colink_check_para(void *pDta)
 {
-	coLinkSetDeviceMode(DEVICE_MODE_START);
-	
-	//check power on reset cnt
-	if (get_colink_mcu_handle()->check_reset(MATCH_MODE_CHANGE_THLD_TIMES))
-	{
-		uint8_t matchMode = MATCH_BLE;//colink_read_match_mode_para() == MATCH_SOFTAP ? MATCH_BLE : MATCH_SOFTAP;
-		int kvret = ln_kv_set((const char *)DEVICE_MATCH_MODE_PARA, (void *)(&matchMode), sizeof(matchMode));
-		if (KV_ERR_NONE != kvret)
-		{
-			Log_e("error ln_kv_set DEVICE_MATCH_MODE_PARA with return %d", kvret);
-		}
-	}
-	
-	//check para
-	ColinkLinkInfo colinkInfoCopy = {0};
-	size_t r_len = 0;
-	int evt = COLINK_EVENT_HAS_PARA;
-	if (KV_ERR_NONE != ln_kv_get((const char *)DEVICE_CONFIG_PARA, (void *)(&colinkInfoCopy), sizeof(colinkInfoCopy), &r_len)) {
-        Log_i("ln_kv_get DEVICE_CONFIG_PARA error, goto match mode");
-        coLinkSetDeviceMode(DEVICE_MODE_SETTING);
-		
-		evt = COLINK_EVENT_NO_PARA;
+    int evt = COLINK_EVENT_NO_PARA;
+
+    coLinkSetDeviceMode(DEVICE_MODE_START);
+
+    //check power on reset cnt
+    if (get_colink_mcu_handle()->check_reset(MATCH_MODE_CHANGE_THLD_TIMES))
+    {
+        uint8_t matchMode = MATCH_BLE;//colink_read_match_mode_para() == MATCH_SOFTAP ? MATCH_BLE : MATCH_SOFTAP;
+        int kvret = ln_kv_set((const char *)DEVICE_MATCH_MODE_PARA, (void *)(&matchMode), sizeof(matchMode));
+        if (KV_ERR_NONE != kvret)
+        {
+            Log_e("error ln_kv_set DEVICE_MATCH_MODE_PARA with return %d", kvret);
+        }
     }
-	else{
-		strcpy(get_colink_wifi_handle()->ssid_buf(), colinkInfoCopy.ssid);
-		strcpy(get_colink_wifi_handle()->pwd_buf(), colinkInfoCopy.password);
-		OS_SemaphoreRelease(&get_colink_wifi_handle()->ConnectApSemaphore);
-		
-		evt = COLINK_EVENT_HAS_PARA;
-	}
-	
-	colink_start_fsm(get_colink_fsm(), evt, NULL);
+    else
+    {
+        //check para
+        ColinkLinkInfo colinkInfoCopy = {0};
+        size_t r_len = 0;
+        int match_state = COLINK_PAIR_IDLE;
+
+        if (ln_kv_has_key(DEVICE_MATCH_STATE))
+        {
+            ln_kv_get((const char *)DEVICE_MATCH_STATE, (void *)(&match_state), sizeof(match_state), &r_len);
+        }
+
+        if(COLINK_PAIR_EN == match_state)
+        {
+            colink_light_msg_send(COLINK_LIGHT_MSG_PAIR_FAIL, NULL, 0);
+            while(1)
+            {
+                OS_Delay(10);
+            }
+        }
+
+        if (KV_ERR_NONE != ln_kv_get((const char *)DEVICE_CONFIG_PARA, (void *)(&colinkInfoCopy), sizeof(colinkInfoCopy), &r_len)) {
+            Log_i("ln_kv_get DEVICE_CONFIG_PARA error, goto match mode");
+            coLinkSetDeviceMode(DEVICE_MODE_SETTING);
+
+            evt = COLINK_EVENT_NO_PARA;
+        } else {
+            strcpy(get_colink_wifi_handle()->ssid_buf(), colinkInfoCopy.ssid);
+            strcpy(get_colink_wifi_handle()->pwd_buf(), colinkInfoCopy.password);
+            OS_SemaphoreRelease(&get_colink_wifi_handle()->ConnectApSemaphore);
+
+            evt = COLINK_EVENT_HAS_PARA;
+        }
+    }
+    colink_start_fsm(get_colink_fsm(), evt, NULL);
 }
 
 static void colink_softap_match(void *pDta)
@@ -324,49 +381,62 @@ static void colink_ble_match(void *pDta)
 
 static void colink_match_mode(void *pDta)
 {
-	uint8_t matchMode = MATCH_BLE;//colink_read_match_mode_para();
-	switch(matchMode)
-	{
-		case MATCH_SOFTAP:
+    uint8_t matchMode = colink_read_match_mode_para();
+
+    if (OS_OK != OS_TimerStart(&g_colink_match_timer))
+    {
+        Log_e("OS_TimerStart fail!");
+        while(1);
+    }
+    g_colink_match_timer_count = 0;
+
+    switch(matchMode)
+    {
+        case MATCH_SOFTAP:
             colink_light_msg_send(COLINK_LIGHT_MSG_AP_PAIR, NULL, 0);
-			colink_softap_match(pDta);
-			break;
-		case MATCH_BLE:
+            colink_softap_match(pDta);
+            break;
+        case MATCH_BLE:
             colink_light_msg_send(COLINK_LIGHT_MSG_BLE_PAIR, NULL, 0);
-			colink_ble_match(pDta);
-			break;
-		default:
-			Log_e("unknow match mode : %d", matchMode);
-	}
-	
-	colink_start_fsm(get_colink_fsm(), COLINK_EVENT_CONNECT_AP, NULL);
+            colink_ble_match(pDta);
+            break;
+        default:
+            Log_e("unknow match mode : %d", matchMode);
+    }
+
+    colink_start_fsm(get_colink_fsm(), COLINK_EVENT_CONNECT_AP, NULL);
 }
 
 static void colink_connect_ap(void *pDta)
 {
-	//Wait for network link up
-	while(1)
-	{
-		if (get_colink_wifi_handle()->wait_for_connect(1000))
-		{
-			Log_i("wifi match done!");
-			get_colink_wifi_handle()->sta_connect();
-		}
-		
-		if (get_colink_wifi_handle()->wait_for_ip(1000))
-		{
-			break;
-		}
-		Log_i("wait for getting ip ... ");
-		Log_i("Free heap: %d",OS_GetFreeHeapSize());
-	}
-    colink_light_msg_send(COLINK_LIGHT_MSG_WIFI_CONN, NULL, 0);
+    //Wait for network link up
+    while(1)
+    {
+        if (get_colink_wifi_handle()->wait_for_connect(1000))
+        {
+            Log_i("wifi match done!");
+            get_colink_wifi_handle()->sta_connect();
+        }
+
+        if (get_colink_wifi_handle()->wait_for_ip(1000))
+        {
+            break;
+        }
+        Log_i("wait for getting ip ... ");
+        Log_i("Free heap: %d",OS_GetFreeHeapSize());
+    }
+    if (ln_kv_has_key(DEVICE_MATCH_STATE))
+    {
+        ln_kv_del((const char *)DEVICE_MATCH_STATE);
+    }
+    OS_TimerStop(&g_colink_match_timer);
 
 #if COLINK_MDNS_SUPPORT
     get_colink_wifi_handle()->mdns_init();
 #endif
 
     colinkProcessStart();
+    colink_light_msg_send(COLINK_LIGHT_MSG_WIFI_CONN, NULL, 0);
 }
 
 static void colink_start()

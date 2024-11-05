@@ -3,14 +3,15 @@
 #include "utils/debug/ln_assert.h"
 #include "ln_misc.h"
 #include "ln_utils.h"
+#include "ln_kv.h"
 
-#include "coolkit_light.h"
 #include "colink_light_control.h"
+#include "colink_network.h"
+#include "colink_profile.h"
 
 static OS_Thread_t g_light_ctl_thread;
 static OS_Thread_t g_thread_rhythm;
 static OS_Queue_t g_light_ctl_queue;
-static int g_light_is_pair_mode = 0;;
 
 typedef struct
 {
@@ -257,16 +258,18 @@ static int colink_light_update(void)
     log_printf("colink_light_update onoff:%d,mode %d\r\n",p->on_off, p->mode);
     char *light_data = NULL;
 
-    colink_light_json_packet(&light_data);
-    if(light_data){
-        colinkSendUpdate(light_data);
-        ln_mdns_update(light_data, strlen(light_data));
-        OS_Free(light_data);
+    if(DEVICE_ONLINE == colinkGetNetStatus())
+    {
+        colink_light_json_packet(&light_data);
+        if(light_data){
+            colinkSendUpdate(light_data);
+            ln_mdns_update(light_data, strlen(light_data));
+            OS_Free(light_data);
+        }
     }
 
-    coolkitLightSetOnoff(p->on_off);
     if(!p->on_off)
-        return 0;
+        goto __exit;
 
     switch (p->mode)
     {
@@ -393,6 +396,9 @@ static int colink_light_update(void)
             break;
     }
 
+__exit:
+    coolkitLightSetOnoff(p->on_off);
+    coolkitLightGetState(&light_state_p);
 }
 
 static void colink_light_app_task_entry(void *params)
@@ -407,12 +413,11 @@ static void colink_light_app_task_entry(void *params)
         coolkitLightSetOnoff(light_state_p.on_off);
     }
 
-    //usr_colink_rgb_test();
-
     while(1)
     {
         if(OS_OK == OS_QueueReceive(&g_light_ctl_queue, (void *)&msg, OS_WAIT_FOREVER))
         {
+            Log_e("msg id %d", msg.id);
             switch (msg.id)
             {
                 case COLINK_LIGHT_MSG_UPDATE:
@@ -420,6 +425,7 @@ static void colink_light_app_task_entry(void *params)
                     colink_light_update();
                 }
                     break;
+
                 case COLINK_LIGHT_MSG_RHYTHM:
                 {
                     usrRhythmState *rhythm = (usrRhythmState *)msg.msg;
@@ -430,61 +436,49 @@ static void colink_light_app_task_entry(void *params)
                 case COLINK_LIGHT_MSG_BLE_PAIR:
                 {
                     coolkitLightSetHintEffect(LIGHT_EFFECT_PAIRING_SLOW_FLASH);
-                    g_light_is_pair_mode = 1;
                 }
                     break;
 
                 case COLINK_LIGHT_MSG_AP_PAIR:
                 {
                     coolkitLightSetHintEffect(LIGHT_EFFECT_PAIRING_FLASH);
-                    g_light_is_pair_mode = 1;
                 }
+                    break;
+
+                case COLINK_LIGHT_MSG_PAIR_FAIL:
+                    OS_Delay(200);
+                    coolkitLightSetWhiteMode(100, 0);
+                    coolkitLightGetState(&light_state_p);
+                    break;
+
+                case COLINK_LIGHT_MSG_PAIR_SUCCESS:
+                    coolkitLightSetWhiteMode(100, 0);
+                    coolkitLightGetState(&light_state_p);
                     break;
 
                 case COLINK_LIGHT_MSG_WIFI_CONN:
-                {
-                    if(g_light_is_pair_mode) {
-                        light_state_p.on_off = 1;
-                        light_state_p.mode = LIGHT_MODE_WHITE;
-                        light_state_p.white.br = 100;
-                        light_state_p.white.cw = 100;
-                        colink_light_msg_send(COLINK_LIGHT_MSG_UPDATE, NULL, 0);
-                        //coolkitLightSetWhiteMode(100, 100);
-                    }
-                    g_light_is_pair_mode = 0;
-                }
+                case COLINK_LIGHT_MSG_CLOUD_CONN:
                     break;
 
                 case COLINK_LIGHT_MSG_FACTORY_ENTER:
-                {
                     coolkitLightEnterFactoryMode();
-                }
-                break;
+                    break;
 
                 case COLINK_LIGHT_MSG_FACTORY_PROCESS2:
-                {
                     coolkitLightStartFactoryProcess2();
-                }
-                break;
+                    break;
 
                 case COLINK_LIGHT_MSG_FACTORY_AGE_RSSI_LOW:
-                {
                     coolkitLightAgeTestRssiLow();
-                }
-                break;
+                    break;
 
                 case COLINK_LIGHT_MSG_FACTORY_AGE:
-                {
-
                     coolkitLightIsInAgingTest();
-                }
-                break;
+                    break;
 
                 case COLINK_LIGHT_MSG_FACTORY_PROCESS2_AND_AGE:
-                {
                     coolkitLightStartFactoryProcess1AndAgingTest();
-                }
-                break;
+                    break;
 
                 default:
                     break;
@@ -538,7 +532,6 @@ void colink_light_state_hton(usrLightState *src, LightState *dst)
             dst->bright.r = src->r;
             dst->bright.g = src->g;
             dst->bright.b = src->b;
-
         }
             break;
         case LIGHT_MODE_GOOD_NIGHT:

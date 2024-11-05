@@ -23,6 +23,7 @@
 #include "usr_app.h"
 #include "usr_ctrl.h"
 
+static int g_colink_net_status = DEVICE_OFFLINE;
 
 static void colinkSendUpdateCB(int32_t error_code, uint32_t d_seq)
 {
@@ -51,12 +52,14 @@ static void colinkNotifyDevStatus(int32_t status)
 {
     os_printf("colinkNotifyDevStatus %d\r\n", status);
 
-    if (status == 3)
+    g_colink_net_status = status;
+
+    if (status == DEVICE_BE_DELETED)
     {
         colink_light_tmr_factory_reset();
         get_colink_mcu_handle()->reset_factory();
     }
-    else if(status == 1)
+    else if(status == DEVICE_ONLINE)
     {
         char *fw_ver = NULL;
         char *light = NULL;
@@ -214,5 +217,10 @@ static void colinkProcessTask(void* pData)
 void colinkProcessStart(void)
 {
     xTaskCreate(colinkProcessTask, "colinkProcessTask", 1024*7, NULL, 4, NULL);
+}
+
+int colinkGetNetStatus(void)
+{
+    return g_colink_net_status;
 }
 

@@ -242,6 +242,7 @@ static int colink_factory_test_init(void)
     if(p_fact->enable)
         return -1;
     p_fact->rssi = 0x7f;
+    p_fact->enable = 1;
 
     p_fact->thread = ln_at_task_create("colinkFactTst", colink_factory_test_task,  NULL, OS_PRIORITY_BELOW_NORMAL, 1024*3);
     colink_light_msg_send(COLINK_LIGHT_MSG_FACTORY_ENTER, NULL, 0);

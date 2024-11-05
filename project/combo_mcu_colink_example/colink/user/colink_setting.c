@@ -12,6 +12,7 @@
 #include "ln_kv_api.h"
 #include "colink_wifi_driver_port.h"
 #include "colink_xcrypt_driver_port.h"
+#include "colink_light_control.h"
 
 ColinkLinkInfo colinkInfoSetting;
 
@@ -154,6 +155,7 @@ void colinkSettingTask(void* pData)
                     {
                         Log_e("error ln_kv_set DEVICE_CONFIG_PARA with return %d\r\n", kvret);
                     }
+                    colink_light_msg_send(COLINK_LIGHT_MSG_PAIR_SUCCESS, NULL, 0);
 
                     close(newconn);
 					

@@ -1,5 +1,6 @@
 #include "colink_ble_driver_port.h"
 #include "colink_wifi_driver_port.h"
+#include "colink_light_control.h"
 
 #include "usr_app.h"
 #include "ble_port.h"
@@ -110,6 +111,7 @@ static usr_fsm_t* get_colink_ble_fsm()
 
 static void ln_ble_adapter_init(void);
 static void ln_ble_start(void);
+static void ln_ble_stop(void);
 static void ln_ble_refresh_handle(uint8_t conidx, uint16_t hdl);
 static int ln_ble_receive_colink_msg(const uint8_t*_src, int _len);
 static void ln_ble_send_colink_msg(const uint8_t _cmd, const uint8_t _len, const uint8_t *_dta, const uint32_t _dtaLen);
@@ -127,6 +129,7 @@ static COLINK_BLE_DRIVER_ADAPTER s_colinkBleDrvAdapter = {
 	
 	.init = ln_ble_adapter_init,
 	.start = ln_ble_start,
+	.stop = ln_ble_stop,
 	.refresh = ln_ble_refresh_handle,
 	.receive = ln_ble_receive_colink_msg,
 	.send = ln_ble_send_colink_msg,
@@ -142,10 +145,15 @@ COLINK_BLE_DRIVER_ADAPTER* get_colink_ble_handle()
 static void ln_ble_start(void)
 {
 	//fix bug, so need to start wifi
-	get_colink_wifi_handle()->init_sta();	
+	get_colink_wifi_handle()->init_sta();
 	
 	//start ble usr app
 	ble_creat_usr_app_task();
+}
+
+static void ln_ble_stop(void)
+{
+    ln_ble_adv_stop();
 }
 
 static void ln_ble_refresh_handle(uint8_t conidx, uint16_t hdl)
@@ -580,7 +588,8 @@ static void colink_ble_server_info_response(void *pDta)
 	{
 		Log_e("error ln_kv_set DEVICE_CONFIG_PARA with return %d\r\n", kvret);
 	}
-			
+    colink_light_msg_send(COLINK_LIGHT_MSG_PAIR_SUCCESS, NULL, 0);
+
 	p->send(COLINK_BLE_SERVER_INFO_RESPONSE, 0x01, NULL, 0);
 	OS_SemaphoreRelease(&get_colink_wifi_handle()->GetIpSemaphore);
 }

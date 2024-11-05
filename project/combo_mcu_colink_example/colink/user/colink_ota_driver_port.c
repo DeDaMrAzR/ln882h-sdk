@@ -22,6 +22,7 @@
 #include "httpsclient_debug.h"
 #include "colink_mcu_driver_port.h"
 #include "colink_xcrypt_driver_port.h"
+#include "colink_error.h"
 
 #define HTTP_OTA_DEMO_STACK_SIZE   (1024 * 16)
 #define SECTOR_SIZE_4KB            (1024 * 4)
@@ -38,6 +39,7 @@ static int32_t flash_ota_offset      = 0;
 static uint8_t is_persistent_started = LN_FALSE;
 static uint8_t is_ready_to_verify    = LN_FALSE;
 static uint8_t is_precheck_ok        = LN_FALSE;
+static uint8_t is_ota_successful     = LN_FALSE;
 static OS_Thread_t g_httpota_thread;
 static OS_Timer_t upgrade_timer;
 
@@ -288,6 +290,7 @@ static void http_ota_entry(void *params)
 					(char *)get_colink_xcrypt_handle()->colinkId, ts, digest_hex);
 	Log_i("http_get=[%s]\r\n", g_http_uri_buff);
 	url_str = g_http_uri_buff;
+    is_ota_successful = LN_FALSE;
 
     while(NETDEV_LINK_UP != netdev_get_link_state(netdev_get_active())){
         OS_MsDelay(500);
@@ -353,6 +356,7 @@ flag_exit:
     {
         if ( (LN_TRUE == is_ready_to_verify) && (LN_TRUE == ota_verify_download()) ) {
             update_ota_state();
+            is_ota_successful = LN_TRUE;
 
             //start reboot tmr
             OS_TimerCreate(&upgrade_timer, OS_TIMER_PERIODIC, (OS_TimerCallback_t)cb2UpgradeTimer, NULL, 1000);
@@ -360,7 +364,15 @@ flag_exit:
             //ln_chip_reboot();
         }
     }
+    if(pOta->cbk)
+    {
+        if(is_ota_successful)
+            pOta->cbk(COLINK_OTA_NO_ERROR);
+        else
+            pOta->cbk(COLINK_OTA_DOWNLOAD_ERROR);
+    }
 
+    OS_MsDelay(100);
     OS_ThreadDelete(NULL);
 }
 

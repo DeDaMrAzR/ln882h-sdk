@@ -496,9 +496,10 @@ static void ln_ble_disconnect_cb(void *arg)
     if (!ln_kv_has_key((const char *)DEVICE_CONFIG_PARA))
     {
         Log_w("ln kv can not find DEVICE_CONFIG_PARA");
+        int macth_state = 0;
+        ln_kv_set((const char *)DEVICE_MATCH_STATE, (void *)(&macth_state), sizeof(macth_state));
         get_colink_mcu_handle()->reset();
     }
-
 
     if((ble_role & BLE_ROLE_PERIPHERAL)) {
         if(BLE_CONFIG_AUTO_ADV)

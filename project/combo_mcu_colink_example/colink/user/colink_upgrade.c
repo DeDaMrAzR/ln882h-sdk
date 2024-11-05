@@ -67,6 +67,11 @@ static bool getServerInfo(char *url, char *ip, uint16_t *port, char *path)//
     return true;
 }
 
+static void colinkUpgradeResCbk(int res)
+{
+    colinkUpgradeRes(res, upgrade_seq);
+}
+
 void colinkUpgradeRequest(char *new_ver, ColinkOtaInfo file_list[], uint8_t file_num, char *sequence)
 {
     os_printf("colinkUpgradeRequest,");
@@ -112,6 +117,7 @@ void colinkUpgradeRequest(char *new_ver, ColinkOtaInfo file_list[], uint8_t file
             return;
         }
     }
+    ota_file_info.cbk = colinkUpgradeResCbk;
 
     os_printf("version=[%s]\r\n", ota_file_info.version);
     os_printf("ip=[%s]\r\n", ota_file_info.ip);
