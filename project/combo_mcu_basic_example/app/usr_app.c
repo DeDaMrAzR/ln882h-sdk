@@ -29,7 +29,7 @@
 
 
 static OS_Thread_t g_usr_app_thread;
-#define USR_APP_TASK_STACK_SIZE   6*256 //Byte
+#define USR_APP_TASK_STACK_SIZE   5*4*256 //Byte
 
 #define WIFI_TEMP_CALIBRATE             1//1
 
@@ -233,7 +233,10 @@ static void wifi_init_ap(void)
     }
 }
 
-
+#include "lvgl.h"
+#include "lv_port_disp.h"
+#include "ln_drv_spi_lcd.h"
+//uint16_t data[100];
 static void usr_app_task_entry(void *params)
 {
     LN_UNUSED(params);
@@ -242,14 +245,21 @@ static void usr_app_task_entry(void *params)
 
     wifi_init_sta();
     // wifi_init_ap();
-
-
-    while (!netdev_got_ip()) {
-        OS_MsDelay(1000);
-    }
+    lv_init();
+    lv_port_disp_init();
+    lv_demo_widgets();
+//    for(int i = 0; i < 100; i ++)
+//        data[i] = YELLOW;
+//    while (!netdev_got_ip()) {
+//        OS_MsDelay(1000);
+//    }
     while(1)
     {
-        OS_MsDelay(1000);
+//        for(int i = 0; i < 500; i ++)
+//            ln_drv_spi_lcd_fill(0,i,100,i,data);
+        lv_tick_inc(1);
+        lv_task_handler();
+        OS_MsDelay(1);
     }
 }
 
