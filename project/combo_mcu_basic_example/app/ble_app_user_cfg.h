@@ -4,7 +4,7 @@
 
 #define BLE_DEFAULT_ROLE                BLE_ROLE_PERIPHERAL
 
-#define BLE_DEFAULT_DEVICE_NAME         ("ln882h_combo")
+#define BLE_DEFAULT_DEVICE_NAME         ("ln882h_ble_lvgl")
 #define BLE_DEV_NAME_MAX_LEN            (40)
 
 //#define BLE_USE_STATIC_PUBLIC_ADDR

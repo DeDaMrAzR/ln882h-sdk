@@ -58,8 +58,8 @@ char g_softap_ssid[SSID_MAX_LEN]    = DEFAULT_SSID_PREFIX;
 char g_softap_pwd[PASSWORD_MAX_LEN] = "12345678";
 
 wifi_sta_connect_t connect = {
-    .ssid    = "TL_WR741N_7F84",
-    .pwd     = "12345678901234567890123456",
+    .ssid    = "TP-LINK_C0DE",
+    .pwd     = "12345678",
     .bssid   = NULL,
     .psk_value = NULL,
 };
@@ -239,7 +239,6 @@ static void wifi_init_ap(void)
 #include "hal/hal_clock.h"
 #include "hal/hal_uart.h"
 #include "gui_guider.h"
-//uint16_t data[100];
 
 lv_ui guider_ui;
 static void usr_app_task_entry(void *params)
@@ -250,26 +249,22 @@ static void usr_app_task_entry(void *params)
 
     wifi_init_sta();
     // wifi_init_ap();
+
     lv_init();
     lv_port_disp_init();
-    //lv_demo_widgets();
-    setup_ui(&guider_ui);
-    
+
     hal_clock_set_apb0_clk_div(CLK_PCLK0_2_DIV);
     hal_uart_baudrate_set(UART0_BASE,921600);
     hal_uart_baudrate_set(UART1_BASE,115200);
-//    for(int i = 0; i < 100; i ++)
-//        data[i] = YELLOW;
-//    while (!netdev_got_ip()) {
-//        OS_MsDelay(1000);
-//    }
+
+    //lv_demo_widgets();
+    setup_ui(&guider_ui);
+    
     while(1)
     {
-//        for(int i = 0; i < 500; i ++)
-//            ln_drv_spi_lcd_fill(0,i,100,i,data);
-        lv_tick_inc(1);
+        lv_tick_inc(20);
         lv_task_handler();
-        OS_MsDelay(1);
+        OS_MsDelay(20);
     }
 }
 
@@ -302,7 +297,7 @@ static void temp_cal_app_task_entry(void *params)
         curr_adc = (adc_val & 0xFFF);
 
         cnt++;
-        if ((cnt % 60) == 0) {
+        if ((cnt % 6) == 0) {
             LOG(LOG_LVL_INFO, "adc raw: %4d, temp_IC: %4d\r\n",
                     curr_adc, (int16_t)(25 + (curr_adc - 770) / 2.54f));
             LOG(LOG_LVL_INFO, "Total:%d; Free:%ld;\r\n", 
