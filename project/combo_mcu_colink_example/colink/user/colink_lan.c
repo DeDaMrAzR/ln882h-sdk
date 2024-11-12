@@ -551,15 +551,16 @@ void ln_mdns_init(void)
 #if LWIP_MDNS_RESPONDER
     err_t res;
     char *light_data = NULL;
-
+    char host[32];//eWeLink_100243eaf6
+    memset(host, 0, sizeof(host));
     /*get_colink_lan_handle()->udp_port = 8082;
     strcpy(get_colink_lan_handle()->remote_ip, "255.255.255.255");
     colink_lan_udp_open();*/
-
+    sprintf(host, "eWeLink_%s", get_colink_xcrypt_handle()->colinkId);
     mdns_resp_register_name_result_cb(mdns_example_report);
     mdns_resp_init();
-    mdns_resp_add_netif(netif_default, "eWeLink_100243eaf6", 3600);
-    mdns_resp_add_service(netif_default, "eWeLink_100243eaf6", "_ewelink", DNSSD_PROTO_TCP, HTTPD_SERVER_PORT, 3600, srv_txt, NULL);
+    mdns_resp_add_netif(netif_default, host, 3600);
+    mdns_resp_add_service(netif_default, host, "_ewelink", DNSSD_PROTO_TCP, HTTPD_SERVER_PORT, 3600, srv_txt, NULL);
 
     colink_light_json_packet(&light_data);
     if(light_data){
