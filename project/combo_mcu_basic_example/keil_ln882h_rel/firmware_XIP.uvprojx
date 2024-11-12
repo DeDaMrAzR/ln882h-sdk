@@ -340,7 +340,7 @@
               <MiscControls>--gnu</MiscControls>
               <Define>LN882H,ARM_MATH_CM4,LV_LVGL_H_INCLUDE_SIMPLE</Define>
               <Undefine></Undefine>
-              <IncludePath>..\..\..\components\ble\app;..\..\..\components\ble\ble_api\common;..\..\..\components\ble\ble_api\gap_gatt\api;..\..\..\components\ble\ble_lib_import;..\..\..\components\ble\mac\ble\hl\api;..\..\..\components\ble\mac\ble\hl\inc;..\..\..\components\ble\mac\ble\ll\api;..\..\..\components\ble\mac\ble\ll\import;..\..\..\components\ble\mac\ble\ll\src;..\..\..\components\ble\mac\ble\ll\src\llm;..\..\..\components\ble\mac\ble\profiles\netcfg\api;..\..\..\components\ble\mac\em\api;..\..\..\components\ble\mac\hci\api;..\..\..\components\ble\mac\sch\api;..\..\..\components\ble\mac\sch\import;..\..\..\components\ble\modules\aes\api;..\..\..\components\ble\modules\common\api;..\..\..\components\ble\modules\dbg\api;..\..\..\components\ble\modules\ecc_p256\api;..\..\..\components\ble\modules\h4tl\api;..\..\..\components\ble\modules\ke\api;..\..\..\components\ble\modules\lib_ver\api;..\..\..\components\ble\modules\nvds\api;..\..\..\components\ble\modules\rf\api;..\..\..\components\ble\modules\rwip\api;..\..\..\components\net\lwip-2.1.3\src\include;..\..\..\components\net\lwip-2.1.3\src\port\ln_osal\include;..\..\..\components\wifi\wifi_manager;..\..\..\components\wifi\wifi_lib_import;..\..\..\components\wifi\wifi_lib_export;..\..\..\components\fs\nvds;..\..\..\components\fs\partition_mgr;..\..\..\components\fs\kv\kv_port;..\..\..\components\fs\kv\kv;..\..\..\components\serial;..\..\..\components\net\dhcpd;..\..\..\components\net\iperf;..\..\..\components\net\ping;..\..\..\components\kernel;..\..\..\components\kernel\FreeRTOS\Source\include;..\..\..\components\kernel\FreeRTOS_Adapter;..\..\..\components\kernel\FreeRTOS\Source\portable\RVDS\ARM_CM4F;..\..\..\components\utils\debug\runtime;..\..\..\components\utils\debug\reboot_trace;..\..\..\components\utils\linux_compat;..\..\..\components\utils;..\..\..\components;..\..\..\mcu\driver_ln882h;..\..\..\mcu\driver_ln882h\reg;..\..\..\mcu\CMSIS_5.3.0;..\..\..\mcu\ln882h;..\..\..\components;..\..\..\components\ln_at;..\..\..\components\ln_at\adapter;..\..\..\components\ln_at\cmd;..\..\..\components\ln_at\parser;..\..\..\components\ln_at\transfer;..\..\..\components\ln_at_cmd\system;..\cfg;..\bsp;..\app;..\app\ble_usr_app;..\..\..\components\ble\ble_profiles\prf_common;..\..\..\components\ble;..\..\..\components\ble\ble_arch;..\..\..\components\ble\ble_app\ble_common;..\..\..\components\ble\ble_app\ble_connection_manager;..\..\..\components\ble\ble_app\ble_device_manager;..\..\..\components\ble\ble_app\ble_gap\gap_advertising;..\..\..\components\ble\ble_app\ble_gap\gap_misc;..\..\..\components\ble\ble_app\ble_gap\gap_scan;..\..\..\components\ble\ble_app\ble_gatt\gatt_client;..\..\..\components\ble\ble_app\ble_gatt\gatt_common;..\..\..\components\ble\ble_app\ble_gatt\gatt_server;..\..\..\components\ble\ble_app\ble_event;..\..\..\components\ble\ble_app\ble_smp;..\..\..\components\ble\ble_app\ble_import;..\..\..\components\ble\ble_app\ble_store;..\..\..\components\ble\ble_app\ble_test;..\..\..\components\ble\ble_profiles\bas\basc\api;..\..\..\components\ble\ble_profiles\bas\bass\api;..\..\..\components\gui\lvgl-8.4.0;..\..\..\components\gui\lvgl-8.4.0\src;..\..\..\components\gui\lvgl-8.4.0\examples\porting</IncludePath>
+              <IncludePath>..\..\..\components\ble\app;..\..\..\components\ble\ble_api\common;..\..\..\components\ble\ble_api\gap_gatt\api;..\..\..\components\ble\ble_lib_import;..\..\..\components\ble\mac\ble\hl\api;..\..\..\components\ble\mac\ble\hl\inc;..\..\..\components\ble\mac\ble\ll\api;..\..\..\components\ble\mac\ble\ll\import;..\..\..\components\ble\mac\ble\ll\src;..\..\..\components\ble\mac\ble\ll\src\llm;..\..\..\components\ble\mac\ble\profiles\netcfg\api;..\..\..\components\ble\mac\em\api;..\..\..\components\ble\mac\hci\api;..\..\..\components\ble\mac\sch\api;..\..\..\components\ble\mac\sch\import;..\..\..\components\ble\modules\aes\api;..\..\..\components\ble\modules\common\api;..\..\..\components\ble\modules\dbg\api;..\..\..\components\ble\modules\ecc_p256\api;..\..\..\components\ble\modules\h4tl\api;..\..\..\components\ble\modules\ke\api;..\..\..\components\ble\modules\lib_ver\api;..\..\..\components\ble\modules\nvds\api;..\..\..\components\ble\modules\rf\api;..\..\..\components\ble\modules\rwip\api;..\..\..\components\net\lwip-2.1.3\src\include;..\..\..\components\net\lwip-2.1.3\src\port\ln_osal\include;..\..\..\components\wifi\wifi_manager;..\..\..\components\wifi\wifi_lib_import;..\..\..\components\wifi\wifi_lib_export;..\..\..\components\fs\nvds;..\..\..\components\fs\partition_mgr;..\..\..\components\fs\kv\kv_port;..\..\..\components\fs\kv\kv;..\..\..\components\serial;..\..\..\components\net\dhcpd;..\..\..\components\net\iperf;..\..\..\components\net\ping;..\..\..\components\kernel;..\..\..\components\kernel\FreeRTOS\Source\include;..\..\..\components\kernel\FreeRTOS_Adapter;..\..\..\components\kernel\FreeRTOS\Source\portable\RVDS\ARM_CM4F;..\..\..\components\utils\debug\runtime;..\..\..\components\utils\debug\reboot_trace;..\..\..\components\utils\linux_compat;..\..\..\components\utils;..\..\..\components;..\..\..\mcu\driver_ln882h;..\..\..\mcu\driver_ln882h\reg;..\..\..\mcu\CMSIS_5.3.0;..\..\..\mcu\ln882h;..\..\..\components;..\..\..\components\ln_at;..\..\..\components\ln_at\adapter;..\..\..\components\ln_at\cmd;..\..\..\components\ln_at\parser;..\..\..\components\ln_at\transfer;..\..\..\components\ln_at_cmd\system;..\cfg;..\bsp;..\app;..\app\ble_usr_app;..\..\..\components\ble\ble_profiles\prf_common;..\..\..\components\ble;..\..\..\components\ble\ble_arch;..\..\..\components\ble\ble_app\ble_common;..\..\..\components\ble\ble_app\ble_connection_manager;..\..\..\components\ble\ble_app\ble_device_manager;..\..\..\components\ble\ble_app\ble_gap\gap_advertising;..\..\..\components\ble\ble_app\ble_gap\gap_misc;..\..\..\components\ble\ble_app\ble_gap\gap_scan;..\..\..\components\ble\ble_app\ble_gatt\gatt_client;..\..\..\components\ble\ble_app\ble_gatt\gatt_common;..\..\..\components\ble\ble_app\ble_gatt\gatt_server;..\..\..\components\ble\ble_app\ble_event;..\..\..\components\ble\ble_app\ble_smp;..\..\..\components\ble\ble_app\ble_import;..\..\..\components\ble\ble_app\ble_store;..\..\..\components\ble\ble_app\ble_test;..\..\..\components\ble\ble_profiles\bas\basc\api;..\..\..\components\ble\ble_profiles\bas\bass\api;..\..\..\components\gui\lvgl-8.4.0;..\..\..\components\gui\lvgl-8.4.0\src;..\..\..\components\gui\lvgl-8.4.0\examples\porting;..\..\..\components\gui\lvgl-8.4.0\demos\clock;..\..\..\components\gui\lvgl-8.4.0\demos\clock\guider_customer_fonts</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -2025,6 +2025,11 @@
               <FileType>1</FileType>
               <FilePath>..\..\..\components\gui\lvgl-8.4.0\src\extra\layouts\grid\lv_grid.c</FilePath>
             </File>
+            <File>
+              <FileName>lv_analogclock.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\..\components\gui\lvgl-8.4.0\src\extra\widgets\analogclock\lv_analogclock.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
@@ -2048,7 +2053,7 @@
           </Files>
         </Group>
         <Group>
-          <GroupName>lvgl/demos</GroupName>
+          <GroupName>lvgl/demos/widgets</GroupName>
           <Files>
             <File>
               <FileName>lv_demo_widgets.c</FileName>
@@ -2069,6 +2074,51 @@
               <FileName>img_lvgl_logo.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\..\components\gui\lvgl-8.4.0\demos\widgets\assets\img_lvgl_logo.c</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>lvgl/demos/clock</GroupName>
+          <Files>
+            <File>
+              <FileName>lv_font_Acme_Regular_28.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\..\components\gui\lvgl-8.4.0\demos\clock\guider_fonts\lv_font_Acme_Regular_28.c</FilePath>
+            </File>
+            <File>
+              <FileName>_hour_needle_alpha_70x10.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\..\components\gui\lvgl-8.4.0\demos\clock\images\_hour_needle_alpha_70x10.c</FilePath>
+            </File>
+            <File>
+              <FileName>_min_needle_alpha_109x7.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\..\components\gui\lvgl-8.4.0\demos\clock\images\_min_needle_alpha_109x7.c</FilePath>
+            </File>
+            <File>
+              <FileName>_second_needle_alpha_140x15.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\..\components\gui\lvgl-8.4.0\demos\clock\images\_second_needle_alpha_140x15.c</FilePath>
+            </File>
+            <File>
+              <FileName>events_init.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\..\components\gui\lvgl-8.4.0\demos\clock\events_init.c</FilePath>
+            </File>
+            <File>
+              <FileName>gui_guider.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\..\components\gui\lvgl-8.4.0\demos\clock\gui_guider.c</FilePath>
+            </File>
+            <File>
+              <FileName>setup_scr_screen.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\..\components\gui\lvgl-8.4.0\demos\clock\setup_scr_screen.c</FilePath>
+            </File>
+            <File>
+              <FileName>widgets_init.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\..\components\gui\lvgl-8.4.0\demos\clock\widgets_init.c</FilePath>
             </File>
           </Files>
         </Group>

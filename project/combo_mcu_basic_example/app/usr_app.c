@@ -236,7 +236,12 @@ static void wifi_init_ap(void)
 #include "lvgl.h"
 #include "lv_port_disp.h"
 #include "ln_drv_spi_lcd.h"
+#include "hal/hal_clock.h"
+#include "hal/hal_uart.h"
+#include "gui_guider.h"
 //uint16_t data[100];
+
+lv_ui guider_ui;
 static void usr_app_task_entry(void *params)
 {
     LN_UNUSED(params);
@@ -247,7 +252,12 @@ static void usr_app_task_entry(void *params)
     // wifi_init_ap();
     lv_init();
     lv_port_disp_init();
-    lv_demo_widgets();
+    //lv_demo_widgets();
+    setup_ui(&guider_ui);
+    
+    hal_clock_set_apb0_clk_div(CLK_PCLK0_2_DIV);
+    hal_uart_baudrate_set(UART0_BASE,921600);
+    hal_uart_baudrate_set(UART1_BASE,115200);
 //    for(int i = 0; i < 100; i ++)
 //        data[i] = YELLOW;
 //    while (!netdev_got_ip()) {
