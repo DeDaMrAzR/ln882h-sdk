@@ -86,7 +86,11 @@ void screen_analog_clock_1_timer(lv_timer_t *timer)
     clock_count(&screen_analog_clock_1_hour_value, &screen_analog_clock_1_min_value, &screen_analog_clock_1_sec_value);
     if (lv_obj_is_valid(guider_ui.screen_analog_clock_1))
     {
-      lv_analogclock_set_time(guider_ui.screen_analog_clock_1, screen_analog_clock_1_hour_value, screen_analog_clock_1_min_value, screen_analog_clock_1_sec_value);
+        lv_analogclock_set_time(guider_ui.screen_analog_clock_1, screen_analog_clock_1_hour_value, screen_analog_clock_1_min_value, screen_analog_clock_1_sec_value);
+
+//        static uint16_t color = 0;
+//        uint32_t c = 0xFF << (((color++)%4) * 8);
+//        lv_obj_set_style_bg_color(guider_ui.screen, lv_color_hex(~c), LV_PART_MAIN|LV_STATE_DEFAULT);
     }
 }
 

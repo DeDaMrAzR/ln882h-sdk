@@ -262,9 +262,9 @@ static void usr_app_task_entry(void *params)
     
     while(1)
     {
-        lv_tick_inc(20);
+        lv_tick_inc(100);
         lv_task_handler();
-        OS_MsDelay(20);
+        OS_MsDelay(100);
     }
 }
 
