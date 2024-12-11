@@ -62,4 +62,15 @@ enum trans_svc_att_idx
 
 void ble_creat_usr_app_task(void);
 
+#define BOLIAN_INTERFACE
+
+#ifdef BOLIAN_INTERFACE
+    typedef void (*dna_ble_sniffer_handler_t)(signed char rssi, const void *pdu, const unsigned short pdu_len);
+    extern dna_ble_sniffer_handler_t g_dna_ble_sniffer_cb;
+    extern uint8_t g_bt_chan_map;
+    extern uint8_t g_bt_adv_stop_flag;
+    int dna_ble_send_raw_packet(const unsigned char * pdu, unsigned char len);
+    int dna_ble_set_channel(unsigned char chan_map);
+#endif
+
 #endif // _APP_GAP_H_

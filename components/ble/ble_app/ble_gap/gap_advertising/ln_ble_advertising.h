@@ -118,6 +118,15 @@ void ln_ble_adv_start(void);
  */
 void ln_ble_adv_stop(void);
 
+/**
+ ****************************************************************************************
+ * @brief delete ble advertising
+ * MUST call ln_ble_adv_stop first, && define BLE_CONFIG_AUTO_ADV 0
+ ****************************************************************************************
+ */
+void ln_ble_adv_delete(void);
+
+
 int ln_ble_adv_mgr_init(void);
     
 #endif

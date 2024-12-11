@@ -30,6 +30,7 @@
 #include "ln_ble_rw_app_task.h"
 #include "ln_ble_app_default_cfg.h"
 
+#include "usr_ble_app.h"
 
 static int ln_gap_get_dev_info_req_ind_handler(ke_msg_id_t const msgid,
         void const *param,
@@ -242,6 +243,9 @@ static int ln_gap_activity_stopped_ind_handler(ke_msg_id_t const msgid,
     {
         le_adv_state_set(LE_ADV_STATE_STOPED);
         if(BLE_CONFIG_AUTO_ADV && le_conn_mgr_info_get()->conn_num < BLE_CONN_DEV_NUM_MAX)
+#ifdef BOLIAN_INTERFACE
+          if (!g_bt_adv_stop_flag)
+#endif
             ln_ble_adv_start();
     }
     if(p_param->actv_type == GAPM_ACTV_TYPE_SCAN)

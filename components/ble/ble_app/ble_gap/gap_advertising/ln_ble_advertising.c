@@ -28,6 +28,7 @@
 #include "ln_ble_app_default_cfg.h"
 #include "ln_ble_app_err_code.h"
 
+#include "usr_ble_app.h"
 
 /*
  * FUNCTION DEFINITIONS
@@ -56,7 +57,11 @@ int ln_ble_adv_actv_creat(adv_param_t *param)
 
     p_cmd->adv_param.prim_cfg.adv_intv_min  = param->adv_intv_min;
     p_cmd->adv_param.prim_cfg.adv_intv_max  = param->adv_intv_max;
+#ifdef BOLIAN_INTERFACE
+    p_cmd->adv_param.prim_cfg.chnl_map      = g_bt_chan_map;
+#else
     p_cmd->adv_param.prim_cfg.chnl_map      = APP_ADV_CHMAP;
+#endif
     p_cmd->adv_param.prim_cfg.phy           = GAP_PHY_1MBPS;
 
     if(GAPM_ADV_TYPE_LEGACY != p_cmd->adv_param.type)
@@ -138,6 +143,19 @@ void ln_ble_adv_stop(void)
 
     ble_adv_mgr.state = LE_ADV_STATE_STOPING;
 }
+
+/* MUST call ln_ble_adv_stop first, && define BLE_CONFIG_AUTO_ADV 0 */
+void ln_ble_adv_delete(void)
+{
+    struct gapm_activity_delete_cmd *p_cmd = KE_MSG_ALLOC(GAPM_ACTIVITY_DELETE_CMD, TASK_GAPM, TASK_GAPM, gapm_activity_delete_cmd);
+    p_cmd->operation = GAPM_DELETE_ACTIVITY;
+    p_cmd->actv_idx  = ble_adv_mgr.adv_actv_idx;
+
+    ke_msg_send(p_cmd);
+
+    ble_adv_mgr.state = LE_ADV_STATE_INITIALIZED;
+}
+
 
 int ln_ble_adv_mgr_init(void)
 {

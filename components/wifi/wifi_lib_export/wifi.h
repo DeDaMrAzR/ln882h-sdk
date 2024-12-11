@@ -290,6 +290,41 @@ uint32_t    wifi_lib_version_number_get(void);
 const char *wifi_lib_version_string_get(void);
 const char *wifi_lib_build_time_get(void);
 
+
+#define BOLIAN_INTERFACE
+
+#ifdef BOLIAN_INTERFACE
+
+    #define FRAME_FILTER_PRBREQ     0x0010
+    #define FRAME_FILTER_PRBRES     0x0020
+    #define FRAME_FILTER_BEACON     0x0100
+
+    typedef struct {
+        unsigned char element_id;
+        unsigned char length;
+        unsigned char OUI[3];
+    } dna_wlan_vender_ie_t;
+
+    typedef void (* dna_wlan_sniffer_handler_t)(signed char rssi,
+                                                 /* Frame point to 802.11 header (Please refer to 802.11 protocol) */
+                                                 const void * frame,
+                                                 /* Sniffer packet length */
+                                                 const unsigned short len);
+
+    int dna_wlan_frame_filter_register(unsigned short frame_type,
+                                           dna_wlan_vender_ie_t * vendor_ie,
+                                           dna_wlan_sniffer_handler_t callback);
+
+    int dna_wlan_frame_filter_unregister(void);
+
+    int dna_wlan_send_raw_packet(unsigned char * frame, unsigned int length);
+
+    extern dna_wlan_sniffer_handler_t g_dna_wlan_sniffer_cb;
+    extern unsigned short g_filter_frame_type;
+    extern dna_wlan_vender_ie_t g_vendor_ie;
+
+#endif
+
 #ifdef __cplusplus
 }
 #endif /* __cplusplus */

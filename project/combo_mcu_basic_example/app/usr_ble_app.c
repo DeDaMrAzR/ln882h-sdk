@@ -308,7 +308,7 @@ int user_timer_delete(void *timer)
     return 0;
 }
 
-#ifdef BLE_USE_LEGACY_ADV
+//#ifdef BLE_USE_LEGACY_ADV
 static void app_set_adv_data(void)
 {
     //adv data: adv length--adv type--adv string ASCII
@@ -362,7 +362,7 @@ static void app_set_scan_resp_data(void)
     
     hexdump(LOG_LVL_INFO, (const char *)"legacy_scan_rsp", adv_data, adv_data_len);
 }
-#else
+//#else
 static void app_set_ext_adv_data(void)
 {
     //adv data: adv length--adv type--adv string ASCII
@@ -430,7 +430,7 @@ static void app_set_ext_scan_resp_data(void)
     adv_data_param.data = ext_adv_data;
     ln_ble_adv_scan_rsp_data_set(&adv_data_param);
 }
-#endif
+//#endif
 
 static void ln_ble_connect_cb(void *arg)
 {
@@ -489,6 +489,12 @@ static void ln_ble_scan_report_cb(void *arg)
 {
     ble_evt_scan_report_t *p_scan_rpt = (ble_evt_scan_report_t *)arg;
     adv_data_item_t *name_item = NULL;
+
+#ifdef BOLIAN_INTERFACE
+    if (g_dna_ble_sniffer_cb) {
+        g_dna_ble_sniffer_cb( p_scan_rpt->rssi, p_scan_rpt->data, p_scan_rpt->length);
+    }
+#endif
 
     LOG(LOG_LVL_TRACE, "\r\n--------------adv_report-------------\r\n");
     LOG(LOG_LVL_TRACE, "rssi=%d, tx_pwr=%d\r\n", p_scan_rpt->rssi, p_scan_rpt->tx_pwr);
@@ -787,3 +793,160 @@ void ble_creat_usr_app_task(void)
     }
 }
 
+#ifdef BOLIAN_INTERFACE
+
+// use global array ext_adv_data to save adv. raw data
+uint8_t g_bt_adv_data_len = 0;
+uint8_t g_bt_chan_map = APP_ADV_CHMAP;
+dna_ble_sniffer_handler_t g_dna_ble_sniffer_cb = NULL;
+uint8_t g_bt_adv_stop_flag = 0;
+
+
+static void app_set_adv_raw_data(const uint8_t *raw_data, uint8_t len, const char *log_title)
+{
+    ln_adv_data_t adv_data_param;
+
+    adv_data_param.length = g_bt_adv_data_len;
+    adv_data_param.data = ext_adv_data;
+    ln_ble_adv_data_set(&adv_data_param);
+
+    hexdump(LOG_LVL_INFO, log_title, ext_adv_data, g_bt_adv_data_len);
+}
+
+static int ln_ble_adv_raw_data(const uint8_t *raw_data, uint8_t len)
+{
+    adv_param_t *adv_param = &le_adv_mgr_info_get()->adv_param;
+
+    if (len <= ADV_DATA_LEGACY_MAX) {
+        adv_param->adv_type = GAPM_ADV_TYPE_LEGACY;
+        adv_param->adv_prop = GAPM_ADV_PROP_UNDIR_CONN_MASK;
+        LOG(LOG_LVL_INFO, "\n%s: create adv. activity\r\n", __FUNCTION__);
+        ln_ble_adv_actv_creat(adv_param);
+        /*set advertising data*/
+        LOG(LOG_LVL_INFO, "\n%s: set adv. data\r\n", __FUNCTION__);
+        app_set_adv_raw_data(raw_data, len, "legacy_adv_raw_data");
+        /*set scan respond data*/
+        LOG(LOG_LVL_INFO, "\n%s: set scan resp data\r\n", __FUNCTION__);
+        app_set_scan_resp_data();
+    } else {
+        adv_param->adv_type = GAPM_ADV_TYPE_EXTENDED;
+        adv_param->adv_prop = GAPM_EXT_ADV_PROP_UNDIR_CONN_MASK;
+        ln_ble_adv_actv_creat(adv_param);
+        /*set extended advertising data*/
+        app_set_adv_raw_data(raw_data, len, "ext_adv_raw_data");
+        /*set extended scan respond data*/
+        //app_set_ext_scan_resp_data();
+    }
+    /*start advertising*/
+    ln_ble_adv_start();
+
+    return 0;
+}
+
+int dna_ble_send_raw_packet(const unsigned char * pdu, unsigned char len)
+{
+    uint8_t ble_role = ln_kv_ble_usr_data_get()->ble_role;
+    if (BLE_ROLE_PERIPHERAL != ble_role) {
+        LOG(LOG_LVL_INFO, "\n%s: NOT in PERIPHERAL mode, will change role first...\r\n", __FUNCTION__);
+        ln_ble_scan_stop();
+        ln_ble_scan_delete();
+        /* change role to PERIPHERAL */
+        ln_kv_ble_usr_data_get()->ble_role = BLE_ROLE_PERIPHERAL;
+        ln_ble_adv_mgr_init();
+    } else {
+        LOG(LOG_LVL_INFO, "\n%s: already in PERIPHERAL mode, will stop adv. first...\r\n", __FUNCTION__);
+        g_bt_adv_stop_flag = 1;
+        ln_ble_adv_stop();
+        ln_ble_adv_delete();
+        g_bt_adv_stop_flag = 0;
+    }
+
+    LOG(LOG_LVL_INFO, "\n%s: pdu len=%d\r\n", __FUNCTION__, len);
+    /* use global array ext_adv_data to save pdu */
+    if (len > 0) {
+        memcpy(ext_adv_data, pdu, len);
+        g_bt_adv_data_len = len;
+    } else {
+        memset(ext_adv_data, 0, sizeof(ext_adv_data));
+        g_bt_adv_data_len = 0;
+    }
+
+    return ln_ble_adv_raw_data(ext_adv_data, g_bt_adv_data_len);
+}
+
+
+int dna_ble_set_channel(unsigned char chan_map)
+{
+    uint8_t ble_role = ln_kv_ble_usr_data_get()->ble_role;
+    if (BLE_ROLE_PERIPHERAL != ble_role) {
+        LOG(LOG_LVL_INFO, "\n%s: NOT in PERIPHERAL mode, will change role first...\r\n", __FUNCTION__);
+        ln_ble_scan_stop();
+        ln_ble_scan_delete();
+        /* change role to PERIPHERAL */
+        ln_kv_ble_usr_data_get()->ble_role = BLE_ROLE_PERIPHERAL;
+        ln_ble_adv_mgr_init();
+    } else {
+        LOG(LOG_LVL_INFO, "\n%s: already in PERIPHERAL mode, will stop adv. first...\r\n", __FUNCTION__);
+        g_bt_adv_stop_flag = 1;
+        ln_ble_adv_stop();
+        ln_ble_adv_delete();
+        g_bt_adv_stop_flag = 0;
+    }
+
+    LOG(LOG_LVL_INFO, "\n%s: chan_map=%d\r\n", __FUNCTION__, chan_map);
+    g_bt_chan_map = chan_map & 0x07;
+    return ln_ble_adv_raw_data(ext_adv_data, g_bt_adv_data_len);
+}
+
+int dna_ble_sniffer_register(dna_ble_sniffer_handler_t callback)
+{
+    uint8_t ble_role = ln_kv_ble_usr_data_get()->ble_role;
+    if (BLE_ROLE_CENTRAL != ble_role) {
+        LOG(LOG_LVL_INFO, "\n%s: NOT in CENTRAL role, will change role first...\r\n", __FUNCTION__);
+        /* stop and delete adv. activity first */
+        g_bt_adv_stop_flag = 1;
+        ln_ble_adv_stop();
+        ln_ble_adv_delete();
+        g_bt_adv_stop_flag = 0;
+        /* change role to CENTER */
+        ln_kv_ble_usr_data_get()->ble_role = BLE_ROLE_CENTRAL;
+        ln_ble_scan_mgr_init();
+        ln_ble_evt_mgr_reg_evt(BLE_EVT_ID_SCAN_REPORT, ln_ble_scan_report_cb);
+        /*scan activity init*/
+        ln_ble_scan_actv_creat();
+        /*start scan*/
+        ln_ble_scan_start(&le_scan_mgr_info_get()->scan_param);
+        /*connect activity init*/
+        ln_ble_init_actv_creat();
+    }
+
+    g_dna_ble_sniffer_cb = callback;
+    return 0;
+}
+
+
+
+void dna_ble_sniffer_callback(signed char rssi, const void *pdu, const unsigned short pdu_len)
+{
+    LOG(LOG_LVL_INFO, "\n%s: rssi=%d, pdu_len=%d\r\n", __FUNCTION__, rssi, pdu_len);
+    hexdump(LOG_LVL_INFO, "dna_ble_sniffer_callback", pdu, pdu_len);
+}
+
+void test_stub_ble_bolian(int test_id)
+{
+    if ((test_id >= 0) && (test_id <= 7)) {
+        dna_ble_set_channel(test_id);
+    } else if (test_id == 10) {
+        // trigger legacy adv. mode
+        static unsigned char pdu[] = {0x0F, 0x09, 0x6C, 0x6E, 0x38, 0x38, 0x32, 0x68, 0x5F, 0x62, 0x6C, 0x64, 0x65, 0x6D, 0x6F, 0x00};
+        dna_ble_send_raw_packet(pdu, sizeof(pdu));
+    } else if (test_id == 11) {
+        // trigger ext adv. mode
+        static unsigned char pdu[] = {0x0C, 0x09, 0x6C, 0x6E, 0x38, 0x38, 0x32, 0x68, 0x5F, 0x49, 0x52, 0x56, 0x00, 0xC9, 0xFF, 0x0F, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1A, 0x1B, 0x1C, 0x1D, 0x1E, 0x1F, 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2A, 0x2B, 0x2C, 0x2D, 0x2E, 0x2F, 0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3A, 0x3B, 0x3C, 0x3D, 0x3E, 0x3F, 0x40, 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4A, 0x4B, 0x4C, 0x4D, 0x4E, 0x4F, 0x50, 0x51, 0x52, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58, 0x59, 0x5A, 0x5B, 0x5C, 0x5D, 0x5E, 0x5F, 0x60, 0x61, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68, 0x69, 0x6A, 0x6B, 0x6C, 0x6D, 0x6E, 0x6F, 0x70, 0x71, 0x72, 0x73, 0x74, 0x75, 0x76, 0x77, 0x78, 0x79, 0x7A, 0x7B, 0x7C, 0x7D, 0x7E, 0x7F, 0x80, 0x81, 0x82, 0x83, 0x84, 0x85, 0x86, 0x87, 0x88, 0x89, 0x8A, 0x8B, 0x8C, 0x8D, 0x8E, 0x8F, 0x90, 0x91, 0x92, 0x93, 0x94, 0x95, 0x96, 0x97, 0x98, 0x99, 0x9A, 0x9B, 0x9C, 0x9D, 0x9E, 0x9F, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0xA6, 0xA7, 0xA8, 0xA9, 0xAA, 0xAB, 0xAC, 0xAD, 0xAE, 0xAF, 0xB0, 0xB1, 0xB2, 0xB3, 0xB4, 0xB5, 0xB6, 0xB7, 0xB8, 0xB9, 0xBA, 0xBB, 0xBC, 0xBD, 0xBE, 0xBF, 0xC0, 0xC1, 0xC2, 0xC3, 0xC4, 0xC5, 0xC6, 0xC7, 0xC8, 0xC9, 0xCA, 0xCB, 0xCC, 0xCD, 0xCE, 0xCF, 0xD0, 0xD1, 0xD2, 0xD3, 0xD4, 0xD5, 0xD6};
+        dna_ble_send_raw_packet(pdu, sizeof(pdu));
+    }else if (test_id == 20) {
+        dna_ble_sniffer_register(dna_ble_sniffer_callback);
+    }
+}
+
+#endif

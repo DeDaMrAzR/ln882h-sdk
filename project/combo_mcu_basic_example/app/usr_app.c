@@ -312,3 +312,62 @@ void creat_usr_app_task(void)
                 LN882H_SDK_VERSION_STRING, LN882H_SDK_BUILD_DATE_TIME, LN882H_SDK_VERSION);
     }
 }
+
+#ifdef BOLIAN_INTERFACE
+
+dna_wlan_sniffer_handler_t g_dna_wlan_sniffer_cb = NULL;
+unsigned short g_filter_frame_type = 0x0000;
+dna_wlan_vender_ie_t g_vendor_ie = {0};
+
+int dna_wlan_frame_filter_register(unsigned short frame_type,
+                                       dna_wlan_vender_ie_t * vendor_ie,
+                                       dna_wlan_sniffer_handler_t callback)
+{
+    if (callback) {
+        LOG(LOG_LVL_INFO, "\n%s: called.\r\n", __FUNCTION__);
+        g_filter_frame_type = frame_type;
+        if (vendor_ie) {
+            g_vendor_ie = *vendor_ie;
+        } else {
+            memset(&g_vendor_ie, 0x0, sizeof(g_vendor_ie));
+        }
+        g_dna_wlan_sniffer_cb = callback;
+        return 0;
+    } else {
+        return -1;
+    }
+}
+
+int dna_wlan_frame_filter_unregister(void)
+{
+    g_dna_wlan_sniffer_cb = NULL;
+    g_filter_frame_type = 0x0000;
+    memset(&g_vendor_ie, 0x0, sizeof(g_vendor_ie));
+    LOG(LOG_LVL_INFO, "\n%s: called.\r\n", __FUNCTION__);
+    return 0;
+}
+
+
+/* the following is test stub code */
+void dna_wlan_sniffer_callback(signed char rssi, const void * frame, const unsigned short len)
+{
+    hexdump(LOG_LVL_INFO, "dna_wlan_sniffer_callback", frame, len);
+}
+
+
+void test_stub_wlan_bolian(int test_id)
+{
+    if (test_id == 100) {
+        unsigned short filter_frame_type = FRAME_FILTER_BEACON;
+        dna_wlan_vender_ie_t vendor_ie = {221, 7, {0x00, 0x0C, 0x43}};  // vendor specific
+
+        dna_wlan_frame_filter_register(filter_frame_type, &vendor_ie, dna_wlan_sniffer_callback);
+    } else if (test_id == 101) {
+        dna_wlan_frame_filter_unregister();
+    } else if (test_id == 200) {
+        unsigned char prbreq[] ={0x40, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x50, 0x0C, 0x97, 0xCD, 0xB5, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x60, 0x00, 0x00, 0x06, 0x49, 0x52, 0x56, 0x2D, 0x32, 0x30, 0x01, 0x08, 0x82, 0x84, 0x8B, 0x96, 0x0C, 0x12, 0x18, 0x24, 0x32, 0x04, 0x30, 0x48, 0x60, 0x6C, 0x2D, 0x1A, 0x2C, 0x40, 0x1F, 0xFF, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x6C, 0x25, 0x9E, 0xD9};
+        dna_wlan_send_raw_packet(prbreq, sizeof(prbreq));
+    }
+}
+
+#endif

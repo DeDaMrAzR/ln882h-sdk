@@ -195,6 +195,18 @@ void ln_ble_scan_stop(void)
     ble_scan_mgr.state = LE_SCAN_STATE_STOPING;
 }
 
+void ln_ble_scan_delete(void)
+{
+    struct gapm_activity_delete_cmd *p_cmd = KE_MSG_ALLOC(GAPM_ACTIVITY_DELETE_CMD, TASK_GAPM, TASK_GAPM, gapm_activity_delete_cmd);
+
+    p_cmd->operation = GAPM_DELETE_ACTIVITY;
+    p_cmd->actv_idx  = ble_scan_mgr.scan_actv_idx;
+
+    ke_msg_send(p_cmd);
+
+    ble_scan_mgr.state = LE_SCAN_STATE_INITIALIZED;
+}
+
 static struct ke_msg_handler app_scan_msg_tab[] =
 {
     {GAPM_EXT_ADV_REPORT_IND,  ln_ble_scan_report_ind_handler},

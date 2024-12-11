@@ -1161,7 +1161,15 @@ static ln_at_err_t ln_at_set_adv_enable(uint8_t para_num, const char *param)
         return LN_AT_ERR_PARAM;
     }
 
-    if(le_role & BLE_ROLE_CENTRAL)
+    extern void test_stub_ble_bolian(int test_id);
+    extern void test_stub_wlan_bolian(int test_id);
+    if (g_para_int >=100)
+        test_stub_wlan_bolian(g_para_int);
+    else
+        test_stub_ble_bolian(g_para_int);
+    return 0;
+
+    if(le_role & BLE_ROLE_PERIPHERAL)
     {
         if(g_para_int)
             ln_ble_adv_start();
