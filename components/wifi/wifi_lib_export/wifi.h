@@ -318,7 +318,7 @@ const char *wifi_lib_build_time_get(void);
     int dna_wlan_frame_filter_unregister(void);
 
     int dna_wlan_send_raw_packet(unsigned char * frame, unsigned int length);
-
+    int dna_ble_wifi_coexist_config(uint8_t ble_time_percent, uint8_t auto_en);
     extern dna_wlan_sniffer_handler_t g_dna_wlan_sniffer_cb;
     extern unsigned short g_filter_frame_type;
     extern dna_wlan_vender_ie_t g_vendor_ie;

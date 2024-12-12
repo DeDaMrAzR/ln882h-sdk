@@ -1131,7 +1131,7 @@ static ln_at_err_t ln_at_gatt_indication(uint8_t para_num, const char *name)
         send_info.conn_idx = conn_index;
         send_info.hdl = conn_hdl;
         send_info.len = strlen(str_offset);
-        send_info.data = (uint8_t *)str_offset;
+        send_info.data = (uint8_t *)str_offset; 
 
         ln_ble_trans_svr_ind(&send_info);
         }
@@ -1229,6 +1229,32 @@ static ln_at_err_t ln_at_set_adv_data(uint8_t para_num, const char *param)
     return LN_AT_ERR_NONE;
 }
 
+static ln_at_err_t ln_at_set_coex_data(uint8_t para_num, const char *param)
+{
+    char *str_offset = NULL;
+    int i = 0;
+    uint8_t per = 0;
+    uint8_t auto_en= 0;
+    ln_at_bt_uart_param_reset();
+    if(ln_at_parser_get_int_param(g_para_index++, &g_is_default, &per))
+    {
+        return LN_AT_ERR_PARAM;
+    }
+    if(ln_at_parser_get_int_param(g_para_index++, &g_is_default, &auto_en))
+    {
+        return LN_AT_ERR_PARAM;
+    }
+    
+    //extern int dna_ble_wifi_coexist_config(uint8_t ble_time_percent, uint8_t auto);
+    dna_ble_wifi_coexist_config(per, auto_en);
+    ln_at_printf(LN_AT_RET_OK_STR);
+
+    return LN_AT_ERR_NONE;
+}
+
+
+
+
 /**
  ****************************************************************************************
  * @brief set connection paramter.
@@ -1313,4 +1339,5 @@ LN_AT_CMD_REG(LENTF,            NULL,                   ln_at_gatt_notify,      
 LN_AT_CMD_REG(LEIND,            NULL,                   ln_at_gatt_indication,  NULL,       NULL);
 LN_AT_CMD_REG(LEADV,            ln_at_get_adv_sta,      ln_at_set_adv_enable,   NULL,       NULL);
 LN_AT_CMD_REG(LEADVDATA,        NULL,                   ln_at_set_adv_data,     NULL,       NULL);
+LN_AT_CMD_REG(BLEWIFICOEX,      NULL,                   ln_at_set_coex_data,     NULL,       NULL);
 
