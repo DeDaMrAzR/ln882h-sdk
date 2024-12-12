@@ -497,7 +497,7 @@ static void ln_ble_disconnect_cb(void *arg)
     {
         Log_w("ln kv can not find DEVICE_CONFIG_PARA");
         int macth_state = 0;
-        ln_kv_set((const char *)DEVICE_MATCH_STATE, (void *)(&macth_state), sizeof(macth_state));
+        //ln_kv_set((const char *)DEVICE_MATCH_STATE, (void *)(&macth_state), sizeof(macth_state));
         get_colink_mcu_handle()->reset();
     }
 

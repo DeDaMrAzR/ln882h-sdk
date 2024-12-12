@@ -294,6 +294,8 @@ static void colink_set_license_rcv_cbk(const char *lic, int len)
         sprintf(&lic_cat[i*2], "%02x", lic_sha256[i]);
     }*/
 
+    if(0 != strncmp((const char *)p_xcrypt->colinkModel, COLINK_TEST_MODEL, strlen(COLINK_TEST_MODEL)))
+        goto  __exit;
     ret = ln_kv_set((const char *)DEVICE_COLINK_ID, (void *)(p_xcrypt->colinkId), strlen(p_xcrypt->colinkId) + 1);
     if(ret)
         goto  __exit;

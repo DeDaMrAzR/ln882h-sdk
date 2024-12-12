@@ -455,7 +455,7 @@ EXIT_FALSE:
 	
 EXIT_TRUE:
 	Log_i("del DEVICE_CONFIG_PARA");
-	ln_kv_del(DEVICE_CONFIG_PARA);
+	//ln_kv_del(DEVICE_CONFIG_PARA);
 	ln_start_poweron_switch_scan();
 	return true;
 }

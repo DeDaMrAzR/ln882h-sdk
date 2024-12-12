@@ -64,9 +64,9 @@ void colinkSettingTask(void* pData)
     os_printf("colinkSettingTask");
 
     //chipid随便填一个
-    colinkLinkInit((char *)get_colink_xcrypt_handle()->colinkId, 
-					(char *)get_colink_xcrypt_handle()->colinkApikey, 
-					(char *)get_colink_xcrypt_handle()->colinkChipid);
+    colinkLinkInit((char *)get_colink_xcrypt_handle()->colinkId,
+                    (char *)get_colink_xcrypt_handle()->colinkApikey,
+                    (char *)get_colink_xcrypt_handle()->colinkChipid);
     colinkLinkReset();
 
     recv_buffer = (char *)OS_Malloc(512);
@@ -158,8 +158,8 @@ void colinkSettingTask(void* pData)
                     colink_light_msg_send(COLINK_LIGHT_MSG_PAIR_SUCCESS, NULL, 0);
 
                     close(newconn);
-					
-					if(DEVICE_MODE_SETTING_SELFAP == coLinkGetDeviceMode())
+
+                    if(DEVICE_MODE_SETTING_SELFAP == coLinkGetDeviceMode())
                     {
                         strcpy(get_colink_wifi_handle()->ssid_buf(), colinkInfo.ssid);
                         strcpy(get_colink_wifi_handle()->pwd_buf(), colinkInfo.password);
@@ -184,7 +184,7 @@ void colinkSettingTask(void* pData)
 
     if(DEVICE_MODE_SETTING_SELFAP == coLinkGetDeviceMode())
     {
-		OS_SemaphoreRelease(&get_colink_wifi_handle()->ConnectApSemaphore);
+        OS_SemaphoreRelease(&get_colink_wifi_handle()->ConnectApSemaphore);
     }
 
     //colinkProcessStart();

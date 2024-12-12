@@ -2,6 +2,7 @@
 #include "utils/ln_psk_calc.h"
 
 #include "ln_at.h"
+#include "ln_kv_api.h"
 #include "ln882h.h"
 #include <lwip/sockets.h>
 #include "lwip/inet.h"
@@ -12,6 +13,8 @@
 
 #include "colink_factory_test.h"
 #include "colink_light_control.h"
+#include "colink_define.h"
+#include "colink_wifi_driver_port.h"
 
 
 #define DEFAULT_SCAN_TIMES       (4)
@@ -19,6 +22,8 @@
 
 const char g_fac_tst_ssid[] = "8DB0839D";
 const char g_fac_tst_pwd[] = "094FAFE8";
+static OS_Timer_t g_colink_mdev_timer;
+static struct mdev_config_t g_mdev_cfg = {0};
 
 static int8_t colink_factory_test_get_ap_rssi(char *ssid);
 static void  colink_factory_test_scan_complete_cb(void * arg);
@@ -115,6 +120,70 @@ static int8_t colink_factory_test_get_ap_rssi(char *ssid)
     return rssi;
 }
 
+static uint8_t colink_factory_test_get_mode(void)
+{
+    int8_t scan_cnt = 2;
+    wifi_sta_status_t sta_status = WIFI_STA_STATUS_STARTUP;
+    wifi_scan_cfg_t   scan_cfg   = {0, WIFI_SCAN_TYPE_ACTIVE, 50};
+    COLINK_FACTORY_TEST_DRIVER_ADAPTER *p_fact = get_colink_factory_test_handle();
+    wifi_mode_t mode = wifi_current_mode_get();
+    char *test_ssid1 = "tuya_mdev_test1";
+    char *test_ssid2 = "tuya_mdev_test2";
+    uint8_t test_mode = COLINK_MDEV_TEST_NULL;
+
+    if (mode != WIFI_MODE_STATION)
+    {
+        return 0;
+    }
+
+    get_colink_wifi_handle()->init_sta();
+    sysparam_sta_scan_cfg_get(&scan_cfg);
+
+    //1. creat sem, reg scan complete callback.
+    p_fact->scan_sem = ln_at_sem_create(0, 1);
+    wifi_manager_reg_event_callback(WIFI_MGR_EVENT_STA_SCAN_COMPLETE, &colink_factory_test_scan_complete_cb);
+
+    LOG(LOG_LVL_INFO, "Scan cnt:%d; scan timeout:%d\r\n", scan_cnt, SCAN_TIMEOUT);
+    wifi_manager_cleanup_scan_results();
+
+    for (; scan_cnt > 0; scan_cnt--)
+    {
+        wifi_sta_scan(&scan_cfg);
+        ln_at_sem_wait(p_fact->scan_sem, SCAN_TIMEOUT);
+    }
+
+    //3. scan complete,output ap list.
+    {
+        ln_list_t *list;
+        uint8_t node_count = 0;
+        ap_info_node_t *pnode;
+
+        wifi_manager_ap_list_update_enable(LN_FALSE);
+        wifi_manager_get_ap_list(&list, &node_count);
+
+        LN_LIST_FOR_EACH_ENTRY(pnode, ap_info_node_t, list,list)
+        {
+            ap_info_t *info = &pnode->info;
+            LOG(LOG_LVL_INFO, "Scan ssid:%s\r\n", info->ssid);
+
+            if(!strncmp(info->ssid, test_ssid1, strlen(test_ssid1)))
+                test_mode |= COLINK_MDEV_TEST1;
+
+            if(!strncmp(info->ssid, test_ssid1, strlen(test_ssid1)))
+                test_mode |= COLINK_MDEV_TEST2;
+        }
+        wifi_manager_ap_list_update_enable(LN_TRUE);
+    }
+
+    //4. delete sem, callback
+    wifi_manager_reg_event_callback(WIFI_MGR_EVENT_STA_SCAN_COMPLETE, NULL);
+    ln_at_sem_delete(p_fact->scan_sem);
+    wifi_manager_cleanup_scan_results();
+    get_colink_wifi_handle()->stop();
+
+    return test_mode;
+}
+
 static void colink_factory_test_connect_failed_cb(void * arg)
 {
     wifi_sta_connect_failed_reason_t reason = *(wifi_sta_connect_failed_reason_t*)arg;
@@ -182,6 +251,64 @@ __exit:
     return 0;
 }
 
+static void colink_mdev_tmr_cb(void *arg)
+{
+    //static uint32_t timer_count = 0;
+    g_mdev_cfg.age_test_timer++;
+
+    if((g_mdev_cfg.age_test_timer*5) > 2*60) {
+        g_mdev_cfg.age_test_en = 1;
+    } else if((g_mdev_cfg.age_test_timer*5) > 42*60) {
+        g_mdev_cfg.process1_finished = 1;
+        g_mdev_cfg.age_test_en = 0;
+        g_mdev_cfg.age_test_timer = 0;
+        OS_TimerStop(&g_colink_mdev_timer);
+    }
+    int kvret = ln_kv_set((const char *)DEVICE_COLINK_MDEV_CONFIG, (void *)(&g_mdev_cfg), sizeof(g_mdev_cfg));
+
+    //Log_e("colink_mdev_tmr_cb");
+}
+
+static int colink_mdev_test_check(void)
+{
+    uint8_t mdev_mode = 0;
+    //struct mdev_config_t mdev_cfg;
+    int r_len = 0;
+
+    if (ln_kv_has_key(DEVICE_CONFIG_PARA))
+        return 0;
+
+    if (OS_OK != OS_TimerCreate(&g_colink_mdev_timer, OS_TIMER_PERIODIC, colink_mdev_tmr_cb, NULL, 5000))
+    {
+        //Log_e("OS_TimerCreate fail!");
+        while(1);
+    }
+
+    if (!ln_kv_has_key(DEVICE_COLINK_MDEV_CONFIG))
+    {
+        ln_kv_get((const char *)DEVICE_COLINK_MDEV_CONFIG, (void *)(&g_mdev_cfg), sizeof(g_mdev_cfg), &r_len);
+    }
+
+    mdev_mode = colink_factory_test_get_mode();
+    if(g_mdev_cfg.age_test_en) {
+        LOG(LOG_LVL_INFO, "age_test_en...\r\n");
+        OS_TimerStart(&g_colink_mdev_timer);
+        colink_light_msg_send(COLINK_LIGHT_MSG_FACTORY_AGE, NULL, 0);
+        return 1;
+    } else if((mdev_mode & COLINK_MDEV_TEST1) && !g_mdev_cfg.process1_finished) {
+        LOG(LOG_LVL_INFO, "COLINK_MDEV_TEST1...\r\n");
+        g_mdev_cfg.age_test_timer = 0;
+        OS_TimerStart(&g_colink_mdev_timer);
+        colink_light_msg_send(COLINK_LIGHT_MSG_FACTORY_PROCESS1_AND_AGE, NULL, 0);
+        return 1;
+    } else if((mdev_mode & COLINK_MDEV_TEST2)) {
+        LOG(LOG_LVL_INFO, "COLINK_MDEV_TEST2...\r\n");
+        colink_light_msg_send(COLINK_LIGHT_MSG_FACTORY_PROCESS2, NULL, 0);
+        return 1;
+    }
+    return 0;
+}
+
 static int colink_factory_check_enter(void)
 {
     COLINK_FACTORY_TEST_DRIVER_ADAPTER *p_fact = get_colink_factory_test_handle();
@@ -192,7 +319,10 @@ static int colink_factory_check_enter(void)
         if(p_fact->enable)
             return 0;
     }
-    OS_MsDelay(200);
+    //OS_MsDelay(50);
+    if(colink_mdev_test_check())
+        p_fact->enable = 1;
+
     return 0;
 }
 

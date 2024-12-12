@@ -151,6 +151,39 @@ static int colink_app_set_lightScenes(cJSON *obj)
     return 0;
 }
 
+static int colink_app_set_config(cJSON *obj)
+{
+    cJSON *json_root = obj;
+    cJSON *startup = NULL;
+    int startup_sta = COLINK_LIGHT_STARTUP_OFF;
+
+    bool find = false;
+
+    if (!json_root)
+    {
+        colinkPrintf("parse json failed\r\n");
+        return find;
+    }
+    startup = cJSON_GetObjectItem(json_root, "startup");
+
+    if(startup)
+    {
+         colinkPrintf("startup %s\r\n", startup->string);
+            find = true;
+        if(!colinkStrcmp(startup->string, "off"))
+            startup_sta = COLINK_LIGHT_STARTUP_OFF;
+        else if(!colinkStrcmp(startup->string, "on"))
+            startup_sta = COLINK_LIGHT_STARTUP_ON;
+        else if(!colinkStrcmp(startup->string, "stay"))
+            startup_sta = COLINK_LIGHT_STARTUP_STAY;
+        else if(!colinkStrcmp(startup->string, "toggle"))
+            startup_sta = COLINK_LIGHT_STARTUP_TOGGLE;
+
+        ln_kv_set((const char *)DEVICE_COLINK_LIGHT_STARTUP, (void *)(&startup_sta), sizeof(startup_sta));
+    }
+    return find;
+}
+
 static int colink_light_state_parse(cJSON *obj, usrLightState *state)
 {
     cJSON *br = cJSON_GetObjectItem(obj, "br");
@@ -362,7 +395,10 @@ int colink_net_json_parse(char *data)
         colink_light_tmr_save();
     } else if(colink_app_set_lightScenes(json_root)) {
 
-    } else{
+    } else if(colink_app_set_config(json_root)) {
+
+    } else {
+
     }
 
     cJSON_Delete(json_root);
@@ -481,6 +517,17 @@ int colink_lan_json_parse(char *data)
             p_lan->encrypt = 1;
     } else if(strstr(p_lan->uri, "password")) {
 
+    } else if(strstr(p_lan->uri, "startup")) {
+        int startup_sta = COLINK_LIGHT_STARTUP_OFF;
+        if(strstr(data_payload_decrypt, "off"))
+            startup_sta = COLINK_LIGHT_STARTUP_OFF;
+        else if(strstr(data_payload_decrypt, "on"))
+            startup_sta = COLINK_LIGHT_STARTUP_ON;
+        else if(strstr(data_payload_decrypt, "stay"))
+            startup_sta = COLINK_LIGHT_STARTUP_STAY;
+        else if(strstr(data_payload_decrypt, "toggle"))
+            startup_sta = COLINK_LIGHT_STARTUP_TOGGLE;
+        ln_kv_set((const char *)DEVICE_COLINK_LIGHT_STARTUP, (void *)(&startup_sta), sizeof(startup_sta));
     } else if(strstr(p_lan->uri, "rhythmMode")) {
         cJSON *ip = NULL;
         cJSON *port = NULL;
@@ -514,7 +561,6 @@ int colink_lan_json_parse(char *data)
             colink_lan_msg_send(COLINK_LAN_MSG_UDP_CLOSE, NULL, 0);
             //p_lan->udp_close();
         }
-
     }
 
     if(data_payload_decrypt)

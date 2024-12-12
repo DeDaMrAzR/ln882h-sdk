@@ -197,7 +197,8 @@ static void colinkProcessTask(void* pData)
 
     dev_data->auto_replay_errorcode = true;
 
-    colinkInit(dev_data, &ev);
+    ret = colinkInit(dev_data, &ev);
+    os_printf("colinkInit ret=%d\r\n", ret);
 
     OS_Free(dev_data);
 

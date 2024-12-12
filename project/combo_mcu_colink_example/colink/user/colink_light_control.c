@@ -405,11 +405,34 @@ static void colink_light_app_task_entry(void *params)
 {
     LN_UNUSED(params);
     colink_light_msg_t msg;
+    int startup_sta = COLINK_LIGHT_STARTUP_OFF;
+    int r_len;
+
+    if (ln_kv_has_key(DEVICE_COLINK_LIGHT_STARTUP))
+    {
+        ln_kv_get((const char *)DEVICE_COLINK_LIGHT_STARTUP, (void *)(&startup_sta), sizeof(startup_sta), &r_len);
+    }
 
     if (ERROR_CODE_SUCCESS == coolkitLghtInit(light_info_p))
     {
         log_printf("init ok\r\n");
         coolkitLightGetState(&light_state_p);
+        switch(startup_sta)
+        {
+            case COLINK_LIGHT_STARTUP_ON:
+                light_state_p.on_off = true;
+                break;
+            case COLINK_LIGHT_STARTUP_OFF:
+                light_state_p.on_off = false;
+                break;
+            case COLINK_LIGHT_STARTUP_STAY:
+                break;
+            case COLINK_LIGHT_STARTUP_TOGGLE:
+                light_state_p.on_off = !light_state_p.on_off;
+                break;
+            default:
+                break;
+        }
         coolkitLightSetOnoff(light_state_p.on_off);
     }
 
@@ -448,7 +471,7 @@ static void colink_light_app_task_entry(void *params)
                 case COLINK_LIGHT_MSG_PAIR_FAIL:
                     OS_Delay(200);
                     coolkitLightSetWhiteMode(100, 0);
-                    coolkitLightGetState(&light_state_p);
+                    //coolkitLightGetState(&light_state_p);
                     break;
 
                 case COLINK_LIGHT_MSG_PAIR_SUCCESS:
@@ -476,7 +499,7 @@ static void colink_light_app_task_entry(void *params)
                     coolkitLightIsInAgingTest();
                     break;
 
-                case COLINK_LIGHT_MSG_FACTORY_PROCESS2_AND_AGE:
+                case COLINK_LIGHT_MSG_FACTORY_PROCESS1_AND_AGE:
                     coolkitLightStartFactoryProcess1AndAgingTest();
                     break;
 

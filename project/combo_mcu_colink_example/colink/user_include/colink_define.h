@@ -22,9 +22,9 @@ typedef enum
 #define DEVICE_CONFIG_START_SEC (0x37C)
 
 
-#define COLINK_FW_VERSION               "1.0.7"
+#define COLINK_FW_VERSION               "1.0.8"
 #define COLINK_HW_VERSION               "1.0.0"
-//#define COLINK_DEVELOP_MODE             (1)
+#define COLINK_DEVELOP_MODE             (1)
 
 //my
 #define COLINK_TEST_PID                 "100243eaf6"
@@ -82,6 +82,8 @@ typedef enum
 #define DEVICE_COLINK_UIID			    {"kv_device_colink_uiid"}
 
 #define DEVICE_COLINK_TIMR_NUM  		("kv_device_colink_timer_num")
+#define DEVICE_COLINK_LIGHT_STARTUP  	("kv_device_colink_light_startup")
+#define DEVICE_COLINK_MDEV_CONFIG       ("kv_device_colink_mdev_config")
 
 #define DEVICE_CONFIG_PARA  			("kv_device_config_parameter")
 #define DEVICE_MATCH_MODE_PARA  		("kv_device_match_mode_parameter")

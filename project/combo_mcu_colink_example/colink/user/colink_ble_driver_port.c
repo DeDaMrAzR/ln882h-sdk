@@ -52,48 +52,48 @@ static void colink_ble_device_info_response(void *pDta);
 static void colink_ble_server_info_response(void *pDta);
 
 static usr_stat_transf s_stateTran[] = {
-	{COLINK_BLE_READY,			COLINK_BLE_EVENT_REQ_AUTH,		
-				COLINK_BLE_AUTH_RESP,				colink_ble_auth_response},
-	{COLINK_BLE_SCAN_RESP_END,			COLINK_BLE_EVENT_REQ_AUTH,		
-				COLINK_BLE_AUTH_RESP,				colink_ble_auth_response},
-	{COLINK_BLE_AUTH_RESP,		COLINK_BLE_EVENT_AUTH_TOKEN,	
-				COLINK_BLE_TOKEN_RESP,				colink_ble_token_response},
-	{COLINK_BLE_TOKEN_RESP,		COLINK_BLE_EVENT_REQ_SCAN,
-				COLINK_BLE_SCAN_RESP,				colink_ble_scan_start},
-	{COLINK_BLE_SCAN_RESP,		COLINK_BLE_EVENT_REQ_SCAN,
-				COLINK_BLE_SCAN_RESP,				colink_ble_scan_response},
-	{COLINK_BLE_SCAN_RESP,		COLINK_BLE_EVENT_REQ_SCAN_END,
-				COLINK_BLE_SCAN_RESP_END,			colink_ble_scan_response_end},
-	{COLINK_BLE_SCAN_RESP_END,	COLINK_BLE_EVENT_REQ_SCAN,
-				COLINK_BLE_SCAN_RESP,				colink_ble_scan_start},
-	{COLINK_BLE_SCAN_RESP,		COLINK_BLE_EVENT_REQ_CONNECT,
-				COLINK_BLE_CONNECT_RESP,				colink_ble_connect_response},
-	{COLINK_BLE_SCAN_RESP_END,	COLINK_BLE_EVENT_REQ_CONNECT,
-				COLINK_BLE_CONNECT_RESP,			colink_ble_connect_response},
-	{COLINK_BLE_SCAN_RESP_END,	COLINK_BLE_EVENT_REQ_HIDDEN_AP_CONNECT,
-				COLINK_BLE_CONNECT_RESP,			colink_ble_connect_hidden_ap_response},
-	{COLINK_BLE_SCAN_RESP,		COLINK_BLE_EVENT_REQ_HIDDEN_AP_CONNECT,
-				COLINK_BLE_CONNECT_RESP,				NULL},
-	{COLINK_BLE_TOKEN_RESP,		COLINK_BLE_EVENT_REQ_HIDDEN_AP_CONNECT,
-				COLINK_BLE_CONNECT_RESP,			colink_ble_connect_hidden_ap_response},
-	{COLINK_BLE_CONNECT_RESP,		COLINK_BLE_EVENT_REQ_HIDDEN_AP_CONNECT,
-				COLINK_BLE_CONNECT_RESP,			colink_ble_connect_hidden_ap_response},
-	{COLINK_BLE_CONNECT_RESP,	COLINK_BLE_EVENT_REQ_CONNECT,
-				COLINK_BLE_CONNECT_RESP,				colink_ble_connect_response},
-	{COLINK_BLE_CONNECT_RESP,	COLINK_BLE_EVENT_GET_IP,
-				COLINK_BLE_GET_IP_RESP,				colink_ble_get_ip_response},
-	{COLINK_BLE_CONNECT_RESP,	COLINK_BLE_EVENT_REQ_SCAN,
-				COLINK_BLE_CONNECT_RESP,				NULL},
-	{COLINK_BLE_CONNECT_RESP,	COLINK_BLE_EVENT_REQ_SCAN_END,
-				COLINK_BLE_CONNECT_RESP,				NULL},
-	{COLINK_BLE_GET_IP_RESP,	COLINK_BLE_EVENT_REQ_CONNECT,
-				COLINK_BLE_DEVICE_INFO_RESPONSE,	colink_ble_device_info_response},
-	{COLINK_BLE_GET_IP_RESP,	COLINK_BLE_EVENT_REQ_HIDDEN_AP_CONNECT,
-				COLINK_BLE_DEVICE_INFO_RESPONSE,	colink_ble_device_info_response},
-	{COLINK_BLE_GET_IP_RESP,	COLINK_BLE_EVENT_DEVICE_INFO_REQUEST,
-				COLINK_BLE_DEVICE_INFO_RESPONSE,	colink_ble_device_info_response},
-	{COLINK_BLE_DEVICE_INFO_RESPONSE, COLINK_BLE_EVENT_SERVER_INFO_REQUEST,
-				COLINK_BLE_SERVER_INFO_RESPONSE,	colink_ble_server_info_response}
+    {COLINK_BLE_READY,          COLINK_BLE_EVENT_REQ_AUTH,
+            COLINK_BLE_AUTH_RESP,               colink_ble_auth_response},
+    {COLINK_BLE_SCAN_RESP_END,  COLINK_BLE_EVENT_REQ_AUTH,
+            COLINK_BLE_AUTH_RESP,               colink_ble_auth_response},
+    {COLINK_BLE_AUTH_RESP,      COLINK_BLE_EVENT_AUTH_TOKEN,
+            COLINK_BLE_TOKEN_RESP,              colink_ble_token_response},
+    {COLINK_BLE_TOKEN_RESP,     COLINK_BLE_EVENT_REQ_SCAN,
+            COLINK_BLE_SCAN_RESP,               colink_ble_scan_start},
+    {COLINK_BLE_SCAN_RESP,      COLINK_BLE_EVENT_REQ_SCAN,
+            COLINK_BLE_SCAN_RESP,               colink_ble_scan_response},
+    {COLINK_BLE_SCAN_RESP,      COLINK_BLE_EVENT_REQ_SCAN_END,
+            COLINK_BLE_SCAN_RESP_END,           colink_ble_scan_response_end},
+    {COLINK_BLE_SCAN_RESP_END,  COLINK_BLE_EVENT_REQ_SCAN,
+            COLINK_BLE_SCAN_RESP,               colink_ble_scan_start},
+    {COLINK_BLE_SCAN_RESP,      COLINK_BLE_EVENT_REQ_CONNECT,
+            COLINK_BLE_CONNECT_RESP,            colink_ble_connect_response},
+    {COLINK_BLE_SCAN_RESP_END,  COLINK_BLE_EVENT_REQ_CONNECT,
+            COLINK_BLE_CONNECT_RESP,            colink_ble_connect_response},
+    {COLINK_BLE_SCAN_RESP_END,  COLINK_BLE_EVENT_REQ_HIDDEN_AP_CONNECT,
+            COLINK_BLE_CONNECT_RESP,            colink_ble_connect_hidden_ap_response},
+    {COLINK_BLE_SCAN_RESP,      COLINK_BLE_EVENT_REQ_HIDDEN_AP_CONNECT,
+            COLINK_BLE_CONNECT_RESP,            NULL},
+    {COLINK_BLE_TOKEN_RESP,     COLINK_BLE_EVENT_REQ_HIDDEN_AP_CONNECT,
+            COLINK_BLE_CONNECT_RESP,            colink_ble_connect_hidden_ap_response},
+    {COLINK_BLE_CONNECT_RESP,   COLINK_BLE_EVENT_REQ_HIDDEN_AP_CONNECT,
+            COLINK_BLE_CONNECT_RESP,            colink_ble_connect_hidden_ap_response},
+    {COLINK_BLE_CONNECT_RESP,   COLINK_BLE_EVENT_REQ_CONNECT,
+            COLINK_BLE_CONNECT_RESP,            colink_ble_connect_response},
+    {COLINK_BLE_CONNECT_RESP,   COLINK_BLE_EVENT_GET_IP,
+            COLINK_BLE_GET_IP_RESP,             colink_ble_get_ip_response},
+    {COLINK_BLE_CONNECT_RESP,   COLINK_BLE_EVENT_REQ_SCAN,
+            COLINK_BLE_CONNECT_RESP,            NULL},
+    {COLINK_BLE_CONNECT_RESP,   COLINK_BLE_EVENT_REQ_SCAN_END,
+            COLINK_BLE_CONNECT_RESP,            NULL},
+    {COLINK_BLE_GET_IP_RESP,    COLINK_BLE_EVENT_REQ_CONNECT,
+            COLINK_BLE_DEVICE_INFO_RESPONSE,    colink_ble_device_info_response},
+    {COLINK_BLE_GET_IP_RESP,    COLINK_BLE_EVENT_REQ_HIDDEN_AP_CONNECT,
+            COLINK_BLE_DEVICE_INFO_RESPONSE,    colink_ble_device_info_response},
+    {COLINK_BLE_GET_IP_RESP,    COLINK_BLE_EVENT_DEVICE_INFO_REQUEST,
+            COLINK_BLE_DEVICE_INFO_RESPONSE,    colink_ble_device_info_response},
+    {COLINK_BLE_DEVICE_INFO_RESPONSE, COLINK_BLE_EVENT_SERVER_INFO_REQUEST,
+            COLINK_BLE_SERVER_INFO_RESPONSE,    colink_ble_server_info_response}
 };
 
 static usr_fsm_t s_colinkBleFsm = {
@@ -446,7 +446,7 @@ static void colink_ble_connect_hidden_ap_response(void *pDta)
 	//ssid
 	uint32_t ssidLen = p->recvBuf.dta[0];
 	memcpy(get_colink_wifi_handle()->ssid_buf(), p->recvBuf.dta + 1, ssidLen);
-					
+
 	//password
 	uint32_t pwdLen = *(p->recvBuf.dta + 1 + ssidLen + 1 + 1);
 	LN_COLINK_MALLOC(pPwd, pwdLen + 1, 0);
@@ -488,25 +488,25 @@ static void colink_ble_get_ip_response(void *pDta)
 	wifi_get_sta_conn_info((const char**)&ssid, (const uint8_t**)&bssid);
 	memcpy(pDtaBuf + ofst, bssid, 6);
 	ofst += 6;
-			
+
 	//ip
 	for (int i = 0; i < 4; i++)
 	{
 		pDtaBuf[ofst++] =   *((uint8_t *) &nif->ip_addr + i);
 	}
-			
+
 	//mask
 	for (int i = 0; i < 4; i++)
 	{
 		pDtaBuf[ofst++] =   *((uint8_t *) &nif->netmask + i);
 	}
-			
+
 	//mask
 	for (int i = 0; i < 4; i++)
 	{
 		pDtaBuf[ofst++] =   *((uint8_t *) &nif->gw + i);
 	}
-	
+
 	get_colink_wifi_handle()->scan_list_release();
 	p->send(COLINK_BLE_GET_IP_RESP, totalLen, pDtaBuf, totalLen);
 	OS_Free(pDtaBuf);
@@ -548,7 +548,8 @@ static void colink_ble_server_info_response(void *pDta)
 	
 	ColinkLinkInfo coLinkInfo;
 	memset(&coLinkInfo, 0, sizeof(ColinkLinkInfo));
-	
+	Log_d("%p", pDta);
+
 	char *pDomain = NULL;
 	char *pPort = NULL;
 	const char *strDomainPre = "https://";

@@ -1,6 +1,18 @@
 #ifndef COLINK_FACTORY_TEST_H
 #define COLINK_FACTORY_TEST_H
 
+enum {
+    COLINK_MDEV_TEST_NULL    = 0,
+    COLINK_MDEV_TEST1        = 1UL << (0),
+    COLINK_MDEV_TEST2        = 1UL << (1),
+};
+
+struct mdev_config_t {
+    uint8_t process1_finished;
+    uint8_t age_test_en;
+    uint32_t age_test_timer;
+};
+
 typedef struct
 {
     int (*init)(void);

@@ -111,6 +111,7 @@ void colink_start_fsm(usr_fsm_t* pSM, int evt, void *pDta)
 		USR_FSM_PRINT_ERR( "change state to %d. No action",pSM->state);
 		return;
 	}
+	Log_d("%d,%d,%d", pSM->state, evt, pTrans->nextState);
 	pTrans->action(pDta);
 }
 
