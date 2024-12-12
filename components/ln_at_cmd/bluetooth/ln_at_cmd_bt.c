@@ -31,7 +31,7 @@
 
 #include "utils/debug/log.h"
 
-
+#include "wifi.h"
 static uint32_t g_uart_baudrate = 115200;
 static bool g_is_default = false;
 static uint8_t g_para_index = 1;
