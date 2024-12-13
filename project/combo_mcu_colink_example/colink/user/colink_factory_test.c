@@ -129,7 +129,7 @@ static uint8_t colink_factory_test_get_mode(void)
     wifi_mode_t mode = wifi_current_mode_get();
     char *test_ssid1 = "tuya_mdev_test1";
     char *test_ssid2 = "tuya_mdev_test2";
-    uint8_t test_mode = COLINK_MDEV_TEST_NULL;
+    uint8_t test_evt = COLINK_MDEV_TEST_NULL;
 
     if (mode != WIFI_MODE_STATION)
     {
@@ -167,10 +167,20 @@ static uint8_t colink_factory_test_get_mode(void)
             LOG(LOG_LVL_INFO, "Scan ssid:%s\r\n", info->ssid);
 
             if(!strncmp(info->ssid, test_ssid1, strlen(test_ssid1)))
-                test_mode |= COLINK_MDEV_TEST1;
+            {
+                if(info->rssi > -60)
+                    test_evt |= COLINK_MDEV_TEST1;
+                else
+                    test_evt |= COLINK_MDEV_TEST_RSSI_LOW;
+            }
 
-            if(!strncmp(info->ssid, test_ssid1, strlen(test_ssid1)))
-                test_mode |= COLINK_MDEV_TEST2;
+            if(!strncmp(info->ssid, test_ssid2, strlen(test_ssid2)))
+            {
+                if(info->rssi > -60)
+                    test_evt |= COLINK_MDEV_TEST2;
+                else
+                    test_evt |= COLINK_MDEV_TEST_RSSI_LOW;
+            }
         }
         wifi_manager_ap_list_update_enable(LN_TRUE);
     }
@@ -181,7 +191,7 @@ static uint8_t colink_factory_test_get_mode(void)
     wifi_manager_cleanup_scan_results();
     get_colink_wifi_handle()->stop();
 
-    return test_mode;
+    return test_evt;
 }
 
 static void colink_factory_test_connect_failed_cb(void * arg)
@@ -258,7 +268,7 @@ static void colink_mdev_tmr_cb(void *arg)
 
     if((g_mdev_cfg.age_test_timer*5) > 2*60) {
         g_mdev_cfg.age_test_en = 1;
-    } else if((g_mdev_cfg.age_test_timer*5) > 42*60) {
+    } else if((g_mdev_cfg.age_test_timer*5) >= (52*60)) {
         g_mdev_cfg.process1_finished = 1;
         g_mdev_cfg.age_test_en = 0;
         g_mdev_cfg.age_test_timer = 0;
@@ -288,22 +298,30 @@ static int colink_mdev_test_check(void)
     {
         ln_kv_get((const char *)DEVICE_COLINK_MDEV_CONFIG, (void *)(&g_mdev_cfg), sizeof(g_mdev_cfg), &r_len);
     }
-
-    mdev_mode = colink_factory_test_get_mode();
     if(g_mdev_cfg.age_test_en) {
         LOG(LOG_LVL_INFO, "age_test_en...\r\n");
         OS_TimerStart(&g_colink_mdev_timer);
-        colink_light_msg_send(COLINK_LIGHT_MSG_FACTORY_AGE, NULL, 0);
+        colink_light_msg_send(COLINK_LIGHT_MSG_FACTORY_AGE_CONTINUE, NULL, 0);
         return 1;
-    } else if((mdev_mode & COLINK_MDEV_TEST1) && !g_mdev_cfg.process1_finished) {
-        LOG(LOG_LVL_INFO, "COLINK_MDEV_TEST1...\r\n");
-        g_mdev_cfg.age_test_timer = 0;
-        OS_TimerStart(&g_colink_mdev_timer);
-        colink_light_msg_send(COLINK_LIGHT_MSG_FACTORY_PROCESS1_AND_AGE, NULL, 0);
-        return 1;
-    } else if((mdev_mode & COLINK_MDEV_TEST2)) {
-        LOG(LOG_LVL_INFO, "COLINK_MDEV_TEST2...\r\n");
-        colink_light_msg_send(COLINK_LIGHT_MSG_FACTORY_PROCESS2, NULL, 0);
+    }
+
+    mdev_mode = colink_factory_test_get_mode();
+    if(mdev_mode)
+    {
+        if(mdev_mode & COLINK_MDEV_TEST_RSSI_LOW){
+            colink_light_msg_send(COLINK_LIGHT_MSG_FACTORY_RSSI_LOW, NULL, 0);
+        } else if((mdev_mode & COLINK_MDEV_TEST1) && !g_mdev_cfg.process1_finished) {
+            LOG(LOG_LVL_INFO, "COLINK_MDEV_TEST1...\r\n");
+            g_mdev_cfg.age_test_timer = 0;
+            OS_TimerStart(&g_colink_mdev_timer);
+            colink_light_msg_send(COLINK_LIGHT_MSG_FACTORY_PROCESS1_AND_AGE, NULL, 0);
+        } else if((mdev_mode & COLINK_MDEV_TEST2)) {
+            LOG(LOG_LVL_INFO, "COLINK_MDEV_TEST2...\r\n");
+            colink_light_msg_send(COLINK_LIGHT_MSG_FACTORY_PROCESS2, NULL, 0);
+        } else {
+            return 0;
+        }
+
         return 1;
     }
     return 0;

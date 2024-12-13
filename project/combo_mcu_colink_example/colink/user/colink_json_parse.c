@@ -517,6 +517,8 @@ int colink_lan_json_parse(char *data)
             p_lan->encrypt = 1;
     } else if(strstr(p_lan->uri, "password")) {
 
+    } else if(strstr(p_lan->uri, "identify")) {
+        colink_light_msg_send(COLINK_LIGHT_MSG_RHYTHM_IDENTIFY, NULL, 0);
     } else if(strstr(p_lan->uri, "startup")) {
         int startup_sta = COLINK_LIGHT_STARTUP_OFF;
         if(strstr(data_payload_decrypt, "off"))

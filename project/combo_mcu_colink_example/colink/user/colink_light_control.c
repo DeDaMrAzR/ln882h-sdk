@@ -449,6 +449,12 @@ static void colink_light_app_task_entry(void *params)
                 }
                     break;
 
+                case COLINK_LIGHT_MSG_RHYTHM_IDENTIFY:
+                {
+                    coolkitLightSetHintEffect(LIGHT_EFFECT_IDENTIFY_DEVICE);
+                }
+                    break;
+
                 case COLINK_LIGHT_MSG_RHYTHM:
                 {
                     usrRhythmState *rhythm = (usrRhythmState *)msg.msg;
@@ -469,7 +475,8 @@ static void colink_light_app_task_entry(void *params)
                     break;
 
                 case COLINK_LIGHT_MSG_PAIR_FAIL:
-                    OS_Delay(200);
+                    //OS_Delay(200);
+                    //Log_e("COLINK_LIGHT_MSG_PAIR_FAIL");
                     coolkitLightSetWhiteMode(100, 0);
                     //coolkitLightGetState(&light_state_p);
                     break;
@@ -487,21 +494,34 @@ static void colink_light_app_task_entry(void *params)
                     coolkitLightEnterFactoryMode();
                     break;
 
+                case COLINK_LIGHT_MSG_FACTORY_PROCESS1_AND_AGE:
+                    coolkitLightStartFactoryProcess1AndAgingTest();
+                    break;
+
+                case COLINK_LIGHT_MSG_FACTORY_AGE_CONTINUE:
+                    coolkitLightIsInAgingTest();
+                    break;
+
                 case COLINK_LIGHT_MSG_FACTORY_PROCESS2:
                     coolkitLightStartFactoryProcess2();
                     break;
 
-                case COLINK_LIGHT_MSG_FACTORY_AGE_RSSI_LOW:
+                case COLINK_LIGHT_MSG_FACTORY_RSSI_LOW:
                     coolkitLightAgeTestRssiLow();
                     break;
 
-                case COLINK_LIGHT_MSG_FACTORY_AGE:
+                /*case COLINK_LIGHT_MSG_FACTORY_AGE_STEP1:
                     coolkitLightIsInAgingTest();
                     break;
-
-                case COLINK_LIGHT_MSG_FACTORY_PROCESS1_AND_AGE:
-                    coolkitLightStartFactoryProcess1AndAgingTest();
+                case COLINK_LIGHT_MSG_FACTORY_AGE_STEP2:
+                    coolkitLightIsInAgingTest();
                     break;
+                case COLINK_LIGHT_MSG_FACTORY_AGE_STEP3:
+                    coolkitLightIsInAgingTest();
+                    break;
+                case COLINK_LIGHT_MSG_FACTORY_AGE_FINISH:
+                    coolkitLightIsInAgingTest();
+                    break;*/
 
                 default:
                     break;

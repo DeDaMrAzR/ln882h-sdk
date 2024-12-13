@@ -128,7 +128,7 @@ static void colink_match_tmr_cb(void *arg)
         Log_e("COLINK_PAIR_EN");
     }
 
-    if(180 == g_colink_match_timer_count)//180
+    if(g_colink_match_timer_count >= 180)//180
     {
         macth_state = COLINK_PAIR_FAIL;
         //ln_kv_set((const char *)DEVICE_MATCH_STATE, (void *)(&macth_state), sizeof(macth_state));

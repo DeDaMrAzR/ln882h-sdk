@@ -2,9 +2,10 @@
 #define COLINK_FACTORY_TEST_H
 
 enum {
-    COLINK_MDEV_TEST_NULL    = 0,
-    COLINK_MDEV_TEST1        = 1UL << (0),
-    COLINK_MDEV_TEST2        = 1UL << (1),
+    COLINK_MDEV_TEST_NULL           = 0,
+    COLINK_MDEV_TEST1               = 1UL << (0),
+    COLINK_MDEV_TEST2               = 1UL << (1),
+    COLINK_MDEV_TEST_RSSI_LOW      = 1UL << (2),
 };
 
 struct mdev_config_t {
