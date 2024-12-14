@@ -44,6 +44,7 @@ typedef struct
     int seq;
     char remote_seq[40];
     //char secret_buf[65];
+    int rhythm_rid;
 
     COLINK_XCRYPT_DRIVER_ADAPTER *pXcrypt;
 

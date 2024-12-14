@@ -15,6 +15,7 @@
 #include <stddef.h>
 
 #include "serial/serial.h"
+#include "colink_factory_test.h"
 
 #ifdef CFG_UART_BAUDRATE_CONSOLE
   #define CONSOLE_PORT_BAUDRATE       CFG_UART_BAUDRATE_CONSOLE
@@ -112,10 +113,13 @@ static void ln_transfer_task(void *arg)
                 len = serial_read(port, &ch, 1);
                 if(len > 0)
                 {
-                    if(transfer->rcv_mode)
-                        transfer->rcv_data_hdl(ch);
-                    else
-                        ln_at_preparser(ch);
+                    if(!get_colink_factory_test_handle()->normal_mode)
+                    {
+                        if(transfer->rcv_mode)
+                            transfer->rcv_data_hdl(ch);
+                        else
+                            ln_at_preparser(ch);
+                    }
                 }
             }
         }

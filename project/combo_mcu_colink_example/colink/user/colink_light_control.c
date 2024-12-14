@@ -417,6 +417,7 @@ static void colink_light_app_task_entry(void *params)
     {
         log_printf("init ok\r\n");
         coolkitLightGetState(&light_state_p);
+        log_printf("on_off %d\r\n", light_state_p.on_off);
         switch(startup_sta)
         {
             case COLINK_LIGHT_STARTUP_ON:
@@ -433,6 +434,7 @@ static void colink_light_app_task_entry(void *params)
             default:
                 break;
         }
+        log_printf("startup_sta %d, on_off %d\r\n", startup_sta, light_state_p.on_off);
         coolkitLightSetOnoff(light_state_p.on_off);
     }
 

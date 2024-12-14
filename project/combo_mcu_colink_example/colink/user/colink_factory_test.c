@@ -265,17 +265,20 @@ static void colink_mdev_tmr_cb(void *arg)
 {
     //static uint32_t timer_count = 0;
     g_mdev_cfg.age_test_timer++;
+    LOG(LOG_LVL_INFO, "age_test_timer %d...\r\n", g_mdev_cfg.age_test_timer);
 
-    if((g_mdev_cfg.age_test_timer*5) > 2*60) {
+    if(g_mdev_cfg.age_test_timer >= 2*60) {
         g_mdev_cfg.age_test_en = 1;
-    } else if((g_mdev_cfg.age_test_timer*5) >= (52*60)) {
+    } else if(g_mdev_cfg.age_test_timer >= (52*60-10)) {
         g_mdev_cfg.process1_finished = 1;
         g_mdev_cfg.age_test_en = 0;
         g_mdev_cfg.age_test_timer = 0;
         OS_TimerStop(&g_colink_mdev_timer);
     }
-    int kvret = ln_kv_set((const char *)DEVICE_COLINK_MDEV_CONFIG, (void *)(&g_mdev_cfg), sizeof(g_mdev_cfg));
-
+    if(!(g_mdev_cfg.age_test_timer % 10)) {
+        LOG(LOG_LVL_INFO, "save age_test_timer\r\n");
+        ln_kv_set((const char *)DEVICE_COLINK_MDEV_CONFIG, (void *)(&g_mdev_cfg), sizeof(g_mdev_cfg));
+    }
     //Log_e("colink_mdev_tmr_cb");
 }
 
@@ -288,13 +291,13 @@ static int colink_mdev_test_check(void)
     if (ln_kv_has_key(DEVICE_CONFIG_PARA))
         return 0;
 
-    if (OS_OK != OS_TimerCreate(&g_colink_mdev_timer, OS_TIMER_PERIODIC, colink_mdev_tmr_cb, NULL, 5000))
+    if (OS_OK != OS_TimerCreate(&g_colink_mdev_timer, OS_TIMER_PERIODIC, colink_mdev_tmr_cb, NULL, 1000))
     {
         //Log_e("OS_TimerCreate fail!");
         while(1);
     }
 
-    if (!ln_kv_has_key(DEVICE_COLINK_MDEV_CONFIG))
+    if (ln_kv_has_key(DEVICE_COLINK_MDEV_CONFIG))
     {
         ln_kv_get((const char *)DEVICE_COLINK_MDEV_CONFIG, (void *)(&g_mdev_cfg), sizeof(g_mdev_cfg), &r_len);
     }
@@ -337,10 +340,20 @@ static int colink_factory_check_enter(void)
         if(p_fact->enable)
             return 0;
     }
+    for(int i=0;i<3;i++) {
+        OS_MsDelay(20);
+        if(!p_fact->enable)
+            ln_at_printf("normal mode\r\n");
+        else
+            return 0;
+    }
+
     //OS_MsDelay(50);
     if(colink_mdev_test_check())
         p_fact->enable = 1;
 
+    if(!p_fact->enable)
+        p_fact->normal_mode = 1;
     return 0;
 }
 

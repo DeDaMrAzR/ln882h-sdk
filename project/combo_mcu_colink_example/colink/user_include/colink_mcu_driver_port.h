@@ -34,7 +34,8 @@ enum {
 typedef struct
 {
 	uint32_t timep;
-	
+    int check_reset_result;
+
 	void (*init)(void);
 	void (*switch_on)(void);
 	void (*switch_off)(void);

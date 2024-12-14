@@ -40,7 +40,6 @@ typedef enum{
 enum {
     COLINK_PAIR_IDLE    = 0,
     COLINK_PAIR_EN,
-    COLINK_PAIR_FAIL,
 };
 
 
@@ -119,19 +118,19 @@ static uint8_t colink_read_match_mode_para(void)
 
 static void colink_match_tmr_cb(void *arg)
 {
-    int macth_state = COLINK_PAIR_IDLE;
+    int match_state = COLINK_PAIR_IDLE;
     g_colink_match_timer_count++;
     if(10 == g_colink_match_timer_count)
     {
-        macth_state = COLINK_PAIR_EN;
-        //ln_kv_set((const char *)DEVICE_MATCH_STATE, (void *)(&macth_state), sizeof(macth_state));
+        match_state = COLINK_PAIR_EN;
+        ln_kv_set((const char *)DEVICE_MATCH_STATE, (void *)(&match_state), sizeof(match_state));
         Log_e("COLINK_PAIR_EN");
     }
 
     if(g_colink_match_timer_count >= 180)//180
     {
-        macth_state = COLINK_PAIR_FAIL;
-        //ln_kv_set((const char *)DEVICE_MATCH_STATE, (void *)(&macth_state), sizeof(macth_state));
+        match_state = COLINK_PAIR_IDLE;
+        ln_kv_set((const char *)DEVICE_MATCH_STATE, (void *)(&match_state), sizeof(match_state));
 
         get_colink_ble_handle()->stop();
         if(get_colink_wifi_handle()->bWifiInited)
@@ -195,7 +194,7 @@ static bool colink_get_id_info(void)
 #ifdef COLINK_DEVELOP_MODE
     if(has_apikey && has_devid)
 #else
-    if(has_apikey && has_devid && has_model && has_uiid)
+    if(has_apikey && has_devid && has_model && has_uiid && has_chipid)
 #endif
     {
         size_t r_len = 0;
@@ -216,32 +215,52 @@ static bool colink_get_id_info(void)
 #ifdef COLINK_DEVELOP_MODE
         strcpy(p_xcrypt->colinkModel, COLINK_TEST_MODEL);
         p_xcrypt->colinkUiid =  COLINK_TEST_UIID;
+        strcpy(p_xcrypt->colinkChipid, COLINK_TEST_CHIPID);
         ln_kv_set((const char *)DEVICE_COLINK_MODEL, (void *)(p_xcrypt->colinkModel), COLINK_MODEL_LEN);
-        ln_kv_set((const char *)DEVICE_COLINK_UIID, (void *)(p_xcrypt->colinkUiid), sizeof(int));
+        ln_kv_set((const char *)DEVICE_COLINK_UIID, (void *)(&p_xcrypt->colinkUiid), sizeof(int));
+        ln_kv_set((const char *)DEVICE_COLINK_CHIPID, (void *)(p_xcrypt->colinkChipid), strlen(p_xcrypt->colinkChipid) + 1);
 #else
         ln_kv_get((const char *)DEVICE_COLINK_MODEL, (void *)(p_xcrypt->colinkModel), COLINK_MODEL_LEN, &r_len);
-        ln_kv_get((const char *)DEVICE_COLINK_UIID, (void *)(p_xcrypt->colinkUiid), sizeof(int), &r_len);
+        ln_kv_get((const char *)DEVICE_COLINK_UIID, (void *)(&p_xcrypt->colinkUiid), sizeof(int), &r_len);
+        ln_kv_get((const char *)DEVICE_COLINK_CHIPID, (void *)(p_xcrypt->colinkChipid), COLINK_CHIPID_LEN, &r_len);
 #endif
-
+        Log_i("colinkModel: %s", p_xcrypt->colinkModel);
+        Log_i("colinkUiid: %d", p_xcrypt->colinkUiid);
+        Log_i("ChipID: %s", p_xcrypt->colinkChipid);
+        #if 0
         //chipid
         if (!has_chipid)
         {
-            uint16_t chip_id[16];
+        #if 0
             uint8_t *colink_chip_id = get_colink_xcrypt_handle()->colinkChipid;
+            uint16_t chip_id[16];
             hal_flash_read_unique_id(chip_id);
             for(int i=0;i<16;i++)
             {
                 sprintf(colink_chip_id+i*2,"%02x", chip_id[i]);
             }
             colink_chip_id[32] = '\0';
+            
+        #else
+            uint8_t mac_addr[6] = {0};
+            if (0 != sysparam_sta_mac_get(mac_addr))
+            {
+                return false;
+            }
+            for(int i=0;i<6;i++) {
+                sprintf(&p_xcrypt->colinkChipid[i*2], "%02x", mac_addr[i]);
+            }
+            p_xcrypt->colinkChipid[12] = '\0';
+        #endif
             ln_kv_set((const char *)DEVICE_COLINK_CHIPID, (void *)(p_xcrypt->colinkChipid), strlen(p_xcrypt->colinkChipid) + 1);
             //strcpy(get_colink_xcrypt_handle()->colinkChipid, COLINK_TEST_CHIPID);
         }
         else
         {
-            ln_kv_get((const char *)DEVICE_COLINK_CHIPID, (void *)(get_colink_xcrypt_handle()->colinkChipid), COLINK_CHIPID_LEN, &r_len);
+            ln_kv_get((const char *)DEVICE_COLINK_CHIPID, (void *)(p_xcrypt->colinkChipid), COLINK_CHIPID_LEN, &r_len);
         }
-        Log_i("ChipID: %s", p_xcrypt->colinkChipid);
+        #endif
+        //Log_i("ChipID: %s", p_xcrypt->colinkChipid);
         return true;
     }
     else
@@ -258,7 +277,7 @@ static bool colink_get_id_info(void)
         ln_kv_set((const char *)DEVICE_COLINK_APIKEY, (void *)(p_xcrypt->colinkApikey), strlen(p_xcrypt->colinkApikey) + 1);
         ln_kv_set((const char *)DEVICE_COLINK_CHIPID, (void *)(p_xcrypt->colinkChipid), strlen(p_xcrypt->colinkChipid) + 1);
         ln_kv_set((const char *)DEVICE_COLINK_MODEL, (void *)(p_xcrypt->colinkModel), strlen(p_xcrypt->colinkChipid) + 1);
-        ln_kv_set((const char *)DEVICE_COLINK_UIID, (void *)(p_xcrypt->colinkUiid), sizeof(int));
+        ln_kv_set((const char *)DEVICE_COLINK_UIID, (void *)(&p_xcrypt->colinkUiid), sizeof(int));
 
         strcpy(p_xcrypt->colinkBleName, BLE_NAME_PRE);
         strcat(p_xcrypt->colinkBleName, (char*)p_xcrypt->colinkId);
@@ -315,7 +334,7 @@ static void colink_check_para(void *pDta)
     coLinkSetDeviceMode(DEVICE_MODE_START);
 
     //check power on reset cnt
-    if (get_colink_mcu_handle()->check_reset(MATCH_MODE_CHANGE_THLD_TIMES))
+    if (get_colink_mcu_handle()->check_reset_result)
     {
         uint8_t matchMode = MATCH_BLE;//colink_read_match_mode_para() == MATCH_SOFTAP ? MATCH_BLE : MATCH_SOFTAP;
         int kvret = ln_kv_set((const char *)DEVICE_MATCH_MODE_PARA, (void *)(&matchMode), sizeof(matchMode));
@@ -330,21 +349,23 @@ static void colink_check_para(void *pDta)
         //check para
         ColinkLinkInfo colinkInfoCopy = {0};
         size_t r_len = 0;
-        /*int match_state = COLINK_PAIR_IDLE;
+        int match_state = COLINK_PAIR_IDLE;
 
         if (ln_kv_has_key(DEVICE_MATCH_STATE))
         {
             ln_kv_get((const char *)DEVICE_MATCH_STATE, (void *)(&match_state), sizeof(match_state), &r_len);
         }
 
-        if(COLINK_PAIR_EN == match_state)
+        if(COLINK_PAIR_EN == match_state && !ln_kv_has_key(DEVICE_CONFIG_PARA))
         {
+            //match_state = COLINK_PAIR_IDLE;
+            //ln_kv_set((const char *)DEVICE_MATCH_STATE, (void *)(&match_state), sizeof(match_state));
             colink_light_msg_send(COLINK_LIGHT_MSG_PAIR_FAIL, NULL, 0);
             while(1)
             {
                 OS_Delay(10);
             }
-        }*/
+        }
 
         if (KV_ERR_NONE != ln_kv_get((const char *)DEVICE_CONFIG_PARA, (void *)(&colinkInfoCopy), sizeof(colinkInfoCopy), &r_len)) {
             Log_i("ln_kv_get DEVICE_CONFIG_PARA error, goto match mode");
@@ -400,12 +421,12 @@ static void colink_match_mode(void *pDta)
 {
     uint8_t matchMode = colink_read_match_mode_para();
 
-    if (OS_OK != OS_TimerStart(&g_colink_match_timer))
-    {
-        Log_e("OS_TimerStart fail!");
-        while(1);
-    }
     g_colink_match_timer_count = 0;
+    if (ln_kv_has_key(DEVICE_MATCH_STATE))
+    {
+        ln_kv_del((const char *)DEVICE_MATCH_STATE);
+    }
+    OS_TimerStart(&g_colink_match_timer);
 
     switch(matchMode)
     {
@@ -442,9 +463,9 @@ static void colink_connect_ap(void *pDta)
         Log_i("wait for getting ip ... ");
         Log_i("Free heap: %d",OS_GetFreeHeapSize());
     }
-    //if (ln_kv_has_key(DEVICE_MATCH_STATE))
+    if (ln_kv_has_key(DEVICE_MATCH_STATE))
     {
-        //ln_kv_del((const char *)DEVICE_MATCH_STATE);
+        ln_kv_del((const char *)DEVICE_MATCH_STATE);
     }
     OS_TimerStop(&g_colink_match_timer);
 

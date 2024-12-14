@@ -9,8 +9,6 @@ extern "C" {
 #include "colink_define.h"
 #include "colink_type.h"
 
-#define MATCH_MODE_CHANGE_THLD_TIMES		2
-
 enum {
 	MATCH_SOFTAP = 0,
 	MATCH_BLE = 1

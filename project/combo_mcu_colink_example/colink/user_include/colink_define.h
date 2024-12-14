@@ -22,14 +22,14 @@ typedef enum
 #define DEVICE_CONFIG_START_SEC (0x37C)
 
 
-#define COLINK_FW_VERSION               "1.0.9"
+#define COLINK_FW_VERSION               "1.1.0"
 #define COLINK_HW_VERSION               "1.0.0"
 //#define COLINK_DEVELOP_MODE             (1)
 
 //my
-#define COLINK_TEST_PID                 "100243eaf6"
-#define COLINK_TEST_APIKEY              "749a8aca-85f7-4f67-a069-a88e4696b9d7"
-#define COLINK_TEST_CHIPID              "03f20d845a8754fe"
+//#define COLINK_TEST_PID                 "100243eaf6"
+//#define COLINK_TEST_APIKEY              "749a8aca-85f7-4f67-a069-a88e4696b9d7"
+//#define COLINK_TEST_CHIPID              "03f20d845a8754fe"
 #define COLINK_TEST_MODEL               "LN-882-GL"
 #define COLINK_TEST_UIID                (136)
 
@@ -50,9 +50,9 @@ typedef enum
 //#define COLINK_TEST_APIKEY              "8be4b7a1-23bb-4717-af0a-19913f3c6be2"
 //#define COLINK_TEST_CHIPID              "44f20d845a8754fe"
 //5#
-//#define COLINK_TEST_PID                 "1002467e6f"
-//#define COLINK_TEST_APIKEY              "724c7b79-bb4e-4000-a2e8-a41702eb46f2"
-//#define COLINK_TEST_CHIPID              "55f20d845a8754fe"
+#define COLINK_TEST_PID                 "1002467e6f"
+#define COLINK_TEST_APIKEY              "724c7b79-bb4e-4000-a2e8-a41702eb46f2"
+#define COLINK_TEST_CHIPID              "55f20d845a8754fe"
 
 
 #define SDK_VERSION		"git-a26d881cb35261b001ed86b1fec75731796e6933"

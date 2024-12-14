@@ -27,6 +27,7 @@ typedef struct
 
     int get_id_info;
     int enable;
+    int normal_mode;
 
     char *ssid;
     char *pwd;

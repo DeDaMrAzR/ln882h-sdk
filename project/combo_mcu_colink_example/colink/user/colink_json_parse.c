@@ -553,6 +553,7 @@ int colink_lan_json_parse(char *data)
                 p_lan->udp_port = 8082;
             LOG(LOG_LVL_INFO, "rhythmMode: %s, %d\r\n", p_lan->remote_ip, p_lan->udp_port);
             //p_lan->udp_open();
+            p_lan->rhythm_rid = rid->valueint;
             coolkitLightRhythmStart((uint32_t)token->valueint, rid->valueint);
             colink_lan_msg_send(COLINK_LAN_MSG_UDP_OPEN, NULL, 0);
             cJSON_Delete(data_base);
@@ -560,7 +561,9 @@ int colink_lan_json_parse(char *data)
         else
         {
             coolkitLightRhythmStop();
+            p_lan->rhythm_rid = 0;
             colink_lan_msg_send(COLINK_LAN_MSG_UDP_CLOSE, NULL, 0);
+            colink_light_msg_send(COLINK_LIGHT_MSG_UPDATE, NULL, 0);
             //p_lan->udp_close();
         }
     }
@@ -585,6 +588,7 @@ int colink_rhythm_json_parse(char *data)
     int rd_num = 0;
     int cd_num = 0;
     uint16_t cd_arr[4];
+    COLINK_LAN_DRIVER_ADAPTER* p_lan = get_colink_lan_handle();
 
     LOG(LOG_LVL_INFO, "colink_rhythm_json_parse :%s\r\n", data);
 
@@ -615,6 +619,9 @@ int colink_rhythm_json_parse(char *data)
         cd_num = cJSON_GetArraySize(cd);
         LOG(LOG_LVL_INFO, "cd_num %d\r\n" , cd_num);
         LOG(LOG_LVL_INFO, "rid %d\r\n" , rid->valueint);
+
+        if(rid->valueint != p_lan->rhythm_rid)
+            continue;
 
         if(!one_rid_p || !rid ||!cd || 4 != cd_num)
             return -1;

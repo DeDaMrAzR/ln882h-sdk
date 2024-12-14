@@ -86,7 +86,8 @@ ln_at_err_t colink_at_get_build_time(const char *name)
 ln_at_err_t colink_at_get_chip_id(const char *name)
 {
     LN_UNUSED(name);
-    uint8_t chip_id[16];
+    uint8_t colink_chip_id[16];
+#if 0
     uint8_t chip_id_str[33];
 
     hal_flash_read_unique_id(chip_id);
@@ -94,9 +95,24 @@ ln_at_err_t colink_at_get_chip_id(const char *name)
         sprintf(&chip_id_str[i*2], "%02x", chip_id[i]);
     }
     chip_id_str[32] = '\0';
-    ln_at_printf("AT+CHIP_ID=LN882-%s\r\n", chip_id_str);
+#else
+    uint8_t mac_addr[6] = {0};
+    if (0 != sysparam_sta_mac_get(mac_addr))
+    {
+        goto __exit;;
+    }
+    for(int i=0;i<6;i++) {
+        sprintf(&colink_chip_id[i*2], "%02x", mac_addr[i]);
+    }
+    colink_chip_id[12] = '\0';
+#endif
+    ln_at_printf("AT+CHIP_ID=LN882-%s\r\n", colink_chip_id);
 
     return LN_AT_ERR_NONE;
+__exit:
+    ln_at_printf("AT+MAC=ERROR\r\n");
+    return LN_AT_ERR_COMMON;
+
 }
 
 ln_at_err_t colink_at_get_dev_id(const char *name)
@@ -150,6 +166,13 @@ ln_at_err_t colink_at_get_license(const char *name)
     char lic_cat[128];
     char lic_sha256[65];
     COLINK_XCRYPT_DRIVER_ADAPTER *p_xcrypt = get_colink_xcrypt_handle();
+    int has_devid = ln_kv_has_key((const char *)DEVICE_COLINK_ID);
+    int has_apikey = ln_kv_has_key((const char *)DEVICE_COLINK_APIKEY);
+    int has_model = ln_kv_has_key((const char *)DEVICE_COLINK_MODEL);
+    int has_uiid = ln_kv_has_key((const char *)DEVICE_COLINK_UIID);
+
+    if(!has_devid || !has_apikey || !has_model || !has_uiid)
+        goto __exit;
 
     if(!p_xcrypt->colinkUiid || !strlen(p_xcrypt->colinkId) || !strlen(p_xcrypt->colinkApikey))
         goto __exit;
@@ -305,13 +328,21 @@ static void colink_set_license_rcv_cbk(const char *lic, int len)
     ret = ln_kv_set((const char *)DEVICE_COLINK_MODEL, (void *)(p_xcrypt->colinkModel), strlen(p_xcrypt->colinkModel) + 1);
     if(ret)
         goto  __exit;
-    ret = ln_kv_set((const char *)DEVICE_COLINK_UIID, (void *)(p_xcrypt->colinkUiid), sizeof(int));
+    ret = ln_kv_set((const char *)DEVICE_COLINK_UIID, (void *)(&p_xcrypt->colinkUiid), sizeof(int));
     if(ret)
         goto  __exit;
     ret = sysparam_sta_mac_update(sta_mac_addr);
     if(ret)
         goto  __exit;
     ret = sysparam_softap_mac_update(ap_mac_addr);
+    if(ret)
+        goto  __exit;
+
+    for(int i=0;i<6;i++) {
+        sprintf(&p_xcrypt->colinkChipid[i*2], "%02x", sta_mac_addr[i]);
+    }
+    p_xcrypt->colinkChipid[12] = '\0';
+    ret = ln_kv_set((const char *)DEVICE_COLINK_CHIPID, (void *)(p_xcrypt->colinkChipid), strlen(p_xcrypt->colinkChipid) + 1);
 
 __exit:
     if(0 == ret)
