@@ -153,30 +153,29 @@ static int colink_app_set_lightScenes(cJSON *obj)
 
 static int colink_app_set_config(cJSON *obj)
 {
-    cJSON *json_root = obj;
     cJSON *startup = NULL;
     int startup_sta = COLINK_LIGHT_STARTUP_OFF;
 
     bool find = false;
 
-    if (!json_root)
+    if (!obj)
     {
         colinkPrintf("parse json failed\r\n");
         return find;
     }
-    startup = cJSON_GetObjectItem(json_root, "startup");
+    startup = cJSON_GetObjectItem(obj, "startup");
 
     if(startup)
     {
-         colinkPrintf("startup %s\r\n", startup->string);
+         colinkPrintf("startup %s\r\n", startup->valuestring);
             find = true;
-        if(!colinkStrcmp(startup->string, "off"))
+        if(!colinkStrcmp(startup->valuestring, "off"))
             startup_sta = COLINK_LIGHT_STARTUP_OFF;
-        else if(!colinkStrcmp(startup->string, "on"))
+        else if(!colinkStrcmp(startup->valuestring, "on"))
             startup_sta = COLINK_LIGHT_STARTUP_ON;
-        else if(!colinkStrcmp(startup->string, "stay"))
+        else if(!colinkStrcmp(startup->valuestring, "stay"))
             startup_sta = COLINK_LIGHT_STARTUP_STAY;
-        else if(!colinkStrcmp(startup->string, "toggle"))
+        else if(!colinkStrcmp(startup->valuestring, "toggle"))
             startup_sta = COLINK_LIGHT_STARTUP_TOGGLE;
 
         ln_kv_set((const char *)DEVICE_COLINK_LIGHT_STARTUP, (void *)(&startup_sta), sizeof(startup_sta));

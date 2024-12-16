@@ -145,6 +145,7 @@ static void colink_match_tmr_cb(void *arg)
             strcpy(get_colink_wifi_handle()->pwd_buf(), colinkInfoCopy.password);
             coLinkSetDeviceMode(DEVICE_MODE_START);
             OS_SemaphoreRelease(&get_colink_wifi_handle()->ConnectApSemaphore);
+            colink_light_msg_send(COLINK_LIGHT_MSG_UPDATE, NULL, 0);
         }
         else
         {
