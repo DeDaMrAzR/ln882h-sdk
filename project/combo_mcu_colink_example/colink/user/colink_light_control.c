@@ -405,7 +405,7 @@ static void colink_light_app_task_entry(void *params)
 {
     LN_UNUSED(params);
     colink_light_msg_t msg;
-    int startup_sta = COLINK_LIGHT_STARTUP_OFF;
+    int startup_sta = COLINK_LIGHT_STARTUP_ON;
     int r_len;
 
     if (ln_kv_has_key(DEVICE_COLINK_LIGHT_STARTUP))
@@ -490,6 +490,14 @@ static void colink_light_app_task_entry(void *params)
 
                 case COLINK_LIGHT_MSG_WIFI_CONN:
                 case COLINK_LIGHT_MSG_CLOUD_CONN:
+                    break;
+
+                case COLINK_LIGHT_MSG_UPDATE_START:
+                    //coolkitLightSetOnoff(0);
+                    break;
+
+                case COLINK_LIGHT_MSG_UPDATE_STOP:
+                    //coolkitLightSetOnoff(light_state_p.on_off);
                     break;
 
                 case COLINK_LIGHT_MSG_FACTORY_ENTER:

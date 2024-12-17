@@ -19,6 +19,7 @@
 
 #include "colink_lan.h"
 #include "colink_json_parse.h"
+#include "colink_upgrade.h"
 
 #define MDNS_TXT_ITEM_LENGTH                128
 #define MDNS_XCRYPT_LEN                     64
@@ -104,6 +105,8 @@ err_t httpd_post_receive_data(void *connection, struct pbuf *p)
     {
         // POST数据已经接收完毕 则处理
         LOG(LOG_LVL_INFO, "httpd_post_receive_data:%d\r\n%s\r\n", p_lan->http_post_payload_len, p_lan->http_post_payload);
+        if(colinkGetUpgradeState())
+            return ERR_OK;
         colink_lan_json_parse(p_lan->http_post_payload);
     }
     return ERR_OK;
@@ -119,6 +122,8 @@ static u16_t ln_ssi_handler(const char *ssi_tag_name, char *pcInsert, int iInser
 {
     int len;
     LOG(LOG_LVL_INFO, "ln_ssi_handler\r\n");
+    if(colinkGetUpgradeState())
+        return 0;
     // 注: 不要直接返回snprintf函数的返回值
     // 当iInsertLen空间不够时snprintf返回的是欲写入的字符个数，不是真正写入的个数
     if (strcmp(ssi_tag_name, "data") == 0) {

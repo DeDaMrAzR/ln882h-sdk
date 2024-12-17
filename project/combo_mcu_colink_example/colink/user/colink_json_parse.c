@@ -154,7 +154,7 @@ static int colink_app_set_lightScenes(cJSON *obj)
 static int colink_app_set_config(cJSON *obj)
 {
     cJSON *startup = NULL;
-    int startup_sta = COLINK_LIGHT_STARTUP_OFF;
+    int startup_sta = COLINK_LIGHT_STARTUP_ON;
 
     bool find = false;
 
@@ -297,6 +297,53 @@ int colink_fw_ver_json_packet(char **data)
 
     return 0;
 }
+
+int colink_startup_json_packet(char **data)
+{
+    cJSON *root = NULL;
+    int startup_sta = COLINK_LIGHT_STARTUP_ON;
+    int r_len;
+
+    if (ln_kv_has_key(DEVICE_COLINK_LIGHT_STARTUP))
+    {
+        ln_kv_get((const char *)DEVICE_COLINK_LIGHT_STARTUP, (void *)(&startup_sta), sizeof(startup_sta), &r_len);
+    }
+    if(startup_sta < 0 || startup_sta > COLINK_LIGHT_STARTUP_TOGGLE)
+        return -1;
+
+    root = cJSON_CreateObject();
+    if (!root)
+    {
+        Log_e("cJSON_PrintUnformatted failed");
+        cJSON_Delete(root);
+        return -1;
+    }
+
+    switch(startup_sta)
+    {
+        case COLINK_LIGHT_STARTUP_ON:
+            cJSON_AddStringToObject(root, "startup", "on");
+            break;
+        case COLINK_LIGHT_STARTUP_OFF:
+            cJSON_AddStringToObject(root, "startup", "off");
+            break;
+        case COLINK_LIGHT_STARTUP_STAY:
+            cJSON_AddStringToObject(root, "startup", "stay");
+            break;
+        case COLINK_LIGHT_STARTUP_TOGGLE:
+            cJSON_AddStringToObject(root, "startup", "toggle");
+            break;
+    }
+
+    *data = cJSON_PrintUnformatted(root);
+
+    Log_e("json packet [%s]", *data);
+
+    cJSON_Delete(root);
+
+    return 0;
+}
+
 
 int colink_light_json_packet(char **data)
 {
@@ -519,7 +566,7 @@ int colink_lan_json_parse(char *data)
     } else if(strstr(p_lan->uri, "identify")) {
         colink_light_msg_send(COLINK_LIGHT_MSG_RHYTHM_IDENTIFY, NULL, 0);
     } else if(strstr(p_lan->uri, "startup")) {
-        int startup_sta = COLINK_LIGHT_STARTUP_OFF;
+        int startup_sta = COLINK_LIGHT_STARTUP_ON;
         if(strstr(data_payload_decrypt, "off"))
             startup_sta = COLINK_LIGHT_STARTUP_OFF;
         else if(strstr(data_payload_decrypt, "on"))

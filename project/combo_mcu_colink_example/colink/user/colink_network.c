@@ -36,6 +36,8 @@ static void colinkRecvUpdate(char* data)
 {
     os_printf("colinkRecvUpdate\r\n");
 
+    if(colinkGetUpgradeState())
+        return;
     colink_net_json_parse(data);
 }
 
@@ -63,6 +65,7 @@ static void colinkNotifyDevStatus(int32_t status)
     {
         char *fw_ver = NULL;
         char *light = NULL;
+        char *startup = NULL;
 
         colink_light_msg_send(COLINK_LIGHT_MSG_CLOUD_CONN, NULL, 0);
 
@@ -72,6 +75,13 @@ static void colinkNotifyDevStatus(int32_t status)
         {
             colinkSendUpdate(fw_ver);
             OS_Free(fw_ver);
+        }
+
+        colink_startup_json_packet(&startup);
+        if(startup)
+        {
+            colinkSendUpdate(startup);
+            OS_Free(startup);
         }
 
         //send light status

@@ -1,17 +1,20 @@
-#include "colink_global.h"
-#include "colink_define.h"
 #include "FreeRTOS.h"
 #include "task.h"
 #include "lwip/sockets.h"
 #include "ln_types.h"
 #include "mbedtls/sha256.h"
-#include "colink_profile.h"
-#include "colink_error.h"
+
 #include <string.h>
 
 #include "utils/debug/log.h"
 
+#include "colink_global.h"
+#include "colink_define.h"
+#include "colink_profile.h"
+#include "colink_error.h"
 #include "colink_ota_driver_port.h"
+#include "colink_upgrade.h"
+#include "colink_light_control.h"
 
 
 #define IOTGO_UPGRADE_BIN1_START_SECTOR (0x01)
@@ -28,6 +31,7 @@ typedef struct
 static OTAFileInfo ota_file_info;
 static uint32_t sector_start = 0;
 static char upgrade_seq[20] = "";
+static int colink_upgrade_state = COLINK_UPGRADE_IDLE;
 
 static void iotgoUpgradeModeStart(void)//
 {
@@ -69,6 +73,7 @@ static bool getServerInfo(char *url, char *ip, uint16_t *port, char *path)//
 
 static void colinkUpgradeResCbk(int res)
 {
+    colinkSetUpgradeState(COLINK_UPGRADE_IDLE);
     colinkUpgradeRes(res, upgrade_seq);
 }
 
@@ -118,6 +123,7 @@ void colinkUpgradeRequest(char *new_ver, ColinkOtaInfo file_list[], uint8_t file
         }
     }
     ota_file_info.cbk = colinkUpgradeResCbk;
+    colinkSetUpgradeState(COLINK_UPGRADE_RUNING);
 
     os_printf("version=[%s]\r\n", ota_file_info.version);
     os_printf("ip=[%s]\r\n", ota_file_info.ip);
@@ -126,7 +132,22 @@ void colinkUpgradeRequest(char *new_ver, ColinkOtaInfo file_list[], uint8_t file
     os_printf("port=[%d]\r\n", ota_file_info.port);
     os_printf("length=[%d]\r\n", ota_file_info.file_length);
     os_printf("start download sector is %d\n", sector_start);
-	
+
     iotgoUpgradeModeStart();
+}
+
+void colinkSetUpgradeState(int state)
+{
+    if(COLINK_UPGRADE_IDLE != state)
+        colink_light_msg_send(COLINK_LIGHT_MSG_UPDATE_START, NULL, 0);
+    else
+        colink_light_msg_send(COLINK_LIGHT_MSG_UPDATE_STOP, NULL, 0);
+
+    colink_upgrade_state = state;
+}
+
+int colinkGetUpgradeState(void)
+{
+    return colink_upgrade_state;
 }
 

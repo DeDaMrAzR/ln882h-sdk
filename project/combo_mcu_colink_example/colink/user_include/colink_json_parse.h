@@ -3,6 +3,7 @@
 
 
 int colink_fw_ver_json_packet(char **data);
+int colink_startup_json_packet(char **data);
 int colink_light_json_packet(char **data);
 int colink_net_json_parse(char *data);
 int colink_lan_json_packet(char **data);
