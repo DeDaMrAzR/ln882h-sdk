@@ -59,6 +59,10 @@ static void colinkNotifyDevStatus(int32_t status)
     if (status == DEVICE_BE_DELETED)
     {
         colink_light_tmr_factory_reset();
+        if (ln_kv_has_key(DEVICE_COLINK_LIGHT_STARTUP))
+        {
+            ln_kv_del((const char *)DEVICE_COLINK_LIGHT_STARTUP);
+        }
         get_colink_mcu_handle()->reset_factory();
     }
     else if(status == DEVICE_ONLINE)

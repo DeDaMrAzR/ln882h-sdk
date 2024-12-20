@@ -416,13 +416,20 @@ ln_at_err_t colink_at_get_wifi(const char *name)
     char ip_str[16] = {0};
     tcpip_ip_info_t  ip_info = {0};
 
-    p_fact->rssi = p_fact->get_rssi(p_fact->ssid);
+    //p_fact->rssi = p_fact->get_rssi(p_fact->ssid);
 
-    if(!p_fact->ip_got || 0x7f == p_fact->rssi)
+    if(0x7f == p_fact->rssi)
         goto __exit;
 
-    netdev_get_ip_info(netdev_get_active(), &ip_info);
-    inet_ntop(AF_INET, &ip_info.ip, ip_str, sizeof(ip_str));
+    if(p_fact->ip_got)
+    {
+        netdev_get_ip_info(netdev_get_active(), &ip_info);
+        inet_ntop(AF_INET, &ip_info.ip, ip_str, sizeof(ip_str));
+    }
+    else
+    {
+        strcpy(ip_str, "192.168.1.1");
+    }
 
     ln_at_printf("AT+WIFI=3,%s,%d,%d\r\n", ip_str, p_fact->rssi, p_fact->conn_time_count);
 

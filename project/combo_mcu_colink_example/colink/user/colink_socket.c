@@ -460,6 +460,7 @@ int32_t colinkTcpSslState(int32_t fd)
     int tcp_fd = ((mbedtls_net_context*)(pssl->p_bio))->fd;
     int ret;
 
+    Log_i("colinkTcpState tcp_fd=%d", tcp_fd);
     if (tcp_fd < 0 || NULL == pssl)
     {
         return COLINK_TCP_ARG_INVALID;

@@ -484,6 +484,8 @@ static void colink_light_app_task_entry(void *params)
                     break;
 
                 case COLINK_LIGHT_MSG_PAIR_SUCCESS:
+                    int startup_sta = COLINK_LIGHT_STARTUP_ON;
+                    ln_kv_set((const char *)DEVICE_COLINK_LIGHT_STARTUP, (void *)(&startup_sta), sizeof(startup_sta));
                     coolkitLightSetWhiteMode(100, 0);
                     coolkitLightGetState(&light_state_p);
                     break;

@@ -17,7 +17,7 @@
 #include "colink_wifi_driver_port.h"
 
 
-#define DEFAULT_SCAN_TIMES       (4)
+#define DEFAULT_SCAN_TIMES       (3)
 #define SCAN_TIMEOUT             (1500)
 
 const char g_fac_tst_ssid[] = "8DB0839D";
@@ -204,7 +204,7 @@ static int colink_factory_test_wifi_conn(char *ssid_p, char *pwd_p)
 {
     wifi_mode_t mode;
     sta_ps_mode_t ps_mode;
-    wifi_scan_cfg_t scan_cfg = {0};
+    wifi_scan_cfg_t scan_cfg = {0, WIFI_SCAN_TYPE_ACTIVE, 20};
     wifi_sta_connect_t conn = {0};
     uint8_t psk_value[40] = {0x0};
     uint8_t mac_addr[MAC_ADDRESS_LEN] = {0};
@@ -247,7 +247,7 @@ static int colink_factory_test_wifi_conn(char *ssid_p, char *pwd_p)
 
     netdev_set_mac_addr(NETIF_IDX_STA, mac_addr);
     netdev_set_active(NETIF_IDX_STA);
-    wifi_sta_start(mac_addr, ps_mode);
+    wifi_sta_start(mac_addr, WIFI_NO_POWERSAVE);
     wifi_manager_reg_event_callback(WIFI_MGR_EVENT_STA_CONNECT_FAILED, &colink_factory_test_connect_failed_cb);
 
     if (wifi_sta_connect_v2(&conn, &scan_cfg, 30) != 0)
@@ -340,6 +340,10 @@ static int colink_factory_check_enter(void)
         if(p_fact->enable)
             return 0;
     }
+    OS_MsDelay(200);//wait mcu cmd
+    if(p_fact->enable)
+        return 0;
+
     for(int i=0;i<3;i++) {
         OS_MsDelay(20);
         if(!p_fact->enable)
@@ -365,27 +369,33 @@ static void colink_factory_test_task(void *params)
 
     p_fact->ip_got = 0;
 
+    get_colink_wifi_handle()->init_sta();
+
+    while(1)
+    {
+        p_fact->rssi = colink_factory_test_get_ap_rssi(p_fact->ssid);
+        //ln_at_printf("scan rssi %d\r\n", p_fact->rssi);
+        if(0x7f != p_fact->rssi && p_fact->rssi >= p_fact->rssi_thd)
+            break;
+    }
+    LOG(LOG_LVL_INFO, "connected test ap rssi %d\r\n", p_fact->rssi);
+    get_colink_wifi_handle()->stop();
+
     while(1)
     {
         colink_factory_test_wifi_conn(p_fact->ssid, p_fact->pwd);
         LOG(LOG_LVL_INFO, "factory test wait ip...\r\n");
-        for(int i=0;i<20;i++) {
+        for(int i=0;i<40;i++) {
             if(p_fact->ip_got = netdev_got_ip())
                 break;
-            OS_Delay(1);
+            OS_MsDelay(500);
         }
         if(p_fact->ip_got)
             break;
     }
+    //ln_at_printf("ap connected\r\n");
     LOG(LOG_LVL_INFO, "connected test ap\r\n");
-    /*while(1)
-    {
-        p_fact->rssi = colink_factory_test_get_ap_rssi(p_fact->ssid);
-        if(0x7f != p_fact->rssi)
-            break;
-    }
-    LOG(LOG_LVL_INFO, "connected test ap rssi %d\r\n", p_fact->rssi);
-    p_fact->conn_time_count = 2;*/
+
     p_fact->conn_time_count = 0;
 
     while(1)
