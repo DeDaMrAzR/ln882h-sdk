@@ -355,11 +355,11 @@ int32_t colinkTcpSslConnect(const char* dst, uint16_t port)
 #endif
 
     mbedtls_ssl_conf_rng(&conf, mbedtls_ctr_drbg_random, &ctr_drbg);
-  
+
     mbedtls_ssl_conf_read_timeout(&conf, 0);
-    
+
     //mbedtls_ssl_conf_dbg( &conf, my_debug, stdout );
-    
+
     if ((ret = mbedtls_ssl_setup(&ssl, &conf)) != 0)
     {
         mbedtls_printf("mbedtls_ssl_setup returned -0x%x\n\n", -ret);
@@ -397,6 +397,33 @@ int32_t colinkTcpSslConnect(const char* dst, uint16_t port)
         return COLINK_TCP_CREATE_CONNECT_ERR;
     }
 
+#if 1
+    int keepalive = 1;
+    int keepidle = 30;
+    int keepintvl = 5;
+    int keepcnt = 3;
+   // 设置TCP保活的空闲时间和探测频率
+    if (setsockopt(server_fd.fd, SOL_SOCKET, SO_KEEPALIVE, &keepalive, sizeof(keepalive)) != 0) {
+        close(server_fd.fd);
+        Log_e("ssl set SO_KEEPALIVE failed");
+        return COLINK_TCP_CREATE_CONNECT_ERR;
+    }
+    if (setsockopt(server_fd.fd, IPPROTO_TCP, TCP_KEEPIDLE, &keepidle, sizeof(keepidle)) != 0) {
+        close(server_fd.fd);
+        Log_e("ssl set TCP_KEEPIDLE failed");
+        return COLINK_TCP_CREATE_CONNECT_ERR;
+    }
+    if (setsockopt(server_fd.fd, IPPROTO_TCP, TCP_KEEPINTVL, &keepintvl, sizeof(keepintvl)) != 0) {
+        close(server_fd.fd);
+        Log_e("ssl set TCP_KEEPINTVL failed");
+        return COLINK_TCP_CREATE_CONNECT_ERR;
+    }
+    if (setsockopt(server_fd.fd, IPPROTO_TCP, TCP_KEEPCNT, &keepcnt, sizeof(keepcnt)) != 0) {
+        close(server_fd.fd);
+        Log_e("ssl set TCP_KEEPCNT failed");
+        return COLINK_TCP_CREATE_CONNECT_ERR;
+    }
+#endif
     memset(&servaddr, 0, sizeof(struct sockaddr_in));
     servaddr.sin_family = AF_INET;
     servaddr.sin_addr.s_addr = inet_addr(dst);
@@ -546,7 +573,7 @@ int32_t colinkTcpSslSend(int32_t fd, const uint8_t* buf, uint16_t len)
     }
 
     ret = mbedtls_ssl_write(pssl, buf, len);
-    
+    Log_i("colinkTcpSslsend error ret = %d", ret);
     if(ret > 0)
     {
         return ret;
@@ -557,7 +584,6 @@ int32_t colinkTcpSslSend(int32_t fd, const uint8_t* buf, uint16_t len)
     }
     else
     {
-        Log_i("colinkTcpSslsend error ret = 0X%X", -ret);
         return COLINK_TCP_SEND_ERR;
     }
 }
@@ -588,7 +614,6 @@ int32_t colinkTcpSslRead(int32_t fd, uint8_t* buf, uint16_t len)
         return COLINK_TCP_READ_ERR;
     }
 }
-
 #endif /**< #if defined(COLINK_SSL) */
 
 int32_t colinkTcpRead(int32_t fd, uint8_t* buf, uint16_t len)

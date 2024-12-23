@@ -195,7 +195,7 @@ static bool colink_get_id_info(void)
 #ifdef COLINK_DEVELOP_MODE
     if(has_apikey && has_devid)
 #else
-    if(has_apikey && has_devid && has_model && has_uiid && has_chipid)
+    if(has_apikey && has_devid && has_model && has_uiid)
 #endif
     {
         size_t r_len = 0;
@@ -219,12 +219,28 @@ static bool colink_get_id_info(void)
         strcpy(p_xcrypt->colinkChipid, COLINK_TEST_CHIPID);
         ln_kv_set((const char *)DEVICE_COLINK_MODEL, (void *)(p_xcrypt->colinkModel), COLINK_MODEL_LEN);
         ln_kv_set((const char *)DEVICE_COLINK_UIID, (void *)(&p_xcrypt->colinkUiid), sizeof(int));
-        ln_kv_set((const char *)DEVICE_COLINK_CHIPID, (void *)(p_xcrypt->colinkChipid), strlen(p_xcrypt->colinkChipid) + 1);
+        ln_kv_set((const char *)DEVICE_COLINK_CHIPID, (void *)(p_xcrypt->colinkChipid), COLINK_CHIPID_LEN);
 #else
         ln_kv_get((const char *)DEVICE_COLINK_MODEL, (void *)(p_xcrypt->colinkModel), COLINK_MODEL_LEN, &r_len);
         ln_kv_get((const char *)DEVICE_COLINK_UIID, (void *)(&p_xcrypt->colinkUiid), sizeof(int), &r_len);
-        ln_kv_get((const char *)DEVICE_COLINK_CHIPID, (void *)(p_xcrypt->colinkChipid), COLINK_CHIPID_LEN, &r_len);
+
+        if(has_chipid)
+        {
+            ln_kv_get((const char *)DEVICE_COLINK_CHIPID, (void *)(p_xcrypt->colinkChipid), COLINK_CHIPID_LEN, &r_len);
+        }
+        else
+        {
+            uint8_t colink_chip_id[16];
+
+            hal_flash_read_unique_id(colink_chip_id);
+            for(int i=0;i<16;i++) {
+                sprintf(&p_xcrypt->colinkChipid[i*2], "%02x", colink_chip_id[i]);
+            }
+            p_xcrypt->colinkChipid[32] = '\0';
+            ln_kv_set((const char *)DEVICE_COLINK_CHIPID, (void *)(p_xcrypt->colinkChipid), COLINK_CHIPID_LEN);
+        }
 #endif
+
         Log_i("colinkModel: %s", p_xcrypt->colinkModel);
         Log_i("colinkUiid: %d", p_xcrypt->colinkUiid);
         Log_i("ChipID: %s", p_xcrypt->colinkChipid);

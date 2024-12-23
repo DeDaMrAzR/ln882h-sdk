@@ -30,23 +30,24 @@ int32_t colinkNetworkState(int32_t* state)
 uint32_t colinkRand(void)
 {
     uint32_t val = 0;
+
+#if 0
     trng_init_t_def initStruct;
-	memset(&initStruct,0,sizeof(initStruct));
-	
-	initStruct.trng_fast_mode_en_status = TRNG_FAST_MODE_DIS;
+    memset(&initStruct,0,sizeof(initStruct));
+
+    initStruct.trng_fast_mode_en_status = TRNG_FAST_MODE_DIS;
     initStruct.trng_gap = 10;
-	
-	hal_trng_init(TRNG_BASE,&initStruct);
-    
+    hal_trng_init(TRNG_BASE,&initStruct);
     hal_trng_en(TRNG_BASE,HAL_ENABLE);
-    
+
     while(hal_trng_get_en_status(TRNG_BASE) == 1);
     while(hal_trng_get_it_flag(TRNG_BASE,TRNG_IT_FLAG_TRNG_DONE) == 0)
-
 
     val = hal_trng_get_data_0_31(TRNG_BASE);
 
     hal_trng_en(TRNG_BASE,HAL_DISABLE);
+#endif
+    val = rand() & 0xffff;
 
     return val;
 }

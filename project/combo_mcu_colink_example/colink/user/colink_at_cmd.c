@@ -87,26 +87,26 @@ ln_at_err_t colink_at_get_chip_id(const char *name)
 {
     LN_UNUSED(name);
     uint8_t colink_chip_id[16];
-#if 0
+#if 1
     uint8_t chip_id_str[33];
 
-    hal_flash_read_unique_id(chip_id);
+    hal_flash_read_unique_id(colink_chip_id);
     for(int i=0;i<16;i++) {
-        sprintf(&chip_id_str[i*2], "%02x", chip_id[i]);
+        sprintf(&chip_id_str[i*2], "%02x", colink_chip_id[i]);
     }
     chip_id_str[32] = '\0';
 #else
     uint8_t mac_addr[6] = {0};
     if (0 != sysparam_sta_mac_get(mac_addr))
     {
-        goto __exit;;
+        goto __exit;
     }
     for(int i=0;i<6;i++) {
         sprintf(&colink_chip_id[i*2], "%02x", mac_addr[i]);
     }
     colink_chip_id[12] = '\0';
 #endif
-    ln_at_printf("AT+CHIP_ID=LN882-%s\r\n", colink_chip_id);
+    ln_at_printf("AT+CHIP_ID=LN882-%s\r\n", chip_id_str);
 
     return LN_AT_ERR_NONE;
 __exit:
@@ -337,13 +337,13 @@ static void colink_set_license_rcv_cbk(const char *lic, int len)
     ret = sysparam_softap_mac_update(ap_mac_addr);
     if(ret)
         goto  __exit;
-
+/*
     for(int i=0;i<6;i++) {
         sprintf(&p_xcrypt->colinkChipid[i*2], "%02x", sta_mac_addr[i]);
     }
     p_xcrypt->colinkChipid[12] = '\0';
     ret = ln_kv_set((const char *)DEVICE_COLINK_CHIPID, (void *)(p_xcrypt->colinkChipid), strlen(p_xcrypt->colinkChipid) + 1);
-
+*/
 __exit:
     if(0 == ret)
         ln_at_printf("AT+DATA_WRITE=OK\r\nSHA256=%s\r\n", lic_sha256);

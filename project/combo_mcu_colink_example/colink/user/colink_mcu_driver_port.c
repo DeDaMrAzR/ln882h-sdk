@@ -557,21 +557,21 @@ static void ln_mcu_init(void)
 	//B3 --> 0 
 	gpio_init_t_def B3Config;
     B3Config.dir = GPIO_OUTPUT;
-	B3Config.pin   = GPIO_PIN_3|GPIO_PIN_4;                  
-    B3Config.speed = GPIO_HIGH_SPEED;             
-    B3Config.mode  = GPIO_MODE_DIGITAL;           
-    B3Config.pull  = GPIO_PULL_DOWN;   
-    hal_gpio_init(GPIOB_BASE,&B3Config);  
+	B3Config.pin   = GPIO_PIN_3|GPIO_PIN_4;
+    B3Config.speed = GPIO_HIGH_SPEED;
+    B3Config.mode  = GPIO_MODE_DIGITAL;
+    B3Config.pull  = GPIO_PULL_DOWN;
+    hal_gpio_init(GPIOB_BASE,&B3Config);
 	hal_gpio_pin_set(GPIOB_BASE, GPIO_PIN_3);
 	hal_gpio_pin_set(GPIOB_BASE, GPIO_PIN_4);
 //	gpio_init_t_def B4Config;
 //    B3Config.dir = GPIO_OUTPUT;
-//	B3Config.pin   = GPIO_PIN_4;                  
-//    B3Config.speed = GPIO_HIGH_SPEED;             
-//    B3Config.mode  = GPIO_MODE_DIGITAL;           
-//    B3Config.pull  = GPIO_PULL_UP;   
-//    hal_gpio_init(GPIOB_BASE,&B4Config);  
-//	hal_gpio_pin_set(GPIOB_BASE, GPIO_PIN_4);
+//    B3Config.pin   = GPIO_PIN_4;
+//    B3Config.speed = GPIO_HIGH_SPEED;
+//    B3Config.mode  = GPIO_MODE_DIGITAL;
+//    B3Config.pull  = GPIO_PULL_UP;
+//    hal_gpio_init(GPIOB_BASE,&B4Config);
+//  hal_gpio_pin_set(GPIOB_BASE, GPIO_PIN_4);
 	
 	//init tmr
     ln_start_key_scan();
@@ -579,7 +579,7 @@ static void ln_mcu_init(void)
 	
 	//init wdt
 	ln_wdt_init();
-   p_mcu_drv->check_reset_result = p_mcu_drv->check_reset(MATCH_MODE_CHANGE_THLD_TIMES);
+    p_mcu_drv->check_reset_result = p_mcu_drv->check_reset(MATCH_MODE_CHANGE_THLD_TIMES);
 
 	//set colink mode
 	coLinkSetDeviceMode(DEVICE_MODE_START);
