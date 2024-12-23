@@ -4,8 +4,9 @@
 enum {
     COLINK_MDEV_TEST_NULL           = 0,
     COLINK_MDEV_TEST1               = 1UL << (0),
-    COLINK_MDEV_TEST2               = 1UL << (1),
-    COLINK_MDEV_TEST_RSSI_LOW      = 1UL << (2),
+    COLINK_MDEV_TEST1_RSSI_LOW      = 1UL << (1),
+    COLINK_MDEV_TEST2               = 1UL << (2),
+    COLINK_MDEV_TEST2_RSSI_LOW      = 1UL << (3),
 };
 
 struct mdev_config_t {
