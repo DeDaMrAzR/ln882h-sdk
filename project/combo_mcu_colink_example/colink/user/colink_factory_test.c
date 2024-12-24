@@ -267,7 +267,7 @@ static void colink_mdev_tmr_cb(void *arg)
     g_mdev_cfg.age_test_timer++;
     LOG(LOG_LVL_INFO, "age_test_timer %d...\r\n", g_mdev_cfg.age_test_timer);
 
-    if(g_mdev_cfg.age_test_timer >= 2*60) {
+    if(g_mdev_cfg.age_test_timer == 2*60) {
         g_mdev_cfg.age_test_en = 1;
     } else if(g_mdev_cfg.age_test_timer > (51*60)) {
         g_mdev_cfg.process1_finished = 1;
