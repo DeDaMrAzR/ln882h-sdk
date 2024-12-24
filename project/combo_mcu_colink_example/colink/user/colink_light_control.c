@@ -501,6 +501,10 @@ static void colink_light_app_task_entry(void *params)
                 case COLINK_LIGHT_MSG_UPDATE_STOP:
                     //coolkitLightSetOnoff(light_state_p.on_off);
                     break;
+                case COLINK_LIGHT_MSG_UPDATE_FINISH:
+                    //coolkitLghtDeinit();
+                    coolkitLightSetOnoff(0);
+                    break;
 
                 case COLINK_LIGHT_MSG_FACTORY_ENTER:
                     coolkitLightEnterFactoryMode();

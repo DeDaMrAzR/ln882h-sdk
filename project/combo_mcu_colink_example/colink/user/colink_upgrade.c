@@ -73,7 +73,11 @@ static bool getServerInfo(char *url, char *ip, uint16_t *port, char *path)//
 
 static void colinkUpgradeResCbk(int res)
 {
-    colinkSetUpgradeState(COLINK_UPGRADE_IDLE);
+    if(!res)
+        colinkSetUpgradeState(COLINK_UPGRADE_FINISH);
+    else
+        colinkSetUpgradeState(COLINK_UPGRADE_IDLE);
+
     colinkUpgradeRes(res, upgrade_seq);
 }
 
@@ -138,10 +142,12 @@ void colinkUpgradeRequest(char *new_ver, ColinkOtaInfo file_list[], uint8_t file
 
 void colinkSetUpgradeState(int state)
 {
-    if(COLINK_UPGRADE_IDLE != state)
+    if(COLINK_UPGRADE_RUNING == state)
         colink_light_msg_send(COLINK_LIGHT_MSG_UPDATE_START, NULL, 0);
-    else
+    else if(COLINK_UPGRADE_IDLE == state)
         colink_light_msg_send(COLINK_LIGHT_MSG_UPDATE_STOP, NULL, 0);
+    else if(COLINK_UPGRADE_FINISH == state)
+        colink_light_msg_send(COLINK_LIGHT_MSG_UPDATE_FINISH, NULL, 0);
 
     colink_upgrade_state = state;
 }
