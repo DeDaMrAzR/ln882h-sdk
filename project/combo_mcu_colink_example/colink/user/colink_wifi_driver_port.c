@@ -76,7 +76,7 @@ static void ln_reset_wifi_connect_info()
 	
 	pWifi->apListCnt = 0;
 	memset(pWifi->apList, NULL, sizeof(pWifi->apList));
-	
+
 	//init semaphore
 	if (OS_SemaphoreCreateBinary(&pWifi->GetIpSemaphore) != OS_OK
 		|| OS_SemaphoreCreateBinary(&pWifi->ConnectApSemaphore) != OS_OK) {

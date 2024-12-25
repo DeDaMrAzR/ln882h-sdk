@@ -208,6 +208,7 @@ static bool colink_get_id_info(void)
         strcat(p_xcrypt->colinkBleName, (char*)p_xcrypt->colinkId);
         strcpy(p_xcrypt->colinkSoftapName, SOFTAP_NAME_PRE);
         strcat(p_xcrypt->colinkSoftapName, (char*)p_xcrypt->colinkId);
+        ln_kv_ble_name_update(p_xcrypt->colinkBleName, strlen(p_xcrypt->colinkBleName));
 
         ln_kv_get((const char *)DEVICE_COLINK_APIKEY, (void *)(p_xcrypt->colinkApikey), COLINK_APIKEY_LEN, &r_len);
 
@@ -300,6 +301,7 @@ static bool colink_get_id_info(void)
         strcat(p_xcrypt->colinkBleName, (char*)p_xcrypt->colinkId);
         strcpy(p_xcrypt->colinkSoftapName, SOFTAP_NAME_PRE);
         strcat(p_xcrypt->colinkSoftapName, (char*)p_xcrypt->colinkId);
+        ln_kv_ble_name_update(p_xcrypt->colinkBleName, strlen(p_xcrypt->colinkBleName));
         return true;
 #else
         return false;
@@ -496,5 +498,7 @@ static void colink_connect_ap(void *pDta)
 
 static void colink_start()
 {
+    Log_i("colink_start ... ");
     colink_start_fsm(get_colink_fsm(), COLINK_EVENT_INIT, NULL);
+    Log_i("colink_start end... ");
 }

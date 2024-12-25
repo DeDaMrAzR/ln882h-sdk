@@ -402,6 +402,20 @@ static int ln_gap_peer_version_ind_handler(ke_msg_id_t const msgid,
     return (KE_MSG_CONSUMED);
 }
 
+static int gapc_con_rssi_ind_handler(ke_msg_id_t const msgid,
+                                     void const *param,
+                                     ke_task_id_t const dest_id,
+                                     ke_task_id_t const src_id)
+{
+    struct gapc_con_rssi_ind *p_param = (struct gapc_con_rssi_ind *)param;
+    uint8_t conidx = KE_IDX_GET(src_id);
+
+    LOG(LOG_LVL_TRACE,"gapc_con_rssi_ind_handler conidx=0x%x,%d\r\n",conidx, p_param->rssi);
+
+    return (KE_MSG_CONSUMED);
+}
+
+
 static int ln_gap_local_bdaddr_ind_handler(ke_msg_id_t const msgid,
         void const *param,
         ke_task_id_t const dest_id,
@@ -473,7 +487,7 @@ struct ke_msg_handler app_gap_general_msg_tab[] =
     //{GAPC_PEER_ATT_INFO_IND,       gapc_peer_att_info_ind_handler},
     {GAPC_PEER_VERSION_IND,          ln_gap_peer_version_ind_handler},
     //{GAPC_PEER_FEATURES_IND,       gapc_peer_features_ind_handler},
-    //{GAPC_CON_RSSI_IND,            gapc_con_rssi_ind_handler},
+    {GAPC_CON_RSSI_IND,              gapc_con_rssi_ind_handler},
     //{GAPC_CON_CHANNEL_MAP_IND,     gapc_con_channel_map_ind_handler},
     //{GAPC_LE_PHY_IND,              gapc_le_phy_ind_handler},
     //{GAPC_CHAN_SEL_ALGO_IND,       gapc_chan_sel_algo_ind_handler},

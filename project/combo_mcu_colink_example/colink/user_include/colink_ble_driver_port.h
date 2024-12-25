@@ -76,6 +76,8 @@ typedef struct
 	uint8_t *pAuthSrcCode;
 	uint8_t *iv;
 
+    uint8_t hidden_ap;
+
 	uint8_t bleConidx;
 	uint16_t bleHandle;
 	

@@ -78,6 +78,16 @@ int ln_kv_ble_name_store(const uint8_t *name, uint16_t name_len)
     g_bt_name.name_len = name_len;
     return btparam_store(KV_SYSPARAM_BLE_NAME, (void *)&g_bt_name, sizeof(kv_name_info_t));
 }
+int ln_kv_ble_name_update(const uint8_t *name, uint16_t name_len)
+{
+    memset(&g_bt_name, 0, sizeof(kv_name_info_t));
+    if(name_len > BLE_DEV_NAME_MAX_LEN)
+        name_len = BLE_DEV_NAME_MAX_LEN;
+    memcpy(g_bt_name.name, name, name_len);
+    g_bt_name.name_len = name_len;
+    return 0;
+}
+
 
 static int ln_kv_ble_name_load(void)
 {

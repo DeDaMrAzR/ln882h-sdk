@@ -441,6 +441,7 @@ static void colink_ble_connect_response(void *pDta)
         OS_Free(pPwd);
     }
     Log_i("ssid == %s  pwd == %s", pWifi->ssid_buf(), pWifi->pwd_buf());
+    p->hidden_ap = 1;
 
     //release connect
     OS_SemaphoreRelease(&pWifi->ConnectApSemaphore);
@@ -481,6 +482,12 @@ static void colink_ble_get_ip_response(void *pDta)
     uint8_t bssid[8 + 1] = {0};
     COLINK_BLE_DRIVER_ADAPTER* p = get_colink_ble_handle();
     struct netif *nif = (struct netif *)pDta;
+
+    if(get_colink_ble_handle()->hidden_ap)
+    {
+        p->hidden_ap = 0;
+        get_colink_ble_handle()->send(COLINK_BLE_CONNECT_RESP, 0x01, NULL, 0);
+    }
 
     //malloc
     totalLen = 1 + 1 + strlen(get_colink_wifi_handle()->ssid_buf()) + 6 + 4 + 4 + 4;

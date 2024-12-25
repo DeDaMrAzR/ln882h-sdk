@@ -384,7 +384,7 @@ int colink_light_json_packet(char **data)
                 mode = &p_state->work;
 
             cJSON_AddNumberToObject(light_mode, "br", mode->br);
-            cJSON_AddNumberToObject(light_mode, "ct", mode->cw);
+            //cJSON_AddNumberToObject(light_mode, "ct", mode->cw);
             cJSON_AddNumberToObject(light_mode, "r", mode->r);
             cJSON_AddNumberToObject(light_mode, "g", mode->g);
             cJSON_AddNumberToObject(light_mode, "b", mode->b);

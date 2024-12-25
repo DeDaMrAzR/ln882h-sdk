@@ -39,6 +39,7 @@ typedef struct {
 
 
 int             ln_kv_ble_name_store(const uint8_t *name, uint16_t name_len);
+int             ln_kv_ble_name_update(const uint8_t *name, uint16_t name_len);
 uint8_t        *ln_kv_ble_dev_name_get(uint16_t *name_len);
 int             ln_kv_ble_addr_store(ln_bd_addr_t addr);
 ln_bd_addr_t   *ln_kv_ble_pub_addr_get(void);
