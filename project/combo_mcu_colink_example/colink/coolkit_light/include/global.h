@@ -55,7 +55,8 @@
 #define ERROR_CODE_INIIT_FAILED                                 (-1)                            /**< init failed */
 #define ERROR_CODE_INIIT_DRIVER_FAILED                          (-2)                            /**< init failed */
 #define ERROR_CODE_NOT_AGING                                    (-3)                            /**< no in age test mode */
-#define ERROR_CODE_RHYTHM_IDENTIFY_FAILED                       (-4)                            /**< Pulsation function is enabled, instruction recognition failed */
+#define ERROR_CODE_HAD_AGE_PROCESS_1                            (-4)                            /**< process 1 had age */
+#define ERROR_CODE_RHYTHM_IDENTIFY_FAILED                       (-5)                            /**< Pulsation function is enabled, instruction recognition failed */
 #define ERROR_CODE_PARAM_ERROR                                  (-100)                          /**< param error */
 /** @} */
 
