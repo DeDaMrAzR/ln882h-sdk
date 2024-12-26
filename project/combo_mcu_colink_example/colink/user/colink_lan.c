@@ -207,7 +207,7 @@ static int udp_connect(void)
     if(p->udp_port > 0)
     {
         //netdev_get_ip_info(netdev_get_active(), &ip_info);
-        LOG(LOG_LVL_INFO, "udp_port %d\r\n" ,p->udp_port);
+        LOG(LOG_LVL_INFO, "udp %s, %d\r\n" ,p->remote_ip, p->udp_port);
         server.sin_family = AF_INET;
         server.sin_port = htons(p->udp_port);
         server.sin_addr.s_addr = INADDR_ANY;//inet_addr(inet_ntoa(ip_info.ip));//INADDR_ANY;//
@@ -241,7 +241,7 @@ static int udp_read(char *buffer, int len)
 
     addr.sin_family = AF_INET;
     addr.sin_port = htons(p->udp_port);
-    addr.sin_addr.s_addr = INADDR_BROADCAST;//inet_addr(p->remote_ip);
+    addr.sin_addr.s_addr = inet_addr(p->remote_ip);
 
     return recvfrom(p->udp_sock, buffer, len, 0, (struct sockaddr *)(&addr), (socklen_t*)&addr_len);
 }
@@ -291,7 +291,18 @@ static void colink_lan_udp_recv_task(void *params)
             memset(p->udp_rx_buf, 0, MDNS_UDP_BUF_SIZE);
             p->udp_rx_buf_len = 0;
         }
+        else if(bytes_received < 0)
+        {
+            goto __exit;
+        }
     }
+
+__exit:
+    udp_close();
+    OS_MsDelay(10);
+    LN_COLINK_FREE(p->udp_rx_buf);
+    LN_COLINK_FREE(p->udp_tx_buf);
+    OS_ThreadDelete(&p->udp_thread);
 }
 
 static int colink_lan_udp_open(void)
@@ -327,10 +338,9 @@ static int colink_lan_udp_close(void)
     if(p->udp_sock >= 0)
     {
         udp_close();
-        OS_Free(p->udp_rx_buf);
-        p->udp_rx_buf = NULL;
-        OS_Free(p->udp_tx_buf);
-        p->udp_tx_buf = NULL;
+        OS_MsDelay(10);
+        LN_COLINK_FREE(p->udp_rx_buf);
+        LN_COLINK_FREE(p->udp_tx_buf);
         OS_ThreadDelete(&p->udp_thread);
     }
     return 0;

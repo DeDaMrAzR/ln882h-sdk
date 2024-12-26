@@ -35,7 +35,14 @@ extern "C" {
 													memset(addr, val, l);\
 												}while(0)
 																				
-	
+
+#define     LN_COLINK_FREE(addr)    do{\
+                                            if (addr != NULL){\
+                                                OS_Free(addr);\
+                                            }\
+                                            addr = NULL;\
+                                        }while(0)
+
 typedef struct
 {
 	uint8_t colinkId[COLINK_ID_LEN];
