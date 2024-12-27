@@ -601,17 +601,17 @@ int colink_lan_json_parse(char *data)
             //p_lan->udp_open();
             p_lan->rhythm_rid = rid->valueint;
             coolkitLightRhythmStart((uint32_t)token->valueint, rid->valueint);
+            memset(p_lan->cd, 0, sizeof(p_lan->cd));
             colink_lan_msg_send(COLINK_LAN_MSG_UDP_OPEN, NULL, 0);
-            cJSON_Delete(data_base);
         }
         else
         {
             coolkitLightRhythmStop();
             p_lan->rhythm_rid = 0;
             colink_lan_msg_send(COLINK_LAN_MSG_UDP_CLOSE, NULL, 0);
-            colink_light_msg_send(COLINK_LIGHT_MSG_UPDATE, NULL, 0);
             //p_lan->udp_close();
         }
+        cJSON_Delete(data_base);
     }
 
     if(data_payload_decrypt)
@@ -635,6 +635,7 @@ int colink_rhythm_json_parse(char *data)
     int cd_num = 0;
     uint16_t cd_arr[4];
     COLINK_LAN_DRIVER_ADAPTER* p_lan = get_colink_lan_handle();
+    int ret = 0;
 
     LOG(LOG_LVL_INFO, "colink_rhythm_json_parse :%s\r\n", data);
 
@@ -652,7 +653,8 @@ int colink_rhythm_json_parse(char *data)
     if (!rd)
     {
         LOG(LOG_LVL_INFO, "parse json failed\r\n");
-        return -1;
+        ret = -1;
+        goto __exit;
     }
 
     rd_num = cJSON_GetArraySize(rd);
@@ -670,7 +672,10 @@ int colink_rhythm_json_parse(char *data)
             continue;
 
         if(!one_rid_p || !rid ||!cd || 4 != cd_num)
-            return -1;
+        {
+            ret = -1;
+            goto __exit;
+        }
 
         LOG(LOG_LVL_INFO, "cd: ");
         for (int j = 0; j < cd_num; j++)
@@ -679,11 +684,18 @@ int colink_rhythm_json_parse(char *data)
             one_cd_p = cJSON_GetArrayItem(cd, j);
             cd_arr[j] = one_cd_p->valueint;
         }
+        if(cd_arr[0]==p_lan->cd[0] && cd_arr[1]==p_lan->cd[1] && 
+                    cd_arr[2]==p_lan->cd[2] && cd_arr[3]==p_lan->cd[3])
+            continue;
+        else
+            memcpy(p_lan->cd, cd_arr, sizeof(cd_arr));
         LOG(LOG_LVL_INFO, "%d,%d,%d,%d\r\n" , cd_arr[0],cd_arr[1],cd_arr[2],cd_arr[3]);
         coolkitLightRhythmUpdate((uint32_t)token->valueint, rid->valueint, cd_arr);
     }
+
+__exit:
     cJSON_Delete(json_root);
 
-    return 0;
+    return ret;
 }
 

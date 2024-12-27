@@ -20,6 +20,7 @@
 #include "colink_lan.h"
 #include "colink_json_parse.h"
 #include "colink_upgrade.h"
+#include "colink_light_control.h"
 
 #define MDNS_TXT_ITEM_LENGTH                128
 #define MDNS_XCRYPT_LEN                     64
@@ -138,6 +139,7 @@ static u16_t ln_ssi_handler(const char *ssi_tag_name, char *pcInsert, int iInser
             return 0;
         }
         sprintf(pcInsert, "%s", data);
+        OS_Free(data);
     }
 
     return len;
@@ -210,9 +212,23 @@ static int udp_connect(void)
         LOG(LOG_LVL_INFO, "udp %s, %d\r\n" ,p->remote_ip, p->udp_port);
         server.sin_family = AF_INET;
         server.sin_port = htons(p->udp_port);
-        server.sin_addr.s_addr = INADDR_ANY;//inet_addr(inet_ntoa(ip_info.ip));//INADDR_ANY;//
+        server.sin_addr.s_addr = INADDR_ANY;//inet_addr(p->remote_ip);//inet_addr(inet_ntoa(ip_info.ip));
         //bind
         if (bind(p->udp_sock, (struct sockaddr *)&server, sizeof(struct sockaddr_in)) < 0) {
+            closesocket(p->udp_sock);
+            return -1;
+        }
+    }
+
+    if(0 != strcmp(p->remote_ip, "255.255.255.255"))
+    {
+        struct ip_mreq mreq;
+        mreq.imr_multiaddr.s_addr = inet_addr(p->remote_ip); // 组播组地址
+        mreq.imr_interface.s_addr = INADDR_ANY; // 本地接口地址
+        LOG(LOG_LVL_INFO, "IP_ADD_MEMBERSHIP\r\n");
+
+        if (setsockopt(p->udp_sock, IPPROTO_IP, IP_ADD_MEMBERSHIP, (const char *)&mreq, sizeof(mreq)) < 0) {
+            LOG(LOG_LVL_INFO, "setsockopt(IP_ADD_MEMBERSHIP) failed\r\n");
             closesocket(p->udp_sock);
             return -1;
         }
@@ -241,7 +257,7 @@ static int udp_read(char *buffer, int len)
 
     addr.sin_family = AF_INET;
     addr.sin_port = htons(p->udp_port);
-    addr.sin_addr.s_addr = inet_addr(p->remote_ip);
+    addr.sin_addr.s_addr = INADDR_ANY;//inet_addr(p->remote_ip);
 
     return recvfrom(p->udp_sock, buffer, len, 0, (struct sockaddr *)(&addr), (socklen_t*)&addr_len);
 }
@@ -274,13 +290,15 @@ static void colink_lan_udp_recv_task(void *params)
 {
     COLINK_LAN_DRIVER_ADAPTER *p = get_colink_lan_handle();
     int bytes_received = 0;
+    uint8_t rcv_buf[MDNS_UDP_BUF_SIZE];
+    p->udp_rx_buf = rcv_buf;
 
     while (1)
     {
         bytes_received = udp_read(p->udp_rx_buf, MDNS_UDP_BUF_SIZE - p->udp_rx_buf_len-1);
         LOG(LOG_LVL_INFO, "tcp_net_recv_task read len: %d\r\n", bytes_received);
         LOG(LOG_LVL_INFO, "Total:%d; Free:%ld;\r\n", OS_HeapSizeGet(), OS_GetFreeHeapSize());
-        if(bytes_received > 0)
+        if(bytes_received > 0 && p->udp_sock >= 0)
         {
             p->udp_rx_buf_len += bytes_received;
 
@@ -295,14 +313,16 @@ static void colink_lan_udp_recv_task(void *params)
         {
             goto __exit;
         }
+        OS_MsDelay(10);
     }
 
 __exit:
+    LOG(LOG_LVL_INFO, "tcp_net_recv_task err\r\n");
     udp_close();
-    OS_MsDelay(10);
-    LN_COLINK_FREE(p->udp_rx_buf);
-    LN_COLINK_FREE(p->udp_tx_buf);
-    OS_ThreadDelete(&p->udp_thread);
+    //OS_MsDelay(10);
+    //LN_COLINK_FREE(p->udp_rx_buf);
+    //LN_COLINK_FREE(p->udp_tx_buf);
+    //OS_ThreadDelete(&p->udp_thread);
 }
 
 static int colink_lan_udp_open(void)
@@ -319,8 +339,8 @@ static int colink_lan_udp_open(void)
         LOG(LOG_LVL_INFO, "transp_create_link failed");
         return -1;
     }
-    LN_COLINK_MALLOC(p->udp_rx_buf, MDNS_UDP_BUF_SIZE, 0);
-    LN_COLINK_MALLOC(p->udp_tx_buf, MDNS_UDP_BUF_SIZE, 0);
+    //LN_COLINK_MALLOC(p->udp_rx_buf, MDNS_UDP_BUF_SIZE, 0);
+    //LN_COLINK_MALLOC(p->udp_tx_buf, MDNS_UDP_BUF_SIZE, 0);
 
     if (OS_OK != OS_ThreadCreate(&p->udp_thread, "lan_udp", colink_lan_udp_recv_task, NULL, OS_PRIORITY_BELOW_NORMAL, UDP_STACK_STACK_SIZE))
     {
@@ -338,14 +358,15 @@ static int colink_lan_udp_close(void)
     if(p->udp_sock >= 0)
     {
         udp_close();
-        OS_MsDelay(10);
-        LN_COLINK_FREE(p->udp_rx_buf);
-        LN_COLINK_FREE(p->udp_tx_buf);
+        //OS_MsDelay(20);
         OS_ThreadDelete(&p->udp_thread);
+        //OS_MsDelay(20);
+        //LN_COLINK_FREE(p->udp_rx_buf);
+        //LN_COLINK_FREE(p->udp_tx_buf);
+
     }
     return 0;
 }
-
 
 #if LWIP_MDNS_RESPONDER
 
@@ -607,6 +628,8 @@ static void colink_lan_task_entry(void *params)
                 case COLINK_LAN_MSG_UDP_CLOSE:
                 {
                     colink_lan_udp_close();
+                    OS_MsDelay(100);
+                    colink_light_msg_send(COLINK_LIGHT_MSG_UPDATE, NULL, 0);
                 }
                     break;
 

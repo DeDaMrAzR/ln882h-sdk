@@ -974,7 +974,7 @@ static void colink_light_rhythm_task(void *params)
 
 int colink_light_control_init(void)
 {
-    if(OS_OK != OS_ThreadCreate(&g_light_ctl_thread, "ColinkLightAPP", colink_light_app_task_entry, NULL, OS_PRIORITY_BELOW_NORMAL, 6 * 1024))
+    if(OS_OK != OS_ThreadCreate(&g_light_ctl_thread, "ColinkLe", colink_light_app_task_entry, NULL, OS_PRIORITY_BELOW_NORMAL, 6 * 1024))
     {
         LN_ASSERT(1);
     }
