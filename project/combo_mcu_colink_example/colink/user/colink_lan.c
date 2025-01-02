@@ -24,7 +24,7 @@
 
 #define MDNS_TXT_ITEM_LENGTH                128
 #define MDNS_XCRYPT_LEN                     64
-#define MDNS_UDP_BUF_SIZE                   (512)
+#define MDNS_UDP_BUF_SIZE                   (1024)
 
 #define LWIP_HTTPD_POST_MAX_PAYLOAD_LEN     512
 #define LWIP_HTTPD_POST_MAX_URI_LEN         64
@@ -171,7 +171,7 @@ static int colink_http_svr_deinit(void)
 #include "netif/ethernetif.h"
 
 
-#define UDP_STACK_STACK_SIZE            (4*1024)
+#define UDP_STACK_STACK_SIZE            (5*1024)
 #define UDP_READ_TIMEOUT                (5*1000)
 #define UDP_WRITE_TIMEOUT               (5*1000)
 
@@ -313,7 +313,7 @@ static void colink_lan_udp_recv_task(void *params)
         {
             goto __exit;
         }
-        OS_MsDelay(10);
+        OS_MsDelay(5);
     }
 
 __exit:
