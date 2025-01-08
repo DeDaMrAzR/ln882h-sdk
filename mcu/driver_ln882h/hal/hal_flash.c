@@ -105,7 +105,12 @@ static uint8_t hal_flash_update_with_volatile(void)
     uint8_t  buf[10] = {0,};
 
     //1. read flash ID
-    if(hal_flash_read_mid() != TH25Q16HB){
+    cmd = FLASH_READ_ID;
+    buf[0] = 0; // Manufacturer ID
+    buf[1] = 0; // Memory Type (device identification high 8 bit)
+    buf[2] = 0; // Capacity    (device identification low 8 bit)
+    hal_qspi_standard_read_byte(buf, 3, &cmd, sizeof(cmd));
+    if(buf[0] != TH25Q16HB ){
         return 0;
     }
 
@@ -259,6 +264,15 @@ void hal_flash_init(void)
 void hal_flash_deinit(void)
 {
     hal_qspi_deinit();
+}
+
+void hal_flash_reinit(void)
+{
+    GLOBAL_INT_DISABLE();
+    flash_cache_disable();
+    hal_flash_update_with_volatile();
+    flash_cache_init(0);
+    GLOBAL_INT_RESTORE();
 }
 
 /**
