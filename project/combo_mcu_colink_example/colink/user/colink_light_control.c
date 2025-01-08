@@ -523,6 +523,7 @@ static void colink_light_app_task_entry(void *params)
                     break;
 
                 case COLINK_LIGHT_MSG_FACTORY_RSSI_LOW:
+                    //coolkitLightSetHintEffect(LIGHT_EFFECT_RSSI_LOW);
                     coolkitLightAgeTestRssiLow();
                     break;
 

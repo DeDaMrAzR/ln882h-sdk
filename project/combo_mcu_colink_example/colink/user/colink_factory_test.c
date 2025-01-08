@@ -20,8 +20,8 @@
 #define DEFAULT_SCAN_TIMES       (3)
 #define SCAN_TIMEOUT             (1500)
 
-const char g_fac_tst_ssid[] = "8DB0839D";
-const char g_fac_tst_pwd[] = "094FAFE8";
+static char g_fac_tst_ssid[] = "8DB0839D";
+static char g_fac_tst_pwd[] = "094FAFE8";
 static OS_Timer_t g_colink_mdev_timer;
 static struct mdev_config_t g_mdev_cfg = {0};
 
@@ -94,7 +94,7 @@ static int8_t colink_factory_test_get_ap_rssi(char *ssid)
         ln_list_t *list;
         uint8_t node_count = 0;
         ap_info_node_t *pnode;
-        uint8_t test_result = 0;
+        //uint8_t test_result = 0;
 
         wifi_manager_ap_list_update_enable(LN_FALSE);
         wifi_manager_get_ap_list(&list, &node_count);
@@ -164,21 +164,19 @@ static uint8_t colink_factory_test_get_mode(void)
         LN_LIST_FOR_EACH_ENTRY(pnode, ap_info_node_t, list,list)
         {
             ap_info_t *info = &pnode->info;
-            LOG(LOG_LVL_INFO, "Scan ssid:%s\r\n", info->ssid);
+            LOG(LOG_LVL_INFO, "Scan ssid:%s,rssi:%d\r\n", info->ssid, info->rssi);
 
             if(!strncmp(info->ssid, test_ssid1, strlen(test_ssid1)))
             {
-                if(info->rssi > -60)
-                    test_evt |= COLINK_MDEV_TEST1;
-                else
+                test_evt |= COLINK_MDEV_TEST1;
+                if(info->rssi < -60)
                     test_evt |= COLINK_MDEV_TEST1_RSSI_LOW;
             }
 
             if(!strncmp(info->ssid, test_ssid2, strlen(test_ssid2)))
             {
-                if(info->rssi > -60)
-                    test_evt |= COLINK_MDEV_TEST2;
-                else
+                test_evt |= COLINK_MDEV_TEST2;
+                if(info->rssi < -60)
                     test_evt |= COLINK_MDEV_TEST2_RSSI_LOW;
             }
         }
@@ -303,23 +301,34 @@ static int colink_mdev_test_check(void)
             colink_light_msg_send(COLINK_LIGHT_MSG_FACTORY_RSSI_LOW, NULL, 0);
             return 0;
         }*/
+
         if((mdev_mode & COLINK_MDEV_TEST1) && !g_mdev_cfg.process1_finished) {
             LOG(LOG_LVL_INFO, "COLINK_MDEV_TEST1...\r\n");
-            if (OS_OK != OS_TimerCreate(&g_colink_mdev_timer, OS_TIMER_PERIODIC, colink_mdev_tmr_cb, NULL, 1000)) {
-                //Log_e("OS_TimerCreate fail!");
-                while(1);
+            if(mdev_mode & COLINK_MDEV_TEST1_RSSI_LOW)
+            {
+                colink_light_msg_send(COLINK_LIGHT_MSG_FACTORY_RSSI_LOW, NULL, 0);
             }
-            if(g_mdev_cfg.age_test_en) {
-                LOG(LOG_LVL_INFO, "age_test_en...\r\n");
-                colink_light_msg_send(COLINK_LIGHT_MSG_FACTORY_AGE_CONTINUE, NULL, 0);
-            } else {
-                g_mdev_cfg.age_test_timer = 0;
-                colink_light_msg_send(COLINK_LIGHT_MSG_FACTORY_PROCESS1_AND_AGE, NULL, 0);
+            else
+            {
+                if (OS_OK != OS_TimerCreate(&g_colink_mdev_timer, OS_TIMER_PERIODIC, colink_mdev_tmr_cb, NULL, 1000)) {
+                    //Log_e("OS_TimerCreate fail!");
+                    while(1);
+                }
+                if(g_mdev_cfg.age_test_en) {
+                    LOG(LOG_LVL_INFO, "age_test_en...\r\n");
+                    colink_light_msg_send(COLINK_LIGHT_MSG_FACTORY_AGE_CONTINUE, NULL, 0);
+                } else {
+                    g_mdev_cfg.age_test_timer = 0;
+                    colink_light_msg_send(COLINK_LIGHT_MSG_FACTORY_PROCESS1_AND_AGE, NULL, 0);
+                }
+                OS_TimerStart(&g_colink_mdev_timer);
             }
-            OS_TimerStart(&g_colink_mdev_timer);
-        } else if((mdev_mode & COLINK_MDEV_TEST2)) {
+        } else if((mdev_mode & COLINK_MDEV_TEST2) && g_mdev_cfg.process1_finished) {
             LOG(LOG_LVL_INFO, "COLINK_MDEV_TEST2...\r\n");
-            colink_light_msg_send(COLINK_LIGHT_MSG_FACTORY_PROCESS2, NULL, 0);
+            if(mdev_mode & COLINK_MDEV_TEST2_RSSI_LOW)
+                colink_light_msg_send(COLINK_LIGHT_MSG_FACTORY_RSSI_LOW, NULL, 0);
+            else
+                colink_light_msg_send(COLINK_LIGHT_MSG_FACTORY_PROCESS2, NULL, 0);
         } else {
             return 0;
         }
@@ -362,8 +371,8 @@ static int colink_factory_check_enter(void)
 
 static void colink_factory_test_task(void *params)
 {
-    int timeout = 0;
-    int ret = 0;
+    //int timeout = 0;
+    //int ret = 0;
     COLINK_FACTORY_TEST_DRIVER_ADAPTER *p_fact = get_colink_factory_test_handle();
 
     p_fact->ip_got = 0;

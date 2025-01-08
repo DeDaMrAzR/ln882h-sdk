@@ -82,6 +82,8 @@ int colink_light_tmr_load(void)
     Log_e("timer count %d,%d\r\n",light_tmr_list.node_num, num);
 
     colinkFree(timer);
+
+    return 0;
 }
 
 int colink_light_tmr_factory_reset(void)
@@ -115,7 +117,7 @@ int colink_light_tmr_clear(void)
 
 int colink_light_tmr_insert(colink_light_timer *timer)
 {
-    bool find = false;
+    //bool find = false;
 
     /*if(light_tmr_list.node_num > 0)
     {
@@ -146,6 +148,8 @@ int colink_light_tmr_insert(colink_light_timer *timer)
         colinkListAddNode(&light_tmr_list, &node);
     }
     Log_e("colink_light_tmr_insert,num %d\r\n",light_tmr_list.node_num);
+
+    return 0;
 }
 
 
