@@ -12,7 +12,7 @@
 /* Includes ------------------------------------------------------------------*/
 #include "hal/hal_dma.h"
      
-void hal_dma_init(uint32_t dma_x_base,dma_init_t_def* dma_init)
+void hal_dma_init(uint32_t dma_x_base, dma_init_t_def* dma_init)
 {
     /* check the parameters */
     hal_assert(IS_DMA_ALL_PERIPH(dma_x_base));

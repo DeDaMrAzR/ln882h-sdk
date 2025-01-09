@@ -269,7 +269,7 @@ void wlib_get_tx_power_ext_comp_val(int8_t *bgn_pwr, int8_t *b_pwr, int8_t *gn_p
     }
 
     *bgn_pwr = (int8_t)rd_val1;
-    *b_pwr   = (int8_t)rd_val2;
+    *b_pwr   = (int8_t)rd_val2 + 8;
     *gn_pwr  = (int8_t)rd_val3;
 }
 
@@ -319,6 +319,7 @@ void *wlib_calloc(int nmemb, int size)
 /* log print, hexdump */
 void wlib_log_printf(uint8_t tag_en, uint8_t level, const char *format, ...)
 {
+#if (PRINTF_OMIT == DISABLE)
     const char *tag = NULL;
     va_list args;
 
@@ -346,11 +347,15 @@ void wlib_log_printf(uint8_t tag_en, uint8_t level, const char *format, ...)
         __sprintf(tag, (stdio_write_fn)log_stdio_write, format, args);
     }
     va_end(args);
+
+#endif
 }
 
 void wlib_hexdump(const char *info, void *buf, uint32_t buf_len)
 {
+#if (PRINTF_OMIT == DISABLE)
     hexdump(LOG_LVL_ERROR, (const char *)info, buf, buf_len);
+#endif
 }
 
 void wlib_assert(int expr, const char *fun, int line)

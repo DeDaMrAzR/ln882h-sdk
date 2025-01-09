@@ -199,10 +199,15 @@ if(NOT DEFINED PROJECT_CFG_DIR)
     message(STATUS "PROJECT_CFG_DIR is not defined, define now!")
     set(PROJECT_CFG_DIR ${LN_SDK_ROOT}/project/${USER_PROJECT}/cfg)
 endif()
+if(NOT DEFINED PROJECT_BSP_DIR)
+    message(STATUS "PROJECT_BSP_DIR is not defined, define now!")
+    set(PROJECT_BSP_DIR ${LN_SDK_ROOT}/project/${USER_PROJECT}/bsp)
+endif()
+
 
 target_include_directories(${lwip_static_target}
     PUBLIC
-    ${LN_SDK_ROOT}/project/${USER_PROJECT}/bsp
+    ${PROJECT_BSP_DIR}
     ${PROJECT_CFG_DIR}
     ${LN_SDK_ROOT}/components
     ${COMP_WIFI_DIR}/wifi_lib_export

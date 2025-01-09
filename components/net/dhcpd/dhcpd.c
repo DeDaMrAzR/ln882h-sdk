@@ -1,24 +1,28 @@
 #include "dhcp_packet.h"
 #include "dhcpd.h"
 #include "dhcpd_api.h"
-#include "lwip/sockets.h"
 #include "osal/osal.h"
 #include "ln_types.h"
 
 #define DHCPD_TASK_STACK_SIZE   256*5
 
-#define DHCP_HOST_NETMASK                 ("255.255.255.0")
-#define DHCP_HOST_DNS1                    ("114.114.114.114")
-#define DHCP_SERVER_NAME_STR              ("LN-DHCP-Server")
-#define DHCP_HOST_NAME_STR                ("LN882H-SoftAP")
+#define DHCPD_SERVER_NAME_STR      ("HUIDU-DEVICE-DHCP-Server")
+#define DHCPD_HOST_NAME_STR        ("HUIDU-DEVICE-SoftAP")
 
 struct raw_msg {
     char               *send_buff;
     char               *recv_buff;
     uint32_t            recv_len;
+#if LWIP_SOCKET
     struct sockaddr_in  sockaddr_from;
     int                 socket_fd;
+#else
+    ip_addr_t           *sockaddr_from;
+    u16_t               port;
+    struct udp_pcb      *pcb;
+#endif
 };
+
 
 typedef enum {
     DHCPD_TASK_NOT_CREATED = 0,
@@ -28,18 +32,25 @@ typedef enum {
 } dhcpd_flag_e;
 
 typedef struct dhcpd_ctrl{
+#if LWIP_SOCKET
     OS_Thread_t                 dhcpd_thr;
     int                         dhcp_socket;
+#else
+    struct udp_pcb              *dhcp_pcb;
+#endif
     volatile dhcpd_flag_e       flag;
     server_config_t             server_config;
     dhcpd_ip_item_t             ip_pool[DHCPD_IP_POOL_SIZE];
     struct raw_msg              msg;
 } dhcpd_ctrl_t;
 
+#if LWIP_SOCKET
 static dhcpd_ctrl_t g_dhcpd_ctrl = {0, -1, DHCPD_TASK_NOT_CREATED, };
+#else
+static dhcpd_ctrl_t g_dhcpd_ctrl = {0, DHCPD_TASK_NOT_CREATED, };
+#endif
 
 static void dhcpd_handle_msg(struct raw_msg *msg);
-static void dhcpd_close_socket(int *dhcp_socket);
 
 static int dhcpd_dispatch(struct raw_msg *msg, uint16_t *send_pkt_len, uint16_t max_mtu);
 static int do_discover(struct raw_msg *msg, uint16_t *send_pkt_len, uint16_t max_mtu);
@@ -59,6 +70,7 @@ static void dhcpd_htonl_copy(uint8_t * dest, uint32_t src)
     memcpy(dest, &tmp, 4);
 }
 
+#if LWIP_SOCKET
 static void dhcpd_task( void *pvParameters )
 {
     int so_broadcast = 1, so_reuseaddr = 1, rcv_size = 0;
@@ -149,7 +161,8 @@ static void dhcpd_task( void *pvParameters )
 
 out:
 	if (dhcpd->dhcp_socket >= 0) {
-        dhcpd_close_socket(&dhcpd->dhcp_socket);
+        close(dhcpd->dhcp_socket);
+        dhcpd->dhcp_socket = -1;
     }
 	DHCPD_PRINTF("dhcpd_task exit!\r\n");
 
@@ -217,7 +230,7 @@ int dhcpd_start(void)
 
     dhcpd->dhcp_socket = -1;
 
-    if (OS_OK != OS_ThreadCreate(&(dhcpd->dhcpd_thr), "dhcpd", dhcpd_task, (void *)dhcpd, OS_PRIORITY_BELOW_NORMAL, DHCPD_TASK_STACK_SIZE)) {
+    if (OS_OK != OS_ThreadCreate(&(dhcpd->dhcpd_thr), "dhcpd", dhcpd_task, (void *)dhcpd, OS_PRIORITY_NORMAL, DHCPD_TASK_STACK_SIZE)) {
         DHCPD_ERR("[%s, %d]OS_ThreadCreate dhcpd->dhcpd_thr fail.\r\n", __func__, __LINE__);
         dhcpd->flag = DHCPD_TASK_NOT_CREATED;
         return DHCPD_ERR_OS_SERVICE;
@@ -225,6 +238,8 @@ int dhcpd_start(void)
 
     return DHCPD_ERR_NONE;
 }
+
+
 
 int dhcpd_stop(void)
 {
@@ -243,19 +258,129 @@ int dhcpd_stop(void)
     return DHCPD_ERR_NONE;
 }
 
+#else
+/*!
+    \brief      called when a data is received on the udp connection 
+    \param[in]  args: the user argument
+    \param[in]  pcb: the udp_pcb that has received the data
+    \param[in]  p: the packet buffer
+    \param[in]  addr: pointer on the receive IP address
+    \param[in]  port: receive port number
+    \param[out] none
+    \retval     none
+*/ 
+static void dhcpd_recv(void *arg, struct udp_pcb *pcb, struct pbuf *p, const ip_addr_t *addr, u16_t port)
+{
+    if(p != NULL && NULL != arg){
+        struct raw_msg *msg = (struct raw_msg *)arg;
+        struct pbuf *q = p;
+        do 
+        {
+            msg->pcb = pcb;
+            msg->sockaddr_from = (ip_addr_t *)addr;
+            msg->recv_buff = (char *)q->payload;
+            msg->recv_len = (uint32_t)q->len;
+
+            if (msg->send_buff == NULL) {
+                if(NULL == (msg->send_buff = OS_Malloc(DHCP_MAX_MTU))) {
+                    DHCPD_ERR("[%s, %d]Allocate memory failed!\r\n", __func__, __LINE__);
+                    break;
+                }
+            }
+
+            dhcpd_handle_msg(msg);
+            msg->recv_buff = NULL;
+
+            q = q->next;
+        } while (q != NULL);
+
+        pbuf_free(p);
+    }
+}
+
+int dhcpd_start(void)
+{
+    dhcpd_ctrl_t *dhcpd = dhcpd_get_handle();
+
+    server_config_t * server_config = &(dhcpd->server_config);
+    dhcpd_ip_item_t *ip_item = NULL;
+    uint8_t ip_addr1, ip_addr2, ip_addr3, ip_addr4;
+
+    if(dhcpd->flag != DHCPD_TASK_NOT_CREATED){
+        return DHCPD_ERR_STATE;
+    }
+    dhcpd->flag = DHCPD_TASK_IS_CREATED;
+
+    if(0 == ip4_addr_get_u32(&(server_config->server.ip)) || 0 == server_config->port || 0 == server_config->lease || 0 == server_config->renew) {
+        DHCPD_ERR("server_config parameter error!\r\n");
+        return DHCPD_ERR_INVALID_PARAM;
+    }
+
+    DHCPD_PRINTF("-------DUMP DHCP SERVER_CONFIG----------\r\n");
+    DHCPD_PRINTF("server_config.server=%d.%d.%d.%d\r\n", ip4_addr1(&(server_config->server.ip)), ip4_addr2(&(server_config->server.ip)), ip4_addr3(&(server_config->server.ip)), ip4_addr4(&(server_config->server.ip)));
+    DHCPD_PRINTF("server_config.port=%d\r\n", server_config->port);
+    DHCPD_PRINTF("server_config.lease=%u\r\n", server_config->lease);
+    DHCPD_PRINTF("server_config.renew=%u\r\n", server_config->renew);
+    DHCPD_PRINTF("server_config.ip_start=%d.%d.%d.%d\r\n", ip4_addr1(&(server_config->ip_start)), ip4_addr2(&(server_config->ip_start)), ip4_addr3(&(server_config->ip_start)), ip4_addr4(&(server_config->ip_start)));
+    DHCPD_PRINTF("server_config.ip_end=%d.%d.%d.%d\r\n", ip4_addr1(&(server_config->ip_end)), ip4_addr2(&(server_config->ip_end)), ip4_addr3(&(server_config->ip_end)), ip4_addr4(&(server_config->ip_end)));
+    DHCPD_PRINTF("server_config.max=%d\r\n", server_config->client_max);
+    DHCPD_PRINTF("-----------------END--------------\r\n");
+
+    uint32_t ip_pool_num = DHCPD_IP_POOL_SIZE < server_config->client_max ? DHCPD_IP_POOL_SIZE : server_config->client_max;
+    for (uint32_t i = 0; i < ip_pool_num; i++) {
+        ip_item = &(dhcpd->ip_pool[i]);
+        ip_item->allocted = LN_FALSE;
+        ip_addr1 = ip4_addr1(&(server_config->server.ip));
+        ip_addr2 = ip4_addr2(&(server_config->server.ip));
+        ip_addr3 = ip4_addr3(&(server_config->server.ip));
+        ip_addr4 = ip4_addr4(&(server_config->ip_start)) + i;
+        IP_ADDR4(&(ip_item->ip), ip_addr1, ip_addr2, ip_addr3, ip_addr4);
+        DHCPD_PRINTF("IP_POOL: i=%d %d.%d.%d.%d\r\n", i, ip4_addr1(&(ip_item->ip)), ip4_addr2(&(ip_item->ip)), ip4_addr3(&(ip_item->ip)), ip4_addr4(&(ip_item->ip)));
+    }
+
+    struct udp_pcb *udppcb;  
+    udppcb = udp_new();
+    if (NULL == udppcb) {
+        DHCPD_ERR("[%s, %d]udp_new() fail.\r\n", __func__, __LINE__);
+        dhcpd->flag = DHCPD_TASK_NOT_CREATED;
+        return DHCPD_ERR_OS_SERVICE;
+    }
+
+    dhcpd->dhcp_pcb = udppcb;
+    struct raw_msg *msg = &(dhcpd->msg);
+    memset(msg, 0, sizeof(struct raw_msg));
+    msg->port = server_config->port;
+    msg->sockaddr_from = IP_ADDR_ANY;
+
+    udp_bind(udppcb, IP_ADDR_ANY, server_config->port);
+    udp_recv(udppcb, dhcpd_recv, msg);
+
+    return DHCPD_ERR_NONE;
+}
+
+int dhcpd_stop(void)
+{
+    dhcpd_ctrl_t *dhcpd = dhcpd_get_handle();
+
+    if(dhcpd->flag == DHCPD_TASK_IS_RUNNING)
+    {
+        /* notify dhcpd task exit */
+        dhcpd->flag = DHCPD_TASK_SIGNAL_EXIT;
+        udp_remove(dhcpd->dhcp_pcb);
+        dhcpd->dhcp_pcb = NULL;
+        dhcpd->flag = DHCPD_TASK_NOT_CREATED;
+        // DHCPD_ERR("------  DHCP STOP  ------\r\n");
+    }
+    return DHCPD_ERR_NONE;
+}
+#endif
+
 int dhcpd_is_running(void)
 {
     dhcpd_ctrl_t *dhcpd = dhcpd_get_handle();
     return (dhcpd->flag == DHCPD_TASK_IS_RUNNING);
 }
 
-static void dhcpd_close_socket(int *dhcp_socket)
-{
-    if(*dhcp_socket >= 0) {
-        close(*dhcp_socket);
-        *dhcp_socket = -1;
-    }
-}
 
 dhcpd_ip_item_t *dhcpd_get_ip_pool(void) {
     return g_dhcpd_ctrl.ip_pool;
@@ -267,7 +392,6 @@ uint8_t dhcpd_get_client_max(void) {
 
 void dhcpd_handle_msg(struct raw_msg *msg)
 {
-    struct sockaddr_in sockaddr_to = {0};
     int send_len = 0;
     uint16_t send_pkt_len = 0;
 
@@ -287,11 +411,25 @@ void dhcpd_handle_msg(struct raw_msg *msg)
     DHCPD_PRINTF("+--------------------------------------------\r\n\r\n");
 
     if(send_pkt_len > 0) {
+#if LWIP_SOCKET
+        struct sockaddr_in sockaddr_to = {0};
         sockaddr_to.sin_family = AF_INET;
         sockaddr_to.sin_port = htons(BOOTP_REPLAY_PORT);
         sockaddr_to.sin_addr.s_addr = htonl(INADDR_BROADCAST);
 
         send_len = sendto(msg->socket_fd, msg->send_buff, send_pkt_len, 0, (struct sockaddr*)&sockaddr_to, sizeof(struct sockaddr_in));//200Byte
+#else
+        struct pbuf *p = pbuf_alloc_reference(msg->send_buff, send_pkt_len, PBUF_REF);
+        if(p == NULL)
+            return;
+                        
+        if (ERR_OK == udp_sendto(msg->pcb, p, IP_ADDR_BROADCAST, BOOTP_REPLAY_PORT)) {
+            send_len = send_pkt_len;
+        }
+        
+        pbuf_free(p);// ¨º¨ª¡¤?pbuf
+#endif
+        
         if(send_len < 0) {
             DHCPD_ERR("Send data error!\r\n");
         } else {
@@ -380,7 +518,7 @@ int do_discover(struct raw_msg *msg, uint16_t *send_pkt_len, uint16_t max_mtu)
     memcpy(response->chaddr, request->chaddr, 16);
     //sname, filename
     memset(response->sname, 0, 64);
-    strcpy((char*)response->sname, DHCP_SERVER_NAME_STR);
+    strcpy((char*)response->sname, DHCPD_SERVER_NAME_STR);
     memset(response->file, 0, 128);
     offset += BOOTP_ABSOLUTE_MIN_LEN;
 
@@ -399,7 +537,7 @@ int do_discover(struct raw_msg *msg, uint16_t *send_pkt_len, uint16_t max_mtu)
     //server identifier
     optionptr[offset++] = DHO_DHCP_SERVER_IDENTIFIER;
     optionptr[offset++] = 4;
-    memcpy(&optionptr[offset], &server_config->server.addr, 4);
+    memcpy(&optionptr[offset], &(server_config->server.ip.addr), 4);
     offset += 4;
 
     //lease time
@@ -423,29 +561,26 @@ int do_discover(struct raw_msg *msg, uint16_t *send_pkt_len, uint16_t max_mtu)
     //router/gateway
     optionptr[offset++] = DHO_ROUTERS;
     optionptr[offset++] = 4;
-    memcpy(&optionptr[offset], &server_config->server.addr, 4);
+    memcpy(&optionptr[offset], &server_config->server.gw.addr, 4);
     offset += 4;
 
     //netmask
-    ip4_addr_t ip_tmp;
     optionptr[offset++] = DHO_SUBNET;
     optionptr[offset++] = 4;
-    ip4addr_aton(DHCP_HOST_NETMASK, &ip_tmp);
-    memcpy(&optionptr[offset], &ip_tmp.addr, 4);
+    memcpy(&optionptr[offset], &server_config->server.netmask.addr, 4);
     offset += 4;
 
     //DNS1
     optionptr[offset++] = DHO_DOMAIN_NAME_SERVERS;
     optionptr[offset++] = 4;
-    ip4addr_aton(DHCP_HOST_DNS1, &ip_tmp);
-    memcpy(&optionptr[offset], &ip_tmp.addr, 4);
+    memcpy(&optionptr[offset], &server_config->dns.addr, 4);
     offset += 4;
 
     //DHCP_HOST_NAME
-    tmp_len = strlen(DHCP_HOST_NAME_STR);
+    tmp_len = strlen(DHCPD_HOST_NAME_STR);
     optionptr[offset++] = DHO_HOST_NAME;
     optionptr[offset++] = tmp_len;
-    memcpy(&optionptr[offset], DHCP_HOST_NAME_STR, tmp_len);
+    memcpy(&optionptr[offset], DHCPD_HOST_NAME_STR, tmp_len);
     offset += tmp_len;
 
     //END
@@ -533,7 +668,7 @@ int do_request(struct raw_msg *msg, uint16_t *send_pkt_len, uint16_t max_mtu)
     memcpy(response->chaddr, request->chaddr, 16);
     //sname, filename
     memset(response->sname, 0, 64);
-    strcpy((char*)response->sname, DHCP_SERVER_NAME_STR);
+    strcpy((char*)response->sname, DHCPD_SERVER_NAME_STR);
     memset(response->file, 0, 128);
     offset += BOOTP_ABSOLUTE_MIN_LEN;
 
@@ -552,7 +687,7 @@ int do_request(struct raw_msg *msg, uint16_t *send_pkt_len, uint16_t max_mtu)
     //server identifier
     optionptr[offset++] = DHO_DHCP_SERVER_IDENTIFIER;
     optionptr[offset++] = 4;
-    memcpy(&optionptr[offset], &server_config->server.addr, 4);
+    memcpy(&optionptr[offset], &(server_config->server.ip.addr), 4);
     offset += 4;
 
     if (DHCP_ACK == dhcp_msg_type) {
@@ -577,30 +712,27 @@ int do_request(struct raw_msg *msg, uint16_t *send_pkt_len, uint16_t max_mtu)
         //router/gateway
         optionptr[offset++] = DHO_ROUTERS;
         optionptr[offset++] = 4;
-        memcpy(&optionptr[offset], &server_config->server.addr, 4);
+        memcpy(&optionptr[offset], &server_config->server.ip.addr, 4);
         offset += 4;
 
         //netmask
-        ip4_addr_t ip_tmp;
         optionptr[offset++] = DHO_SUBNET;
         optionptr[offset++] = 4;
-        ip4addr_aton(DHCP_HOST_NETMASK, &ip_tmp);
-        memcpy(&optionptr[offset], &ip_tmp.addr, 4);
+        memcpy(&optionptr[offset], &(server_config->server.netmask.addr), 4);
         offset += 4;
 
         //DNS1
         optionptr[offset++] = DHO_DOMAIN_NAME_SERVERS;
         optionptr[offset++] = 4;
-        ip4addr_aton(DHCP_HOST_DNS1, &ip_tmp);
-        memcpy(&optionptr[offset], &ip_tmp.addr, 4);
+        memcpy(&optionptr[offset], &(server_config->dns.addr), 4);
         offset += 4;
     }
 
     //DHCP_HOST_NAME
-    tmp_len = strlen(DHCP_HOST_NAME_STR);
+    tmp_len = strlen(DHCPD_HOST_NAME_STR);
     optionptr[offset++] = DHO_HOST_NAME;
     optionptr[offset++] = tmp_len;
-    memcpy(&optionptr[offset], DHCP_HOST_NAME_STR, tmp_len);
+    memcpy(&optionptr[offset], DHCPD_HOST_NAME_STR, tmp_len);
     offset += tmp_len;
 
     //END
@@ -655,7 +787,7 @@ int do_inform(struct raw_msg *msg, uint16_t *send_pkt_len, uint16_t max_mtu)
     memcpy(response->chaddr, request->chaddr, 16);
     //sname, filename
     memset(response->sname, 0, 64);
-    strcpy((char*)response->sname, DHCP_SERVER_NAME_STR);
+    strcpy((char*)response->sname, DHCPD_SERVER_NAME_STR);
     memset(response->file, 0, 128);
     offset += BOOTP_ABSOLUTE_MIN_LEN;
 
@@ -674,7 +806,7 @@ int do_inform(struct raw_msg *msg, uint16_t *send_pkt_len, uint16_t max_mtu)
     //server identifier
     optionptr[offset++] = DHO_DHCP_SERVER_IDENTIFIER;
     optionptr[offset++] = 4;
-    memcpy(&optionptr[offset], &server_config->server.addr, 4);
+    memcpy(&optionptr[offset], &server_config->server.ip.addr, 4);
     offset += 4;
 
     //lease time
@@ -698,29 +830,26 @@ int do_inform(struct raw_msg *msg, uint16_t *send_pkt_len, uint16_t max_mtu)
     //router/gateway
     optionptr[offset++] = DHO_ROUTERS;
     optionptr[offset++] = 4;
-    memcpy(&optionptr[offset], &server_config->server.addr, 4);
+    memcpy(&optionptr[offset], &server_config->server.gw.addr, 4);
     offset += 4;
 
     //netmask
-    ip4_addr_t ip_tmp;
     optionptr[offset++] = DHO_SUBNET;
     optionptr[offset++] = 4;
-    ip4addr_aton(DHCP_HOST_NETMASK, &ip_tmp);
-    memcpy(&optionptr[offset], &ip_tmp.addr, 4);
+    memcpy(&optionptr[offset], &server_config->server.netmask.addr, 4);
     offset += 4;
 
     //DNS1
     optionptr[offset++] = DHO_DOMAIN_NAME_SERVERS;
     optionptr[offset++] = 4;
-    ip4addr_aton(DHCP_HOST_DNS1, &ip_tmp);
-    memcpy(&optionptr[offset], &ip_tmp.addr, 4);
+    memcpy(&optionptr[offset], &server_config->dns.addr, 4);
     offset += 4;
 
     //DHCP_HOST_NAME
-    tmp_len = strlen(DHCP_HOST_NAME_STR);
+    tmp_len = strlen(DHCPD_HOST_NAME_STR);
     optionptr[offset++] = DHO_HOST_NAME;
     optionptr[offset++] = tmp_len;
-    memcpy(&optionptr[offset], DHCP_HOST_NAME_STR, tmp_len);
+    memcpy(&optionptr[offset], DHCPD_HOST_NAME_STR, tmp_len);
     offset += tmp_len;
 
     //END

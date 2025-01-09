@@ -52,6 +52,10 @@ __STATIC_INLINE__ void kv_unlock(void)
 
 static kv_err_t kv_flash_read(uint32_t addr, void *buf, size_t buf_size)
 {
+    if (addr < KV_FLASH_START || addr > KV_FLASH_END || addr + buf_size >= KV_FLASH_END || buf_size > KV_FLASH_SIZE) {
+        return KV_ERR_FLASH_READ_FAILED;
+    }
+
     if (KV_FLASH_READ(addr, buf, buf_size) < 0) {
         return KV_ERR_FLASH_READ_FAILED;
     }
@@ -60,6 +64,10 @@ static kv_err_t kv_flash_read(uint32_t addr, void *buf, size_t buf_size)
 
 static kv_err_t kv_flash_write(uint32_t addr, void *buf, size_t buf_size)
 {
+    if (addr < KV_FLASH_START || addr > KV_FLASH_END || addr + buf_size >= KV_FLASH_END || buf_size > KV_FLASH_SIZE) {
+        return KV_ERR_FLASH_WRITE_FAILED;
+    }
+
     if (KV_FLASH_WRITE(addr, buf, buf_size) < 0) {
         return KV_ERR_FLASH_WRITE_FAILED;
     }
@@ -68,6 +76,10 @@ static kv_err_t kv_flash_write(uint32_t addr, void *buf, size_t buf_size)
 
 static kv_err_t kv_flash_erase(uint32_t start, size_t len)
 {
+    if (start < KV_FLASH_START || start > KV_FLASH_END || start + len > KV_FLASH_END || len > KV_FLASH_SIZE) {
+        return KV_ERR_FLASH_ERASE_FAILED;
+    }
+
     if (KV_FLASH_ERASE(start, len) < 0) {
         return KV_ERR_FLASH_ERASE_FAILED;
     }
@@ -747,6 +759,11 @@ static kv_err_t kv_item_do_save(uint32_t item_start, const char *k, const void *
 
     uint8_t  k_len  = strlen(k);
     uint32_t kv_len = KV_ITEM_BODY_SIZE(k_len, v_len);
+
+    // 添加大小验证
+    if (!k || !v || (v_len <= 0) || ((kv_len + KV_ITEM_HDR_SIZE ) > KV_BLK_SIZE)) {
+        return KV_ERR_OUT_OF_MEMORY;
+    }
 
     uint8_t *kv_buf = (uint8_t *)ln_kv_malloc(kv_len);
     if (!kv_buf) {

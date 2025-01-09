@@ -258,8 +258,7 @@ static void softap_startup(void)
 
 static void softap_associated(const uint8_t *mac_addr)
 {
-    uint8_t * mac = (uint8_t *)mac_addr;
-    LOG(LOG_LVL_INFO, "[%02X:%02X:%02X:%02X:%02X:%02X] connected to softAP\r\n", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+    LOG(LOG_LVL_INFO, "[%02X:%02X:%02X:%02X:%02X:%02X] connected to softAP\r\n", mac_addr[0], mac_addr[1], mac_addr[2], mac_addr[3], mac_addr[4], mac_addr[5]);
     //TODO: update sta list
     
     if (event_cb[WIFI_MGR_EVENT_SOFTAP_ASSOCIATED]) {
@@ -267,12 +266,13 @@ static void softap_associated(const uint8_t *mac_addr)
     }
 }
 
+void delete_entry(const uint8_t *key);
 static void softap_disassociated(const uint8_t *mac_addr)
 {
     uint8_t * mac = (uint8_t *)mac_addr;
     LOG(LOG_LVL_INFO, "[%02X:%02X:%02X:%02X:%02X:%02X] disconnected to softAP\r\n", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
     //TODO: update sta list
-   
+    delete_entry(mac_addr);
     dhcpd_ip_release((char *)mac);
 
     if (event_cb[WIFI_MGR_EVENT_SOFTAP_DISASSOCIATED]) {

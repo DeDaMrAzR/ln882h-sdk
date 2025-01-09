@@ -3,6 +3,7 @@
 
 #include "lwip/ip4_addr.h"
 #include "ln_types.h"
+#include "netif/ethernetif.h"
 
 #ifdef __cplusplus /* If this is a C++ compiler, use C linkage */
 extern "C" {
@@ -21,13 +22,14 @@ typedef enum ln_dhcpd_err {
 } ln_dhcpd_err_t;
 
 typedef struct server_config {
-    ip4_addr_t      server;
     uint16_t        port;
     uint32_t        lease;
     uint32_t        renew;
     ip4_addr_t      ip_start;
     ip4_addr_t      ip_end;
+    ip4_addr_t      dns;
     uint8_t         client_max;
+    tcpip_ip_info_t server;
 }server_config_t;
 
 int  dhcpd_start(void);

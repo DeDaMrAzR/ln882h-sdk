@@ -68,7 +68,7 @@ a lot of data that needs to be copied, this should be set high. */
 #define PBUF_LINK_HLEN                  (14 + ETH_PAD_SIZE)
 
 /* ---------- Pbuf options ---------- */
-#define IP_REASS_MAX_PBUFS      (10)
+#define IP_REASS_MAX_PBUFS      (7)
 /* PBUF_POOL_SIZE: the number of buffers in the pbuf pool. */
 #define PBUF_POOL_SIZE          (2*IP_REASS_MAX_PBUFS) // 40
 /* PBUF_POOL_BUFSIZE: the size of each pbuf in the pbuf pool. */
@@ -137,10 +137,10 @@ a lot of data that needs to be copied, this should be set high. */
 
 
 /*---------- Sequential layer options ----------*/
-#define LWIP_NETCONN                    1
+#define LWIP_NETCONN                    0
 
 /*---------- Socket options ----------*/
-#define LWIP_SOCKET                     1
+#define LWIP_SOCKET                     0
 #define LWIP_RAW                        1
 #define LWIP_SO_SNDTIMEO                1
 #define LWIP_SO_RCVTIMEO                1

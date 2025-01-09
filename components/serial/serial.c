@@ -1,4 +1,7 @@
 #include "serial.h"
+
+#if (PRINTF_OMIT == DISABLE)
+
 #include "serial_hw.h"
 #include "utils/fifo/fifobuf.h"
 #include "utils/debug/ln_assert.h"
@@ -224,3 +227,4 @@ int serial_setbaudrate(struct Serial *fd, uint32_t baudrate)
     return fd->hw->table->setBaudrate(fd->hw, baudrate);
 }
 
+#endif

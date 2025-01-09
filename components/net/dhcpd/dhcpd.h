@@ -1,7 +1,11 @@
 #ifndef __DHCPD_H__
 #define __DHCPD_H__
 
+#if LWIP_SOCKET
 #include "lwip/sockets.h"
+#else
+#include "lwip/udp.h"
+#endif
 #include "lwip/ip4_addr.h"
 #include "utils/debug/log.h"
 #include "ln_types.h"

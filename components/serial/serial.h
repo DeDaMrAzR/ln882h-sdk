@@ -1,6 +1,9 @@
 #ifndef __SERIAL_H__
 #define __SERIAL_H__
+
 #include "proj_config.h"
+
+#if (PRINTF_OMIT == DISABLE)
 
 #include "serial_hw.h"
 #include "utils/fifo/fifobuf.h"
@@ -41,5 +44,7 @@ int    serial_setbaudrate(struct Serial *fd, uint32_t baudrate);
 
 #define serial_getstatus(serial)    ((serial)->status)
 #define serial_setstatus(serial, new_status) ((serial)->status = (new_status))
+
+#endif
 
 #endif /* __SERIAL_H__ */
