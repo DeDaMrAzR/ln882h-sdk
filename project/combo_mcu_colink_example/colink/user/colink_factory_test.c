@@ -169,14 +169,14 @@ static uint8_t colink_factory_test_get_mode(void)
             if(!strncmp(info->ssid, test_ssid1, strlen(test_ssid1)))
             {
                 test_evt |= COLINK_MDEV_TEST1;
-                if(info->rssi < -60)
+                if(info->rssi < -75)
                     test_evt |= COLINK_MDEV_TEST1_RSSI_LOW;
             }
 
             if(!strncmp(info->ssid, test_ssid2, strlen(test_ssid2)))
             {
                 test_evt |= COLINK_MDEV_TEST2;
-                if(info->rssi < -60)
+                if(info->rssi < -75)
                     test_evt |= COLINK_MDEV_TEST2_RSSI_LOW;
             }
         }
