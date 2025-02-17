@@ -466,6 +466,12 @@ static void colink_light_app_task_entry(void *params)
 
                 case COLINK_LIGHT_MSG_BLE_PAIR:
                 {
+                    if (!ln_kv_has_key(DEVICE_CONFIG_PARA))
+                    {
+                        Log_e("reset light to white cold");
+                        coolkitLightSetWhiteMode(100, 100);
+                        OS_MsDelay(50);
+                    }
                     coolkitLightSetHintEffect(LIGHT_EFFECT_PAIRING_SLOW_FLASH);
                 }
                     break;
