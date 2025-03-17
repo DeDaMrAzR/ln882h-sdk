@@ -34,8 +34,8 @@ CoolkitLightInfo light_info_p = {
     .output_chl[0] = DEVICE_INIT_OUTPUT_CHANNEL_5,
     .output_chl[1] = DEVICE_INIT_OUTPUT_CHANNEL_4,
     .output_chl[2] = DEVICE_INIT_OUTPUT_CHANNEL_3,
-    .output_chl[3] = DEVICE_INIT_OUTPUT_CHANNEL_2,
-    .output_chl[4] = DEVICE_INIT_OUTPUT_CHANNEL_1,
+    .output_chl[3] = DEVICE_INIT_OUTPUT_CHANNEL_1,
+    .output_chl[4] = DEVICE_INIT_OUTPUT_CHANNEL_2,
 
     .pwm_freq.cw = DEVICE_INIT_PWM_FREQ_CW,
     .pwm_freq.rgb = DEVICE_INIT_PWM_FREQ_RGB,
