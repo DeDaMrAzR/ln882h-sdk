@@ -6,6 +6,39 @@
 #include "utils/ln_aes.h"
 #include <stdarg.h>
 
+#include "hal/hal_gpio.h"
+void gpio_b5_init(void)
+{
+    gpio_init_t_def gpio_init;
+    memset(&gpio_init, 0, sizeof(gpio_init));
+
+    gpio_init.dir   = GPIO_OUTPUT;
+    gpio_init.pin   = GPIO_PIN_5;
+    gpio_init.speed = GPIO_HIGH_SPEED;
+    gpio_init.pull  = GPIO_PULL_UP;
+    gpio_init.mode  = GPIO_MODE_DIGITAL;
+    hal_gpio_init(GPIOB_BASE,&gpio_init);
+}
+
+/* hardware for critical */
+void wlib_enter_critical(void) {
+    static uint8_t _init = 0;
+    //if (_init == 0) {
+    //    _init = 1;
+    //    gpio_b5_init();
+    //}
+    
+    //hal_gpio_pin_reset(GPIOB_BASE, GPIO_PIN_5); //low
+    if (__get_IPSR() == 0) {
+        vPortEnterCritical();
+    }
+}
+void wlib_exit_critical(void) {
+    //hal_gpio_pin_set(GPIOB_BASE, GPIO_PIN_5);   //high
+    if (__get_IPSR() == 0) {
+        vPortExitCritical();
+    }
+}
 
 /* hardware for MAC Interrupt */
 void wlib_mac_isr_enable(void)
@@ -275,8 +308,8 @@ __exit:
         *b_pwr   = (int8_t)rd_val2 + 50;
         *gn_pwr  = (int8_t)rd_val3 + 25;
     } else {
-        *b_pwr   = (int8_t)rd_val2;
-        *gn_pwr  = (int8_t)rd_val3;
+        *b_pwr   = (int8_t)rd_val2 + 20;
+        *gn_pwr  = (int8_t)rd_val3 + 10;
     }
 }
 

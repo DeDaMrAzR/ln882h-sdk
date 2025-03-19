@@ -41,6 +41,10 @@ typedef struct
 
 const wlib_wifi_data_rate_t *wlib_data_rate_info_get(void);
 
+/* hardware for critical */
+void wlib_enter_critical(void);
+void wlib_exit_critical(void);
+
 /* hardware for MAC Interrupt */
 void    wlib_mac_isr_enable(void);
 void    wlib_mac_isr_disable(void);
