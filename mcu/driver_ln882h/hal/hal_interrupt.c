@@ -25,7 +25,7 @@ void set_interrupt_priority(void)
 
     NVIC_SetPriority(BLE_WAKE_IRQn,  4);
     NVIC_SetPriority(BLE_ERR_IRQn,   4);
-    NVIC_SetPriority(BLE_MAC_IRQn,   1);
+    NVIC_SetPriority(BLE_MAC_IRQn,   2);
     NVIC_SetPriority(DMA_IRQn,       4);
     NVIC_SetPriority(QSPI_IRQn,      4);
 
@@ -55,9 +55,9 @@ void set_interrupt_priority(void)
     NVIC_SetPriority(GPIOA_IRQn,     4);
     NVIC_SetPriority(GPIOB_IRQn,     4);
 
-    NVIC_SetPriority(TIMER0_IRQn,    4);
-    NVIC_SetPriority(TIMER1_IRQn,    4);
-    NVIC_SetPriority(TIMER2_IRQn,    4);
+    NVIC_SetPriority(TIMER0_IRQn,    1);
+    NVIC_SetPriority(TIMER1_IRQn,    1);
+    NVIC_SetPriority(TIMER2_IRQn,    1);
     NVIC_SetPriority(TIMER3_IRQn,    4);
     NVIC_SetPriority(ADV_TIMER_IRQn, 4);
 
