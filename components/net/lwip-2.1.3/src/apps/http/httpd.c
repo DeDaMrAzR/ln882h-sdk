@@ -2691,6 +2691,18 @@ httpd_init(void)
   httpd_init_pcb(pcb, HTTPD_SERVER_PORT);
 }
 
+void
+httpd_deinit(void)
+{
+  struct altcp_pcb *pcb = http_connections->pcb;
+
+  LWIP_DEBUGF(HTTPD_DEBUG, ("httpd_deinit\n"));
+
+  //tcp_close(pcb);
+  http_state_free(http_connections);
+}
+
+
 #if HTTPD_ENABLE_HTTPS
 /**
  * @ingroup httpd

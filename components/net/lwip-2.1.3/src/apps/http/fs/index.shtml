@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=0">
+<title>热点配网</title>
+<style type="text/css">
+body {
+	margin:20px
+}
+input {
+	flex:1;
+	background-color:rgb(242,242,242);
+	padding:10px 3%;
+	border:none;width:95%
+}
+span {
+	flex:1;
+	flex-grow:0.4
+}
+p {
+	border-bottom:2px solid#bbb;
+	padding-bottom:16px;
+	font-weight:bold;
+	font-style:normal;
+	font-size:16px;
+	color:#445870}
+.input {
+	margin-bottom:10px;
+	display:flex
+}
+#connect {
+	margin:50px 0;
+	text-align:center;
+	padding:10px 0;
+	background-color:rgb(78,103,240);
+	color:white;
+}
+#selectItem {
+	display:none;
+}
+#selectItem ul {
+	list-style:none;
+	display:block;
+	width:70%;
+	margin-top:0;
+	padding-left:0;
+	position:absolute;
+	background-color:white;
+	border:1px solid rgb(242,242,242);
+}
+#selectItem ul li {
+	min-height:30px;
+	line-height:30px;
+	padding-left:15px;
+	cursor:pointer;
+	border-bottom:1px solid#eee;
+	white-space: normal;
+	word-break: break-all;
+}
+#selectItem ul li:hover {
+	background-color:#f5f7fa;
+}
+</style>
+</head>
+<body>
+	<div id="total">
+		<div style="text-align:center;margin:50px 0 30px 0;">
+		<p>热点配网</p>
+		</div>
+		<form action="/netcfg.cgi">
+			<div id="main" style="height: 42px;">
+				<input id="account" type="text" name="ssid" placeholder="Wi-Fi名称" style="width: 94%;">
+				<div id="selectItem">
+				<ul><!--#ul_list--></ul>
+				</div>
+			</div>
+			<div class="input">
+				<input id="password" type="text" name="pwd" placeholder="Wi-Fi密码">
+			</div>
+			<input id="connect" type="submit" value="连接热点">
+		</form>
+	</div>
+	<script>
+		var account=document.getElementById('account');
+		var selectItem=document.getElementById('selectItem');
+		window.onload=function(){
+			account.onclick=function(e){
+				if(selectItem.style.display=='none'||selectItem.style.display==''){
+					stopFunc(e);
+					selectItem.style.display='block'
+				}else{
+					selectItem.style.display='none'
+				}
+			};
+			var lis=selectItem.getElementsByTagName('li');
+			for(var i=0;i<lis.length;i++){
+				lis[i].onclick=function(){
+					account.value=this.getAttribute('data-value');
+					account.innerText=this.innerHTML;
+					selectItem.style.display='none'
+				}
+			}
+		};
+		document.onclick=function(){selectItem.style.display="none"};
+		function stopFunc(e){
+			e.stopPropagation?e.stopPropagation():e.cancelBubble=true
+		};
+	</script>
+</body>
+</html>

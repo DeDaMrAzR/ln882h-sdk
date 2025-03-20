@@ -100,9 +100,9 @@ int ln_ble_adv_data_set(ln_adv_data_t *adv_data)
 
 int ln_ble_adv_scan_rsp_data_set(ln_adv_data_t *scan_rsp_data)
 {
-    if (ble_adv_mgr.adv_param.adv_type == GAPM_ADV_TYPE_LEGACY && scan_rsp_data->length > ADV_DATA_LEGACY_MAX){
+    if (ble_adv_mgr.adv_param.adv_type == GAPM_ADV_TYPE_LEGACY && scan_rsp_data->length > (ADV_DATA_LEGACY_MAX+3)){
         return BLE_ERR_INVALID_PARAM;
-    }else if (ble_adv_mgr.adv_param.adv_type == GAPM_ADV_TYPE_EXTENDED && scan_rsp_data->length > ADV_DATA_EXTEND_MAX){
+    }else if (ble_adv_mgr.adv_param.adv_type == GAPM_ADV_TYPE_EXTENDED && scan_rsp_data->length > (ADV_DATA_EXTEND_MAX+3)){
         return BLE_ERR_INVALID_PARAM;
     }
     struct gapm_set_adv_data_cmd *p_cmd = KE_MSG_ALLOC_DYN(GAPM_SET_ADV_DATA_CMD, TASK_GAPM, TASK_APP, gapm_set_adv_data_cmd, scan_rsp_data->length);
@@ -117,26 +117,38 @@ int ln_ble_adv_scan_rsp_data_set(ln_adv_data_t *scan_rsp_data)
 
 void ln_ble_adv_start(void)
 {
+    if(LE_ADV_STATE_UNINITIALIZED == ble_adv_mgr.state
+        || LE_ADV_STATE_STARTING == ble_adv_mgr.state
+        || LE_ADV_STATE_STARTED == ble_adv_mgr.state
+        || APP_ACTV_INVALID_IDX == ble_adv_mgr.adv_actv_idx)
+        return;
+
     struct gapm_activity_start_cmd *p_cmd = KE_MSG_ALLOC(GAPM_ACTIVITY_START_CMD, TASK_GAPM, TASK_APP, gapm_activity_start_cmd);
     p_cmd->operation                            = GAPM_START_ACTIVITY;
     p_cmd->actv_idx                             = ble_adv_mgr.adv_actv_idx;
     p_cmd->u_param.adv_add_param.duration       = 0;
     p_cmd->u_param.adv_add_param.max_adv_evt    = 0;
 
-    ln_ke_msg_send(p_cmd);
-
     ble_adv_mgr.state = LE_ADV_STATE_STARTING;
+
+    ln_ke_msg_send(p_cmd);
 }
 
 void ln_ble_adv_stop(void)
 {
-    struct gapm_activity_stop_cmd *p_cmd = KE_MSG_ALLOC(GAPM_ACTIVITY_STOP_CMD, TASK_GAPM, TASK_GAPM, gapm_activity_stop_cmd);
+    if(LE_ADV_STATE_UNINITIALIZED == ble_adv_mgr.state
+        || LE_ADV_STATE_STOPING == ble_adv_mgr.state
+        || LE_ADV_STATE_STOPED == ble_adv_mgr.state
+        || APP_ACTV_INVALID_IDX == ble_adv_mgr.adv_actv_idx)
+        return;
+
+    struct gapm_activity_stop_cmd *p_cmd = KE_MSG_ALLOC(GAPM_ACTIVITY_STOP_CMD, TASK_GAPM, TASK_APP, gapm_activity_stop_cmd);
     p_cmd->operation = GAPM_STOP_ACTIVITY;
     p_cmd->actv_idx  = ble_adv_mgr.adv_actv_idx;
 
-    ke_msg_send(p_cmd);
-
     ble_adv_mgr.state = LE_ADV_STATE_STOPING;
+
+    ke_msg_send(p_cmd);
 }
 
 int ln_ble_adv_mgr_init(void)

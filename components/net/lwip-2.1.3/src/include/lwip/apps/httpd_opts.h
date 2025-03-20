@@ -150,7 +150,7 @@
  * If this buffer is not long enough, use LWIP_HTTPD_SSI_MULTIPART.
  */
 #if !defined LWIP_HTTPD_MAX_TAG_INSERT_LEN || defined __DOXYGEN__
-#define LWIP_HTTPD_MAX_TAG_INSERT_LEN 192
+#define LWIP_HTTPD_MAX_TAG_INSERT_LEN 2048
 #endif
 
 #if !defined LWIP_HTTPD_POST_MANUAL_WND || defined __DOXYGEN__
@@ -308,7 +308,7 @@
  * ATTENTION: This puts all connections on a linked list, so may be kind of slow.
  */
 #if !defined LWIP_HTTPD_KILL_OLD_ON_CONNECTIONS_EXCEEDED || defined __DOXYGEN__
-#define LWIP_HTTPD_KILL_OLD_ON_CONNECTIONS_EXCEEDED 0
+#define LWIP_HTTPD_KILL_OLD_ON_CONNECTIONS_EXCEEDED 1
 #endif
 
 /** Set this to 1 to send URIs without extension without headers

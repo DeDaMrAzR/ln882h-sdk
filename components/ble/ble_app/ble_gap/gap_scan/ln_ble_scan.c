@@ -122,7 +122,7 @@ static bool ln_ble_scan_is_filter(struct gapm_ext_adv_report_ind *p_param)
         if(memcmp(ble_scan_mgr.filter.find_addr, p_param->trans_addr.addr.addr, GAP_BD_ADDR_LEN))
             return false;
     }
-    if(ble_scan_mgr.filter.filter_type & SCAN_SFILTER_TYPE_ADV_DATA)
+    if(ble_scan_mgr.filter.filter_type & SCAN_FILTER_TYPE_ADV_DATA)
     {
         if(ble_scan_mgr.filter.pattern_len <= p_param->length
                 && ble_scan_mgr.filter.pattern_len)
@@ -160,6 +160,12 @@ void ln_ble_scan_clear_rpt_filter(void)
 
 void ln_ble_scan_start(le_scan_parameters_t *param)
 {
+    if(LE_SCAN_STATE_UNINITIALIZED == ble_scan_mgr.state
+        || LE_SCAN_STATE_STARTING == ble_scan_mgr.state
+        || LE_SCAN_STATE_STARTED == ble_scan_mgr.state
+        || APP_ACTV_INVALID_IDX == ble_scan_mgr.scan_actv_idx)
+        return;
+
     struct gapm_activity_start_cmd *p_cmd = KE_MSG_ALLOC(GAPM_ACTIVITY_START_CMD, TASK_GAPM, TASK_APP, gapm_activity_start_cmd);
     p_cmd->operation                                        = GAPM_START_ACTIVITY;
     p_cmd->actv_idx                                         = ble_scan_mgr.scan_actv_idx;
@@ -173,26 +179,32 @@ void ln_ble_scan_start(le_scan_parameters_t *param)
     p_cmd->u_param.scan_param.scan_param_coded.scan_wd      = param->scan_wd;   //(T = N * 0.625 ms);
     p_cmd->u_param.scan_param.period                        = 2;
 
-    ln_ke_msg_send(p_cmd);
-
+    ble_scan_mgr.state                      = LE_SCAN_STATE_STARTING;
     ble_scan_mgr.scan_param.type            = param->type;
     ble_scan_mgr.scan_param.prop            = param->prop;
     ble_scan_mgr.scan_param.dup_filt_pol    = param->dup_filt_pol;
     ble_scan_mgr.scan_param.scan_intv       = param->scan_intv;
     ble_scan_mgr.scan_param.scan_wd         = param->scan_wd;
-    ble_scan_mgr.state                      = LE_SCAN_STATE_STARTING;
+
+    ln_ke_msg_send(p_cmd);
 }
 
 void ln_ble_scan_stop(void)
 {
-    struct gapm_activity_stop_cmd *p_cmd = KE_MSG_ALLOC(GAPM_ACTIVITY_STOP_CMD, TASK_GAPM, TASK_GAPM, gapm_activity_stop_cmd);
+    if(LE_SCAN_STATE_UNINITIALIZED == ble_scan_mgr.state
+        || LE_SCAN_STATE_STOPING == ble_scan_mgr.state
+        || LE_SCAN_STATE_STOPED == ble_scan_mgr.state
+        || APP_ACTV_INVALID_IDX == ble_scan_mgr.scan_actv_idx)
+        return;
+
+    struct gapm_activity_stop_cmd *p_cmd = KE_MSG_ALLOC(GAPM_ACTIVITY_STOP_CMD, TASK_GAPM, TASK_APP, gapm_activity_stop_cmd);
 
     p_cmd->operation = GAPM_STOP_ACTIVITY;
     p_cmd->actv_idx  = ble_scan_mgr.scan_actv_idx;
 
-    ke_msg_send(p_cmd);
-
     ble_scan_mgr.state = LE_SCAN_STATE_STOPING;
+
+    ke_msg_send(p_cmd);
 }
 
 static struct ke_msg_handler app_scan_msg_tab[] =
@@ -209,7 +221,7 @@ int ln_ble_scan_mgr_init(void)
     ble_scan_mgr.scan_actv_idx = APP_ACTV_INVALID_IDX;
 
     ble_scan_mgr.scan_param.type            = GAPM_SCAN_TYPE_OBSERVER;
-    ble_scan_mgr.scan_param.prop            = GAPM_SCAN_PROP_PHY_1M_BIT | GAPM_SCAN_PROP_PHY_CODED_BIT;
+    ble_scan_mgr.scan_param.prop            = GAPM_SCAN_PROP_PHY_1M_BIT | GAPM_SCAN_PROP_ACTIVE_1M_BIT;
     ble_scan_mgr.scan_param.dup_filt_pol    = GAPM_DUP_FILT_EN;
     ble_scan_mgr.scan_param.scan_intv       = SCAN_INTERVAL_DEF;
     ble_scan_mgr.scan_param.scan_wd         = SCAN_WINDOW_DEF;

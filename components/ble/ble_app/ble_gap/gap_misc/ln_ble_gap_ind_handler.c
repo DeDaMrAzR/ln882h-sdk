@@ -29,6 +29,7 @@
 #include "ln_ble_connection_manager.h"
 #include "ln_ble_rw_app_task.h"
 #include "ln_ble_app_default_cfg.h"
+#include "ln_ble_app_kv.h"
 
 
 static int ln_gap_get_dev_info_req_ind_handler(ke_msg_id_t const msgid,
@@ -48,9 +49,11 @@ static int ln_gap_get_dev_info_req_ind_handler(ke_msg_id_t const msgid,
             struct gapc_get_dev_info_cfm * cfm = KE_MSG_ALLOC_DYN(GAPC_GET_DEV_INFO_CFM,
                                                  src_id, dest_id,
                                                  gapc_get_dev_info_cfm, APP_DEVICE_NAME_MAX_LEN);
+            uint16_t name_len = 0;
+            uint8_t *name = ln_kv_ble_dev_name_get(&name_len);
+
+            memcpy(cfm->info.name.value, name, name_len);
             cfm->req = p_param->req;
-            cfm->info.name.length = BLE_DEVICE_NAME_LEN;
-            memcpy(cfm->info.name.value, BLE_DEFAULT_DEVICE_NAME, BLE_DEVICE_NAME_LEN);
 
             // Send message
             ke_msg_send(cfm);
@@ -173,6 +176,13 @@ static int ln_gap_mgr_cmd_evt_handler(ke_msg_id_t const msgid,
                 if(le_scan_actv_idx_get() == p_param->actv_idx)
                     le_scan_state_set(LE_SCAN_STATE_STARTED);
             }
+            else
+            {
+                if(le_adv_actv_idx_get() == p_param->actv_idx)
+                    le_adv_state_set(LE_ADV_STATE_STOPED);
+                if(le_scan_actv_idx_get() == p_param->actv_idx)
+                    le_scan_state_set(LE_SCAN_STATE_STOPED);
+            }
         }
         break;
 
@@ -184,6 +194,13 @@ static int ln_gap_mgr_cmd_evt_handler(ke_msg_id_t const msgid,
                     le_adv_state_set(LE_ADV_STATE_STOPED);
                 if(le_scan_actv_idx_get() == p_param->actv_idx)
                     le_scan_state_set(LE_SCAN_STATE_STOPED);
+            }
+            else
+            {
+                if(le_adv_actv_idx_get() == p_param->actv_idx)
+                    le_adv_state_set(LE_ADV_STATE_STARTED);
+                if(le_scan_actv_idx_get() == p_param->actv_idx)
+                    le_scan_state_set(LE_SCAN_STATE_STARTED);
             }
         }
         break;

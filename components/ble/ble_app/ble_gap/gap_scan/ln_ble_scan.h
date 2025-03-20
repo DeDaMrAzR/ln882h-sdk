@@ -48,7 +48,7 @@ typedef enum
     SCAN_FILTER_TYPE_PHY         = (1<<2),
     SCAN_FILTER_TYPE_ADDR_TYPE   = (1<<3),
     SCAN_FILTER_TYPE_ADDR        = (1<<4),
-    SCAN_SFILTER_TYPE_ADV_DATA   = (1<<5),
+    SCAN_FILTER_TYPE_ADV_DATA    = (1<<5),
 } le_scan_filter_type_t;
 
 typedef struct

@@ -192,6 +192,13 @@ a lot of data that needs to be copied, this should be set high. */
 
 #define ETHARP_DEBUG                LWIP_DBG_OFF
 
+/*----------- httpd options ---------*/
+#define LWIP_HTTPD_CGI              1
+#define LWIP_HTTPD_SSI              1
+#define LWIP_HTTPD_SSI_INCLUDE_TAG  0
+#define LWIP_HTTPD_SSI_RAW          1
+#define HTTPD_USE_CUSTOM_FSDATA     0
+
 /*----------- OS options ------------*/
 #define TCPIP_THREAD_NAME              "TCP/IP"
 #define TCPIP_THREAD_PRIO               OS_PRIORITY_ABOVE_NORMAL
