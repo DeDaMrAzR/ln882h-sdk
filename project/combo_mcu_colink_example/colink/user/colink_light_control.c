@@ -4,14 +4,22 @@
 #include "ln_misc.h"
 #include "ln_utils.h"
 #include "ln_kv.h"
+#include "hal/hal_flash.h"
+#include "flash_partition_table.h"
 
 #include "colink_light_control.h"
 #include "colink_network.h"
 #include "colink_profile.h"
+#include "colink_json_parse.h"
 
 static OS_Thread_t g_light_ctl_thread;
 static OS_Thread_t g_thread_rhythm;
 static OS_Queue_t g_light_ctl_queue;
+
+#define COLINK_LIGHT_CFG_FLASH_ADDRESS          (USER_SPACE_OFFSET)
+#define COLINK_LIGHT_CFG_SIZE                   (4 * 1024)
+
+#define COLINK_LIGHT_CFG_LEN                    (256)
 
 typedef struct
 {
@@ -978,9 +986,50 @@ static void colink_light_rhythm_task(void *params)
     }
 }
 
+static int colink_light_hw_cfg_init(void)
+{
+    uint8_t ch_cfg_arr[6] = {0};
+    uint8_t drv_mode = 0;
+    char *cfg = OS_Malloc(COLINK_LIGHT_CFG_LEN);
+    char *cfg_end_flag = NULL;
+
+    if (cfg == NULL)
+    {
+        return -1;
+    }
+    memset(cfg, 0, COLINK_LIGHT_CFG_LEN);
+#if (defined(FLASH_XIP) && (FLASH_XIP == 1))
+    hal_flash_read_by_cache(COLINK_LIGHT_CFG_FLASH_ADDRESS, COLINK_LIGHT_CFG_LEN, cfg);
+#else
+    hal_flash_read(COLINK_LIGHT_CFG_FLASH_ADDRESS, COLINK_LIGHT_CFG_LEN, cfg);
+#endif
+
+    cfg[COLINK_LIGHT_CFG_LEN-1] = '\0';
+    //LOG(LOG_LVL_INFO, "light_hw_cfg:\r\n%s\r\n" , cfg);
+
+    if(strlen(cfg))
+    {
+        memset(ch_cfg_arr, 0, 6);
+        if(0 == conlin_light_hw_cfg_parse(cfg, &drv_mode, ch_cfg_arr))
+        {
+            light_info_p.driver_mode = drv_mode;
+            memcpy(light_info_p.output_chl, ch_cfg_arr, DEVICE_CHANNEL_NUM_MAX);
+            LOG(LOG_LVL_INFO, "light_hw_cfg:%d,%s\r\n" , drv_mode, ch_cfg_arr);
+        }
+        else
+        {
+            LOG(LOG_LVL_INFO, "read light config err\r\n");
+        }
+    }
+
+    OS_Free(cfg);
+
+    return 0;
+}
 
 int colink_light_control_init(void)
 {
+    colink_light_hw_cfg_init();
     if(OS_OK != OS_ThreadCreate(&g_light_ctl_thread, "ColinkLe", colink_light_app_task_entry, NULL, OS_PRIORITY_BELOW_NORMAL, 6 * 1024))
     {
         LN_ASSERT(1);

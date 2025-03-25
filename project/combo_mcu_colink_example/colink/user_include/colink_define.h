@@ -22,7 +22,7 @@ typedef enum
 #define DEVICE_CONFIG_START_SEC (0x37C)
 
 
-#define COLINK_FW_VERSION               "1.2.5"
+#define COLINK_FW_VERSION               "1.2.6"
 #define COLINK_HW_VERSION               "1.0.0"
 //#define COLINK_DEVELOP_MODE             (1)
 

@@ -16,7 +16,7 @@ int8_t lnFlashReadData(uint8_t * data, uint32_t len)
 #if (defined(FLASH_XIP) && (FLASH_XIP == 1))
     hal_flash_read_by_cache(LIIGHT_INFO_FLASH_ADDRESS, len, data);
 #else
-    hal_flash_read(LIIGHT_INFO_FLASH_ADDRESS, len, buf);
+    hal_flash_read(LIIGHT_INFO_FLASH_ADDRESS, len, data);
 #endif
 
     return 0;

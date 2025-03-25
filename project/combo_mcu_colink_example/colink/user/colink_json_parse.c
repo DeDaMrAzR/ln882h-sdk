@@ -699,3 +699,62 @@ __exit:
     return ret;
 }
 
+int conlin_light_hw_cfg_parse(char *data, uint8_t *mode, uint8_t *ch)
+{
+    int ret = -1;
+    cJSON *json_root = NULL;
+    cJSON *dev_type = NULL;
+    cJSON *ch_cfg = NULL;
+    cJSON *ch_num = NULL;
+
+    json_root = cJSON_Parse(data);
+    if (!json_root)
+    {
+        LOG(LOG_LVL_INFO, "parse json failed\r\n");
+        goto __exit;
+    }
+
+    dev_type    = cJSON_GetObjectItem(json_root, "dev_type");
+    ch_cfg      = cJSON_GetObjectItem(json_root, "ch_cfg");
+
+    if (!dev_type || !ch_cfg)
+    {
+        goto __exit;
+    }
+
+    if(0 == colinkStrcmp(dev_type->valuestring, "IIC"))
+    {
+        *mode = DEVICE_DRIVER_IIC_BP5758D;
+    }
+    else if(0 == colinkStrcmp(dev_type->valuestring, "PWM"))
+    {
+        *mode = DEVICE_DRIVER_PWM_05;
+    }
+    else
+    {
+        LOG(LOG_LVL_INFO, "parse mode failed\r\n");
+        goto __exit;
+    }
+
+    for(int i=0; i<DEVICE_CHANNEL_NUM_MAX; i++)
+    {
+        char item[10];
+        memset(item, 0, 10);
+        sprintf(item, "ch_%d", i);
+
+        ch_num = cJSON_GetObjectItem(ch_cfg, item);
+        if (!ch_num)
+        {
+            LOG(LOG_LVL_INFO, "parse ch %d failed\r\n", i);
+            goto __exit;
+        }
+        ch[i] = ch_num->valuestring[0];
+    }
+
+    ret = 0;
+__exit:
+    cJSON_Delete(json_root);
+
+    return ret;
+}
+
