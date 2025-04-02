@@ -15,11 +15,11 @@ void lnPwmDutySet(float duty_out1, float duty_out2, float duty_out3, float duty_
 void lnPwmInit(void)
 {
     // 初始化PWM,设置频率为10K,占空比为0%
-    pwm_init(8000, 0, PWM_CHA_0, GPIO_A, GPIO_PIN_1); 
-    pwm_init(8000, 0, PWM_CHA_1, GPIO_A, GPIO_PIN_4);
+    pwm_init(8000, 0, PWM_CHA_0, GPIO_A, GPIO_PIN_6); 
+    pwm_init(8000, 0, PWM_CHA_1, GPIO_A, GPIO_PIN_0);
     pwm_init(8000, 0, PWM_CHA_2, GPIO_A, GPIO_PIN_5);
-    pwm_init(8000, 0, PWM_CHA_3, GPIO_A, GPIO_PIN_6);
-    pwm_init(8000, 0, PWM_CHA_4, GPIO_A, GPIO_PIN_7);
+    pwm_init(8000, 0, PWM_CHA_3, GPIO_A, GPIO_PIN_4);
+    pwm_init(8000, 0, PWM_CHA_4, GPIO_A, GPIO_PIN_1);
 
     pwm_start(PWM_CHA_0);
     pwm_start(PWM_CHA_1);

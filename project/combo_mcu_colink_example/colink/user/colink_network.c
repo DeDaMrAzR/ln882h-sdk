@@ -100,7 +100,7 @@ static void colinkNotifyDevStatus(int32_t status)
     }
     else if(status == DEVICE_OFFLINE)
     {
-        get_colink_mcu_handle()->cloud_indicate_led_off();
+        //get_colink_mcu_handle()->cloud_indicate_led_off();
     }
 }
 

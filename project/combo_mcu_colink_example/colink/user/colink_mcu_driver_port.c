@@ -31,7 +31,7 @@
 #include "hal/hal_wdt.h"
 #include "ln_kv_api.h"
 
-#define MATCH_MODE_CHANGE_THLD_TIMES        2
+#define MATCH_MODE_CHANGE_THLD_TIMES        4
 
 static void ln_mcu_init(void);
 static void ln_switch_on(void);
@@ -535,7 +535,7 @@ static void ln_mcu_init(void)
     COLINK_MCU_DRIVER_ADAPTER *p_mcu_drv = get_colink_mcu_handle();
 	//init timep
 	p_mcu_drv->timep = 0;
-	
+#if 0
 	//init gpio input
     gpio_init_t_def InputConfig;
 	InputConfig.dir      = GPIO_INPUT;
@@ -572,11 +572,12 @@ static void ln_mcu_init(void)
 //    B3Config.pull  = GPIO_PULL_UP;
 //    hal_gpio_init(GPIOB_BASE,&B4Config);
 //  hal_gpio_pin_set(GPIOB_BASE, GPIO_PIN_4);
-	
-	//init tmr
+
+    //init tmr
     ln_start_key_scan();
-	ln_start_led_scan();
-	
+    ln_start_led_scan();
+#endif
+
 	//init wdt
 	ln_wdt_init();
     p_mcu_drv->check_reset_result = p_mcu_drv->check_reset(MATCH_MODE_CHANGE_THLD_TIMES);
