@@ -2,6 +2,7 @@
 #define __LWIP_CFG_H__
 
 #include <sys/time.h>
+#include "proj_config.h"
 
 #define LWIP_TIMEVAL_PRIVATE    0
 
@@ -191,6 +192,15 @@ a lot of data that needs to be copied, this should be set high. */
 #define IP6_DEBUG                   LWIP_DBG_OFF
 
 #define ETHARP_DEBUG                LWIP_DBG_OFF
+
+#if WEB_WIFI_CFG
+#define HTTPD_DEBUG                 LWIP_DBG_OFF
+#define LWIP_HTTPD_CUSTOM_FILES     1
+#define LWIP_HTTPD_DYNAMIC_HEADERS 1
+
+#define LWIP_HTTPD_CGI              1
+#define LWIP_HTTPD_SSI              1
+#endif
 
 /*----------- OS options ------------*/
 #define TCPIP_THREAD_NAME              "TCP/IP"

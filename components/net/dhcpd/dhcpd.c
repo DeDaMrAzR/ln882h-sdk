@@ -4,11 +4,16 @@
 #include "lwip/sockets.h"
 #include "osal/osal.h"
 #include "ln_types.h"
+#include "../apps/http/httpd_ssi_cgi.h"
 
 #define DHCPD_TASK_STACK_SIZE   256*5
 
 #define DHCP_HOST_NETMASK                 ("255.255.255.0")
+#if WEB_WIFI_CFG
+#define DHCP_HOST_DNS0                    SOFTAP_IP_ADDR
+#else
 #define DHCP_HOST_DNS1                    ("114.114.114.114")
+#endif
 #define DHCP_SERVER_NAME_STR              ("LN-DHCP-Server")
 #define DHCP_HOST_NAME_STR                ("LN882H-SoftAP")
 
@@ -437,7 +442,11 @@ int do_discover(struct raw_msg *msg, uint16_t *send_pkt_len, uint16_t max_mtu)
     //DNS1
     optionptr[offset++] = DHO_DOMAIN_NAME_SERVERS;
     optionptr[offset++] = 4;
+#if WEB_WIFI_CFG
+    ip4addr_aton(DHCP_HOST_DNS0, &ip_tmp);
+#else
     ip4addr_aton(DHCP_HOST_DNS1, &ip_tmp);
+#endif
     memcpy(&optionptr[offset], &ip_tmp.addr, 4);
     offset += 4;
 
@@ -591,7 +600,11 @@ int do_request(struct raw_msg *msg, uint16_t *send_pkt_len, uint16_t max_mtu)
         //DNS1
         optionptr[offset++] = DHO_DOMAIN_NAME_SERVERS;
         optionptr[offset++] = 4;
+#if WEB_WIFI_CFG
+        ip4addr_aton(DHCP_HOST_DNS0, &ip_tmp);
+#else
         ip4addr_aton(DHCP_HOST_DNS1, &ip_tmp);
+#endif
         memcpy(&optionptr[offset], &ip_tmp.addr, 4);
         offset += 4;
     }
@@ -712,7 +725,11 @@ int do_inform(struct raw_msg *msg, uint16_t *send_pkt_len, uint16_t max_mtu)
     //DNS1
     optionptr[offset++] = DHO_DOMAIN_NAME_SERVERS;
     optionptr[offset++] = 4;
+#if WEB_WIFI_CFG
+    ip4addr_aton(DHCP_HOST_DNS0, &ip_tmp);
+#else
     ip4addr_aton(DHCP_HOST_DNS1, &ip_tmp);
+#endif
     memcpy(&optionptr[offset], &ip_tmp.addr, 4);
     offset += 4;
 

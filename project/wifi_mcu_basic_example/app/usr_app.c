@@ -18,6 +18,7 @@
 #include "ln882h.h"
 #include "hal/hal_flash.h"
 #include "usr_app.h"
+#include "../apps/http/httpd_ssi_cgi.h"
 
 #define PM_DEFAULT_SLEEP_MODE             (ACTIVE)
 #define PM_WIFI_DEFAULT_PS_MODE           (WIFI_NO_POWERSAVE)
@@ -262,8 +263,8 @@ static void usr_app_task_entry(void *params)
 
     wifi_manager_init();
 
-    wifi_init_sta();
-    // wifi_init_ap();
+    //wifi_init_sta();
+    wifi_init_ap();
 
     while (!netdev_got_ip()) {
         OS_MsDelay(1000);
@@ -275,8 +276,44 @@ static void usr_app_task_entry(void *params)
 
     LOG(LOG_LVL_INFO, "[user] Got the IP address.\r\n");
 
+#if WEB_WIFI_CFG
+    extern void ln_ap_dns_init(void *params);
+    ln_ap_dns_init(NULL);
+    http_init();
+#endif
+
     while(1)
     {
+#if WEB_WIFI_CFG
+        if (g_wifi_webcfg & WIFI_WEBCFG_CONNAP) {
+            g_wifi_webcfg = 0;
+            sta_ps_mode_t ps_mode=0;
+            wifi_sta_connect_t conn = {0};
+            conn.ssid = g_web_cfg_ssid;
+            conn.pwd = g_web_cfg_pwd;
+            conn.psk_value = NULL;
+            sysparam_sta_powersave_get(&ps_mode);
+            if (strlen(conn.pwd) != 0) {
+                if (0 == ln_psk_calc(conn.ssid, conn.pwd, psk_value, sizeof (psk_value))) {
+                    conn.psk_value = psk_value;
+                    hexdump(LOG_LVL_INFO, "psk value ", psk_value, sizeof(psk_value));
+                }
+            }
+
+            wifi_sta_disconnect();
+            wifi_stop();
+            netdev_set_state(NETIF_IDX_STA, NETDEV_DOWN);
+
+            netdev_set_mac_addr(NETIF_IDX_STA, mac_addr);
+            netdev_set_active(NETIF_IDX_STA);
+            wifi_sta_start(mac_addr, ps_mode);
+            wifi_manager_reg_event_callback(WIFI_MGR_EVENT_STA_CONNECT_FAILED, &wifi_connect_failed_cb);
+
+            if (wifi_sta_connect_v2(&conn, &scan_cfg, 30) != 0) {
+                LOG(LOG_LVL_ERROR, "Join failed! ssid:%s, pwd:%s\r\n", conn.ssid, conn.pwd);
+            }
+        }
+#endif
         OS_MsDelay(1000);
         if (wifi_current_mode_get() == WIFI_MODE_STATION) {
             wifi_connect_status_dump();

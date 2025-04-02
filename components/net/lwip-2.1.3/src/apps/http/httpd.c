@@ -111,6 +111,8 @@
 #include <string.h> /* memset */
 #include <stdlib.h> /* atoi */
 #include <stdio.h>
+#include "httpd_ssi_cgi.h"
+
 
 #if LWIP_TCP && LWIP_CALLBACK_API
 
@@ -1565,6 +1567,35 @@ http_send_data_ssi(struct altcp_pcb *pcb, struct http_state *hs)
 }
 #endif /* LWIP_HTTPD_SSI */
 
+
+#if WEB_WIFI_CFG
+
+u8_t g_redir_flag; // only used in httpd.c: this http req need redir or NOT
+u8_t g_http_1_1;
+static u8_t http_send_headers_redirect(struct altcp_pcb *pcb, struct http_state *hs)
+{
+  u8_t data_to_send = HTTP_NO_DATA_TO_SEND;
+  char hdr_buf[256];
+  u16_t send_len;
+  err_t err;
+
+    /* 构建HTTP响应 */
+    snprintf(hdr_buf, 256,
+             "HTTP/1.%d 302 Found\r\n"
+             "Location: %s\r\n"
+             "Content-Length: 0\r\n\r\n",
+             g_http_1_1 ? 1 : 0,
+             get_http_redir_URL());
+    send_len = strlen(hdr_buf);
+    err = http_write(pcb, hdr_buf, &send_len, 0);
+    LWIP_DEBUGF(HTTPD_DEBUG, ("\n http_send_headers_redirect, write_len=%d, hdr_len=%d\n", send_len, strlen(hdr_buf)));
+    data_to_send = HTTP_DATA_TO_SEND_CONTINUE;
+
+    return data_to_send;
+}
+
+#endif
+
 /**
  * Try to send more data on this pcb.
  *
@@ -1598,6 +1629,11 @@ http_send(struct altcp_pcb *pcb, struct http_state *hs)
   }
 #endif /* LWIP_HTTPD_FS_ASYNC_READ */
 
+#if WEB_WIFI_CFG
+  if (g_redir_flag==1) {
+    data_to_send = http_send_headers_redirect(pcb, hs);
+  } else {
+#endif
 #if LWIP_HTTPD_DYNAMIC_HEADERS
   /* Do we have any more header data to send for this file? */
   if (hs->hdr_index < NUM_FILE_HDR_STRINGS) {
@@ -1609,6 +1645,9 @@ http_send(struct altcp_pcb *pcb, struct http_state *hs)
     }
   }
 #endif /* LWIP_HTTPD_DYNAMIC_HEADERS */
+#if WEB_WIFI_CFG
+  }
+#endif
 
   /* Have we run out of file data to send? If so, we need to read the next
    * block from the file. */
@@ -2111,6 +2150,11 @@ http_parse_request(struct pbuf *inp, struct http_state *hs, struct altcp_pcb *pc
           } else
 #endif /* LWIP_HTTPD_SUPPORT_POST */
           {
+#if WEB_WIFI_CFG
+            g_redir_flag = need_http_redir(pcb, sp2+1, data_len-(sp2+1-data), uri, &g_http_1_1);
+            if (g_redir_flag)
+                return ERR_OK;
+#endif
             return http_find_file(hs, uri, is_09);
           }
         }

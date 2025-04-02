@@ -68,5 +68,8 @@
 #define CFG_UART_BAUDRATE_LOG      921600
 #define CFG_UART_BAUDRATE_CONSOLE  115200
 
+#define WEB_WIFI_CFG    1
+#define HTTP_REDIR_LN    // if NOT LN provide config web page, comment this
+
 #endif /* _PROJ_CONFIG_H_ */
 
