@@ -149,6 +149,8 @@ a lot of data that needs to be copied, this should be set high. */
 /* ----------  DNS options  ----------*/
 #define LWIP_DNS                        1
 
+//#define LWIP_ALTCP                      1
+
 /*---------- DEBUG options ----------*/
 #define LWIP_DEBUG                      LWIP_DBG_OFF
 #define PBUF_DEBUG                      LWIP_DBG_OFF

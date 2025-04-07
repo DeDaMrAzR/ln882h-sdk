@@ -1565,6 +1565,98 @@ http_send_data_ssi(struct altcp_pcb *pcb, struct http_state *hs)
 }
 #endif /* LWIP_HTTPD_SSI */
 
+#if HTTP_REDIR_LN
+#include "wifi.h"
+#include "netif/ethernetif.h"
+#include "utils/system_parameter.h"
+
+u8_t g_redir_flag; // only used in httpd.c: this http req need redir or NOT
+u8_t g_http_1_1;
+u8_t g_redir_url[192] ="";
+
+u8_t* get_http_redir_URL()
+{
+    char *ap_ip_str;
+    tcpip_ip_info_t ap_ip;
+
+    sysparam_softap_ip_info_get(&ap_ip);
+    ap_ip_str = ip4addr_ntoa(&ap_ip.ip);
+
+    snprintf((char*)g_redir_url, sizeof(g_redir_url), "http://%s", ap_ip_str);
+    LOG(LOG_LVL_INFO, "get_http_redir_URL: %s\r\n", g_redir_url);
+
+    return g_redir_url;
+}
+
+static u8_t is_conn_ap_server(u8_t *data, u16_t data_len)
+{
+    u8_t ap_svr_keywd[32];
+    char *ap_ip_str;
+    tcpip_ip_info_t ap_ip;
+
+    sysparam_softap_ip_info_get(&ap_ip);
+    ap_ip_str = ip4addr_ntoa(&ap_ip.ip);
+
+    //hexdump(1, "httpreq", data, data_len);
+
+    snprintf((char *)ap_svr_keywd, sizeof(ap_svr_keywd), "Host: %s", ap_ip_str);
+    if (lwip_strnstr((const char*)data, (const char*)ap_svr_keywd, data_len)) {
+        LOG(LOG_LVL_INFO, "is_conn_ap_server=TRUE, %s\r\n", ap_svr_keywd);
+        return 1;
+    }
+    else
+        return 0;
+}
+
+/* return 1: need;  0: need NOT;  18: resp OK for iphone */
+u8_t need_http_redir(struct altcp_pcb *pcb, u8_t *data, u16_t data_len, u8_t *uri, u8_t *http_ver)
+{
+    ip_addr_t r_addr;
+    u16_t r_port;
+    u32_t client_ip, now_ts;
+    u8_t the_pos;
+
+    if (wifi_current_mode_get() == WIFI_MODE_STATION)
+        return 0;
+
+    if (lwip_strnstr((const char*)data, (const char *)"HTTP/1.1", data_len)) {
+        LOG(LOG_LVL_INFO, "need_http_redir: HTTP/1.1\r\n");
+        *http_ver = 1;
+    } else {
+        *http_ver = 0;
+    }
+
+    // first check if the http req is for softAP admin page
+    if (is_conn_ap_server(data, data_len)) {
+        return 0;
+    }
+
+    return 1;
+}
+
+static u8_t http_send_headers_redirect(struct altcp_pcb *pcb, struct http_state *hs)
+{
+    u8_t data_to_send = HTTP_NO_DATA_TO_SEND;
+    char hdr_buf[256];
+    u16_t send_len;
+    err_t err;
+
+    snprintf(hdr_buf, 256,
+             "HTTP/1.%d 302 Found\r\n"
+             "Location: %s\r\n"
+             "Content-Length: 0\r\n\r\n",
+             g_http_1_1 ? 1 : 0,
+             get_http_redir_URL());
+    send_len = strlen(hdr_buf);
+    err = http_write(pcb, hdr_buf, &send_len, 0);
+    LWIP_DEBUGF(HTTPD_DEBUG, ("\n http_send_headers_redirect, write_len=%d, hdr_len=%d\n", send_len, strlen(hdr_buf)));
+    data_to_send = HTTP_DATA_TO_SEND_CONTINUE;
+
+    return data_to_send;
+}
+
+#endif
+
 /**
  * Try to send more data on this pcb.
  *
@@ -1598,6 +1690,11 @@ http_send(struct altcp_pcb *pcb, struct http_state *hs)
   }
 #endif /* LWIP_HTTPD_FS_ASYNC_READ */
 
+#if HTTP_REDIR_LN
+  if (g_redir_flag==1) {
+    data_to_send = http_send_headers_redirect(pcb, hs);
+  } else {
+#endif
 #if LWIP_HTTPD_DYNAMIC_HEADERS
   /* Do we have any more header data to send for this file? */
   if (hs->hdr_index < NUM_FILE_HDR_STRINGS) {
@@ -1609,6 +1706,9 @@ http_send(struct altcp_pcb *pcb, struct http_state *hs)
     }
   }
 #endif /* LWIP_HTTPD_DYNAMIC_HEADERS */
+#if HTTP_REDIR_LN
+  }
+#endif
 
   /* Have we run out of file data to send? If so, we need to read the next
    * block from the file. */
@@ -2111,6 +2211,11 @@ http_parse_request(struct pbuf *inp, struct http_state *hs, struct altcp_pcb *pc
           } else
 #endif /* LWIP_HTTPD_SUPPORT_POST */
           {
+#if HTTP_REDIR_LN
+            g_redir_flag = need_http_redir(pcb, sp2+1, data_len-(sp2+1-data), uri, &g_http_1_1);
+            if (g_redir_flag)
+                return ERR_OK;
+#endif
             return http_find_file(hs, uri, is_09);
           }
         }

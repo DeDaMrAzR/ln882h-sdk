@@ -66,6 +66,7 @@
 #define CFG_UART_BAUDRATE_LOG      921600
 #define CFG_UART_BAUDRATE_CONSOLE  115200
 
+#define HTTP_REDIR_LN              1
 
 #endif /* _PROJ_CONFIG_H_ */
 

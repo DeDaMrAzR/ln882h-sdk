@@ -111,9 +111,9 @@ set(LWIPNOAPPSFILES
 
 # HTTPDFILES: HTTP server
 set(HTTPDFILES
-    apps/httpd/fs.c
-    apps/httpd/fsdata.c
-    apps/httpd/httpd.c
+    apps/http/fs.c
+    apps/http/fsdata.c
+    apps/http/httpd.c
 )
 
 # LWIPERFFILES: IPERF server
@@ -188,8 +188,10 @@ set(LWIP_SRC_C
     ${CORE4FILES}
     ${APIFILES}
     ${NETIFFILES}
+    ${HTTPDFILES}
     port/ln_osal/netif/ethernetif.c
     port/ln_osal/arch/sys_arch.c
+
 )
 
 set(lwip_static_target "lwip")
@@ -210,6 +212,7 @@ target_include_directories(${lwip_static_target}
     ${MCU_LN882X_DIR}/CMSIS_5.3.0
     include
     include/lwip
+    include/lwip/apps
     include/lwip/prot
     include/lwip/priv
     include/netif

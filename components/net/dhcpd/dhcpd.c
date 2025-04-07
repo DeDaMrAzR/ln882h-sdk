@@ -4,6 +4,8 @@
 #include "lwip/sockets.h"
 #include "osal/osal.h"
 #include "ln_types.h"
+#include "wifi.h"
+#include "utils/system_parameter.h"
 
 #define DHCPD_TASK_STACK_SIZE   256*5
 
@@ -437,8 +439,14 @@ int do_discover(struct raw_msg *msg, uint16_t *send_pkt_len, uint16_t max_mtu)
     //DNS1
     optionptr[offset++] = DHO_DOMAIN_NAME_SERVERS;
     optionptr[offset++] = 4;
+#if (HTTP_REDIR_LN)
+    tcpip_ip_info_t ap_ip;
+    sysparam_softap_ip_info_get(&ap_ip);
+    memcpy(&optionptr[offset], &ap_ip.ip.addr, 4);
+#else
     ip4addr_aton(DHCP_HOST_DNS1, &ip_tmp);
     memcpy(&optionptr[offset], &ip_tmp.addr, 4);
+#endif
     offset += 4;
 
     //DHCP_HOST_NAME
@@ -591,8 +599,14 @@ int do_request(struct raw_msg *msg, uint16_t *send_pkt_len, uint16_t max_mtu)
         //DNS1
         optionptr[offset++] = DHO_DOMAIN_NAME_SERVERS;
         optionptr[offset++] = 4;
+#if (HTTP_REDIR_LN)
+        tcpip_ip_info_t ap_ip;
+        sysparam_softap_ip_info_get(&ap_ip);
+        memcpy(&optionptr[offset], &ap_ip.ip.addr, 4);
+#else
         ip4addr_aton(DHCP_HOST_DNS1, &ip_tmp);
         memcpy(&optionptr[offset], &ip_tmp.addr, 4);
+#endif
         offset += 4;
     }
 
@@ -712,8 +726,14 @@ int do_inform(struct raw_msg *msg, uint16_t *send_pkt_len, uint16_t max_mtu)
     //DNS1
     optionptr[offset++] = DHO_DOMAIN_NAME_SERVERS;
     optionptr[offset++] = 4;
+#if (HTTP_REDIR_LN)
+    tcpip_ip_info_t ap_ip;
+    sysparam_softap_ip_info_get(&ap_ip);
+    memcpy(&optionptr[offset], &ap_ip.ip.addr, 4);
+#else
     ip4addr_aton(DHCP_HOST_DNS1, &ip_tmp);
     memcpy(&optionptr[offset], &ip_tmp.addr, 4);
+#endif
     offset += 4;
 
     //DHCP_HOST_NAME

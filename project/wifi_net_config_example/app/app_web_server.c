@@ -7,6 +7,7 @@
 #include "wifi.h"
 
 #include "app_web_server.h"
+#include "app_ap_dns.h"
 #include "utils/debug/log.h"
 
 #include "wifi_manager.h"
@@ -603,6 +604,7 @@ static u16_t ln_ssi_handler(const char *ssi_tag_name, char *pcInsert, int iInser
 static int app_web_svr_init(void)
 {
     httpd_init();
+    app_ap_dns_init();
     http_set_ssi_handler(ln_ssi_handler, NULL, 0);
     http_set_cgi_handlers(ln_cgi_handler, LWIP_ARRAYSIZE(ln_cgi_handler));
 
@@ -625,6 +627,7 @@ static int app_web_svr_deinit(void)
 {
     g_web_svr.web_svr_en = 0;
     LOG(LOG_LVL_INFO, "app_web_svr_deinit \r\n");
+    app_ap_dns_deinit();
 
     OS_TimerDelete(&g_web_svr.net_config_timer);
     OS_QueueDelete(&g_web_svr.msg_queue);
