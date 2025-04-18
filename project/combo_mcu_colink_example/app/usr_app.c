@@ -48,12 +48,16 @@ static OS_Thread_t g_temp_cal_thread;
 static void usr_app_task_entry(void *params)
 {
     LN_UNUSED(params);
-
     ln_pm_sleep_mode_set(ACTIVE);
 
     wifi_manager_init();
 
     ln_pm_always_clk_disable_select(CLK_G_I2S | CLK_G_WS2811 | CLK_G_SDIO | CLK_G_AES | CLK_G_SPI0 | CLK_G_SPI1 | CLK_G_ADV_TIMER);
+
+    OS_MsDelay(50);
+    colink_light_timer_init();
+    colink_light_control_init();
+    OS_MsDelay(50);
 
     get_colink_handle()->start();
 
@@ -104,9 +108,6 @@ static void temp_cal_app_task_entry(void *params)
 
 void creat_usr_app_task(void)
 {
-    colink_light_timer_init();
-    colink_light_control_init();
-
     if(OS_OK != OS_ThreadCreate(&g_usr_app_thread, "WifiUsrAPP", usr_app_task_entry, NULL, OS_PRIORITY_BELOW_NORMAL, USR_APP_TASK_STACK_SIZE)) {
         LN_ASSERT(1);
     }

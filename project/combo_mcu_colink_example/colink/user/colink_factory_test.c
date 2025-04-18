@@ -42,6 +42,7 @@ static COLINK_FACTORY_TEST_DRIVER_ADAPTER s_colinkfactoryTestAdapter = {
     .pwd = g_fac_tst_pwd,
     .rssi_thd = -55,
     .get_id_info = 0,
+    .enable = 0,
 };
 
 

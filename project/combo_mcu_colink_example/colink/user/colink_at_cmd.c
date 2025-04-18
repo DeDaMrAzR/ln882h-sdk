@@ -49,7 +49,8 @@ ln_at_err_t colink_at_exec_factory_mode(const char *name)
 
     COLINK_FACTORY_TEST_DRIVER_ADAPTER *p_fact = get_colink_factory_test_handle();
 
-    p_fact->init();
+    if(!p_fact->enable)
+        p_fact->init();
 
     return LN_AT_ERR_NONE;
 }
