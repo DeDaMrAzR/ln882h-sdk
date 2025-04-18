@@ -32,6 +32,7 @@
 
 #define MATCH_MODE_CHANGE_THLD_TIMES        4
 
+int g_match_change_thed_times = MATCH_MODE_CHANGE_THLD_TIMES;
 static void ln_mcu_init(void);
 static void ln_switch_on(void);
 static void ln_switch_off(void);
@@ -548,7 +549,7 @@ static void ln_mcu_init(void)
     ln_start_led_scan();
 #endif
 
-    p_mcu_drv->check_reset_result = p_mcu_drv->check_reset(MATCH_MODE_CHANGE_THLD_TIMES);
+    p_mcu_drv->check_reset_result = p_mcu_drv->check_reset(g_match_change_thed_times-1);
 
     //set colink mode
     coLinkSetDeviceMode(DEVICE_MODE_START);

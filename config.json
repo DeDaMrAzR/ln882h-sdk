@@ -1,0 +1,45 @@
+{
+    "dev_type": "IIC",
+    "pair_onoff_count": 3,
+    "ch_cfg":
+    {
+        "ch_0": "B",
+        "ch_1": "G",
+        "ch_2": "R",
+        "ch_3": "W",
+        "ch_4": "C"
+    },
+    "iic_cfg":
+    {
+        "sda": "A5",
+        "scl": "A6"
+    },
+    "pwm_cfg":
+    {
+        "pwm0":
+        {
+            "pin": "A1",
+            "freq": 8000
+        },
+        "pwm1":
+        {
+            "pin": "A4",
+            "freq": 8000
+        },
+        "pwm2":
+        {
+            "pin": "A5",
+            "freq": 8000
+        },
+        "pwm3":
+        {
+            "pin": "A6",
+            "freq": 8000
+        },
+        "pwm4":
+        {
+            "pin": "A7",
+            "freq": 8000
+        }
+    }
+}

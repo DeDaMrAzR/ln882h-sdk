@@ -23,7 +23,7 @@ static int colink_light_state_parse(cJSON *obj, usrLightState *state);
 static int colink_app_set_timers(cJSON *obj);
 static int colink_app_set_lightScenes(cJSON *obj);
 
-
+extern     int g_match_change_thed_times;
 #define COLINK_LIGHT_SET_ENTRY(obj)     {#obj, colink_light_state_parse}
 
 colink_item_entry_t colink_light_item_map[] = {
@@ -711,6 +711,7 @@ int conlin_light_hw_cfg_parse(char *data, uint8_t *mode, uint8_t *ch)
     cJSON *ch_num = NULL;
     cJSON *iic_cfg = NULL;
     cJSON *pwm_cfg = NULL;
+    cJSON *match_times = NULL;
 
     json_root = cJSON_Parse(data);
     if (!json_root)
@@ -722,7 +723,8 @@ int conlin_light_hw_cfg_parse(char *data, uint8_t *mode, uint8_t *ch)
     dev_type    = cJSON_GetObjectItem(json_root, "dev_type");
     ch_cfg      = cJSON_GetObjectItem(json_root, "ch_cfg");
     iic_cfg     = cJSON_GetObjectItem(json_root, "iic_cfg");
-    pwm_cfg    = cJSON_GetObjectItem(json_root, "pwm_cfg");
+    pwm_cfg     = cJSON_GetObjectItem(json_root, "pwm_cfg");
+    match_times =  cJSON_GetObjectItem(json_root, "pair_onoff_count");
 
     if (!dev_type || !ch_cfg)
     {
@@ -741,6 +743,12 @@ int conlin_light_hw_cfg_parse(char *data, uint8_t *mode, uint8_t *ch)
     {
         LOG(LOG_LVL_INFO, "parse mode failed\r\n");
         goto __exit;
+    }
+
+    if(match_times)
+    {
+        if(match_times->valueint > 0)
+            g_match_change_thed_times = match_times->valueint;
     }
 
     for(int i=0; i<DEVICE_CHANNEL_NUM_MAX; i++)
