@@ -148,7 +148,7 @@ int set_page_index_html(char *name, u16_t size, char *str_page)
             "  </div>\r\n"
             "  </br>\r\n"
             "  <div id=\"header\">\r\n"
-            "    <h1>Currnet Mode: %s </h1>\r\n"
+            "    <h1>Current Mode: %s </h1>\r\n"
             "  </div>\r\n"
             "  </br>\r\n"
             "%s"   // form content
@@ -234,11 +234,61 @@ void fs_close_custom(struct fs_file *file)
 
 
 u8_t g_redir_url[192] ="";
+http_redir_ctrl_t g_http_redir_ctrl[MAX_USR_NUM] ={0};
+
+void remove_http_redir_usr(u32_t client_ip)
+{
+    for(u8_t i=0; i<MAX_USR_NUM; i++) {
+        if (g_http_redir_ctrl[i].client_ip == client_ip) {
+            g_http_redir_ctrl[i].client_ip = 0;
+            g_http_redir_ctrl[i].redir_start_ts = 0;
+            g_http_redir_ctrl[i].redir_state = HTTP_REDIR_INIT;
+            g_http_redir_ctrl[i].apple_conn_req_cnt = 0;
+            LWIP_DEBUGF(HTTP_REDIR_DEBUG, ("\n %s: idx=%d, ip=%x removed\n", __func__, i, client_ip));
+        }
+    }
+}
+
+void reset_redir_ctrl_info()
+{
+    memset(g_http_redir_ctrl, sizeof(g_http_redir_ctrl), 0);
+}
+
+
+static u8_t get_http_redir_ctrl_index(u32_t client_ip, u8_t only_find)
+{
+    u8_t i;
+    u32_t now_ts = sys_now();
+    for(i=0; i<MAX_USR_NUM; i++) {
+        /* 先清除长时间挂着的entry */
+        if ((g_http_redir_ctrl[i].redir_start_ts >0) && ((now_ts -g_http_redir_ctrl[i].redir_start_ts) >= (HTTP_REDIR_TIMEOUT*5)))
+            remove_http_redir_usr(g_http_redir_ctrl[i].client_ip);
+
+        if (client_ip == g_http_redir_ctrl[i].client_ip) {
+            LWIP_DEBUGF(HTTP_REDIR_DEBUG, ("\n %s(0x%08x, %d) already exists, index=%d, state=%d\n", 
+                                      __func__, client_ip, only_find, i, g_http_redir_ctrl[i].redir_state));
+            return i;
+        }
+    }
+    if (only_find == 0) {
+        for(i=0; i<MAX_USR_NUM; i++) {
+            if (g_http_redir_ctrl[i].client_ip == 0) { // find an empty position
+                g_http_redir_ctrl[i].client_ip = client_ip;
+                g_http_redir_ctrl[i].redir_state = HTTP_REDIR_INIT;
+                g_http_redir_ctrl[i].apple_conn_req_cnt = 0;
+                LWIP_DEBUGF(HTTP_REDIR_DEBUG, ("\n %s(0x%08x, %d) add new one, index=%d\n", __func__, client_ip, only_find, i));
+                return i;
+            }
+        }
+    }
+    LWIP_DEBUGF(HTTP_REDIR_DEBUG, ("\n %s(0x%08x, %d) return 0xFF!\n", __func__, client_ip, only_find));
+    return 0xFF;
+}
 
 u8_t* get_http_redir_URL()
 {
     snprintf((char*)g_redir_url, sizeof(g_redir_url), "http://%s", HTTP_REDIR_URL);
-    LWIP_DEBUGF(HTTP_REDIR_DEBUG, ("\n get_http_redir_URL: %s\n", g_redir_url));
+    LWIP_DEBUGF(HTTP_REDIR_DEBUG, ("\n %s: %s\n", __func__, g_redir_url));
 
     return g_redir_url;
 }
@@ -247,45 +297,77 @@ static u8_t is_conn_ap_server(u8_t *data, u16_t data_len)
 {
     u8_t ap_svr_keywd[32];
 
-#if HTTP_REDIR_DEBUG==LWIP_DBG_ON
-    hexdump(1, "httpreq", data, data_len);
-#endif
-
     snprintf((char *)ap_svr_keywd, sizeof(ap_svr_keywd), "Host: %s", SOFTAP_IP_ADDR);
     if (lwip_strnstr((const char*)data, (const char*)ap_svr_keywd, data_len)) {
-        LWIP_DEBUGF(HTTP_REDIR_DEBUG, ("\n is_conn_ap_server=TRUE, %s\n", ap_svr_keywd));
+        LWIP_DEBUGF(HTTP_REDIR_DEBUG, ("\n %s=TRUE, %s\n", __func__, ap_svr_keywd));
         return 1;
     }
     else
         return 0;
 }
 
-/* return 1: need;  0: need NOT;  18: resp OK for iphone */
 u8_t need_http_redir(struct altcp_pcb *pcb, u8_t *data, u16_t data_len, u8_t *uri, u8_t *http_ver)
 {
     ip_addr_t r_addr;
     u16_t r_port;
     u32_t client_ip, now_ts;
     u8_t the_pos;
+    u8_t retval = NEED_REDIR_RET_FALSE;
 
-    if (wifi_current_mode_get() == WIFI_MODE_STATION)
-        return 0;
+    LWIP_DEBUGF(HTTP_REDIR_DEBUG, ("\n %s: uri=%s\n", __func__, uri));
+#if HTTP_REDIR_DEBUG==LWIP_DBG_ON
+        hexdump(1, "httpreq", data, data_len);
+#endif
+    
+
+    if (wifi_current_mode_get() == WIFI_MODE_STATION) {
+        LWIP_DEBUGF(HTTP_REDIR_DEBUG, ("\n %s: wifi in station mode."));
+        return retval;
+    }
 
     if (lwip_strnstr((const char*)data, (const char *)"HTTP/1.1", data_len)) {
-        LWIP_DEBUGF(HTTP_REDIR_DEBUG, ("\n need_http_redir: HTTP/1.1\n"));
         *http_ver = 1;
     } else {
         *http_ver = 0;
     }
+    LWIP_DEBUGF(HTTP_REDIR_DEBUG, ("\n %s: version HTTP %s\n", __func__, (*http_ver)?"1.1":"1.0"));
 
-    // first check if the http req is for softAP admin page
-    if (is_conn_ap_server(data, data_len)) {
-        return 0;
+    if (ERR_OK != altcp_get_tcp_addrinfo(pcb, 0, &r_addr, &r_port))
+        return retval;
+    client_ip = r_addr.addr;
+    the_pos = get_http_redir_ctrl_index(client_ip, 0);
+    if (0xFF == the_pos)
+        return retval;
+
+    // 弹窗状态常规处理
+    if (HTTP_REDIR_INIT == g_http_redir_ctrl[the_pos].redir_state) {
+        g_http_redir_ctrl[the_pos].redir_state = HTTP_REDIR_STARTED;
+        g_http_redir_ctrl[the_pos].redir_start_ts = sys_now();
+        retval = NEED_REDIR_RET_TRUE;
+        LWIP_DEBUGF(HTTP_REDIR_DEBUG, ("\n %s: idx-%d src-0x%08x STARTED\n", __func__, the_pos, client_ip));
+    } else if(HTTP_REDIR_STARTED == g_http_redir_ctrl[the_pos].redir_state) {
+        if (is_conn_ap_server(data, data_len)) {
+            retval = NEED_REDIR_RET_FALSE;
+        } else {
+            retval = NEED_REDIR_RET_TRUE;
+        }
     }
-
-    return 1;
+    // 苹果特殊处理
+    if (strstr((const char*)uri, "hotspot-detect.html")) {
+        g_http_redir_ctrl[the_pos].apple_conn_req_cnt++;
+        if (*http_ver == 0) {
+            if (g_http_redir_ctrl[the_pos].apple_conn_req_cnt == 1) {
+                retval = NEED_REDIR_RET_APPLE_DET; // HTTP/1.0 hotspot-detect.html, http title不回success
+            } else {
+                retval = NEED_REDIR_RET_APPLE_OK; // 再次收到HTTP/1.0 的hotspot-detect.html, 回复ok，以便让苹果的按钮"取消"变成"确定"
+            }
+        } else {
+            retval = NEED_REDIR_RET_TRUE;  // HTTP/1.1 hotspot-detect.html, 触发重定向
+        }
+    }
+    LWIP_DEBUGF(HTTP_REDIR_DEBUG, ("\n %s: retval=%d\n", __func__, retval));
+    return retval;
 }
-
 
 #endif
 

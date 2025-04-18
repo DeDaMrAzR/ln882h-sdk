@@ -1588,7 +1588,53 @@ static u8_t http_send_headers_redirect(struct altcp_pcb *pcb, struct http_state 
              get_http_redir_URL());
     send_len = strlen(hdr_buf);
     err = http_write(pcb, hdr_buf, &send_len, 0);
-    LWIP_DEBUGF(HTTPD_DEBUG, ("\n http_send_headers_redirect, write_len=%d, hdr_len=%d\n", send_len, strlen(hdr_buf)));
+    LWIP_DEBUGF(HTTPD_DEBUG, ("\n %s: write_len=%d, hdr_len=%d\n", __func__, send_len, strlen(hdr_buf)));
+    data_to_send = HTTP_DATA_TO_SEND_CONTINUE;
+
+    return data_to_send;
+}
+
+static u8_t http_send_headers_det_apple(struct altcp_pcb *pcb, struct http_state *hs)
+{
+  u8_t data_to_send = HTTP_NO_DATA_TO_SEND;
+  char hdr_buf[256];
+  u16_t send_len;
+  err_t err;
+
+    /* 构建HTTP响应 */
+    snprintf(hdr_buf, 256,
+             "HTTP/1.%d 200 OK\r\n"
+             "Content-Type: text/html\r\n"
+             "connection: close\r\n"
+             "Cache-Control: no-store\r\n\r\n"
+             "<HTML><HEAD><TITLE>NA</TITLE></HEAD><BODY>Success</BODY></HTML>\r\n",
+             g_http_1_1 ? 1 : 0);
+    send_len = strlen(hdr_buf);
+    err = http_write(pcb, hdr_buf, &send_len, 0);
+    LWIP_DEBUGF(HTTPD_DEBUG, ("\n %s: write_len=%d, hdr_len=%d\n", __func__, send_len, strlen(hdr_buf)));
+    data_to_send = HTTP_DATA_TO_SEND_CONTINUE;
+
+    return data_to_send;
+}
+
+static u8_t http_send_headers_ok_apple(struct altcp_pcb *pcb, struct http_state *hs)
+{
+  u8_t data_to_send = HTTP_NO_DATA_TO_SEND;
+  char hdr_buf[256];
+  u16_t send_len;
+  err_t err;
+
+    /* 构建HTTP响应 */
+    snprintf(hdr_buf, 256,
+             "HTTP/1.%d 200 OK\r\n"
+             "Content-Type: text/html\r\n"
+             "connection: close\r\n"
+             "Cache-Control: no-store\r\n\r\n"
+             "<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>\r\n",
+             g_http_1_1 ? 1 : 0);
+    send_len = strlen(hdr_buf);
+    err = http_write(pcb, hdr_buf, &send_len, 0);
+    LWIP_DEBUGF(HTTPD_DEBUG, ("\n %s: write_len=%d, hdr_len=%d\n", __func__, send_len, strlen(hdr_buf)));
     data_to_send = HTTP_DATA_TO_SEND_CONTINUE;
 
     return data_to_send;
@@ -1630,8 +1676,12 @@ http_send(struct altcp_pcb *pcb, struct http_state *hs)
 #endif /* LWIP_HTTPD_FS_ASYNC_READ */
 
 #if WEB_WIFI_CFG
-  if (g_redir_flag==1) {
+  if (g_redir_flag == NEED_REDIR_RET_TRUE) {
     data_to_send = http_send_headers_redirect(pcb, hs);
+  } else if (g_redir_flag == NEED_REDIR_RET_APPLE_DET) {
+    data_to_send = http_send_headers_det_apple(pcb, hs);
+  } else if (g_redir_flag == NEED_REDIR_RET_APPLE_OK) {
+    data_to_send = http_send_headers_ok_apple(pcb, hs);
   } else {
 #endif
 #if LWIP_HTTPD_DYNAMIC_HEADERS

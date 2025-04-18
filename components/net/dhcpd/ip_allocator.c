@@ -90,5 +90,9 @@ int dhcpd_ip_release(char *macaddr)
 
     ip_item = get_ip_item(dhcpd_get_ip_pool(), macaddr);
     set_ip_item_status(ip_item, LN_FALSE);
+
+#if WEB_WIFI_CFG
+    remove_http_redir_usr(ip_item->ip.addr);
+#endif
     return DHCPD_ERR_NONE;
 }

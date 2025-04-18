@@ -200,6 +200,8 @@ a lot of data that needs to be copied, this should be set high. */
 
 #define LWIP_HTTPD_CGI              1
 #define LWIP_HTTPD_SSI              1
+
+#define LWIP_ALTCP                  1
 #endif
 
 /*----------- OS options ------------*/

@@ -287,6 +287,7 @@ static void usr_app_task_entry(void *params)
 #if WEB_WIFI_CFG
         if (g_wifi_webcfg & WIFI_WEBCFG_CONNAP) {
             g_wifi_webcfg = 0;
+            reset_redir_ctrl_info();
             sta_ps_mode_t ps_mode=0;
             wifi_sta_connect_t conn = {0};
             conn.ssid = g_web_cfg_ssid;
