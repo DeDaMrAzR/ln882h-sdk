@@ -160,12 +160,7 @@ static void colink_init(void *pDta)
 {
 	//print
 	print_software_ver();
-	
-	//init
-	Log_i("cJSON_Hooks init");
-    cJSON_Hooks hooks = { colinkMalloc, colinkFree };
-    cJSON_InitHooks(&hooks);
-	
+
 	init_log_lvl();
 	get_colink_xcrypt_handle()->init();
 	get_colink_mcu_handle()->init();

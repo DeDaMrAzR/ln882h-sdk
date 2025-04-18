@@ -6,6 +6,7 @@
 #include "ln_kv.h"
 #include "hal/hal_flash.h"
 #include "flash_partition_table.h"
+#include "ln_pwm.h"
 
 #include "colink_light_control.h"
 #include "colink_network.h"
@@ -19,7 +20,7 @@ static OS_Queue_t g_light_ctl_queue;
 #define COLINK_LIGHT_CFG_FLASH_ADDRESS          (USER_SPACE_OFFSET)
 #define COLINK_LIGHT_CFG_SIZE                   (4 * 1024)
 
-#define COLINK_LIGHT_CFG_LEN                    (256)
+#define COLINK_LIGHT_CFG_LEN                    (2048)
 
 typedef struct
 {
@@ -31,19 +32,19 @@ typedef struct
 CoolkitLightInfo light_info_p = {
     .device_type = DEVICE_INIT_TYPE,
 
-     //.driver_mode = DEVICE_DRIVER_IIC_BP5758D,
-     //.output_chl[0] = DEVICE_INIT_OUTPUT_CHANNEL_1,
-     //.output_chl[1] = DEVICE_INIT_OUTPUT_CHANNEL_2,
-     //.output_chl[2] = DEVICE_INIT_OUTPUT_CHANNEL_3,
-     //.output_chl[3] = DEVICE_INIT_OUTPUT_CHANNEL_4,
-     //.output_chl[4] = DEVICE_INIT_OUTPUT_CHANNEL_5,
+     .driver_mode = DEVICE_DRIVER_IIC_BP5758D,
+     .output_chl[0] = DEVICE_INIT_OUTPUT_CHANNEL_1,
+     .output_chl[1] = DEVICE_INIT_OUTPUT_CHANNEL_2,
+     .output_chl[2] = DEVICE_INIT_OUTPUT_CHANNEL_3,
+     .output_chl[3] = DEVICE_INIT_OUTPUT_CHANNEL_4,
+     .output_chl[4] = DEVICE_INIT_OUTPUT_CHANNEL_5,
 
-    .driver_mode = DEVICE_DRIVER_PWM_05,
-    .output_chl[0] = DEVICE_INIT_OUTPUT_CHANNEL_5,
-    .output_chl[1] = DEVICE_INIT_OUTPUT_CHANNEL_4,
-    .output_chl[2] = DEVICE_INIT_OUTPUT_CHANNEL_3,
-    .output_chl[3] = DEVICE_INIT_OUTPUT_CHANNEL_2,
-    .output_chl[4] = DEVICE_INIT_OUTPUT_CHANNEL_1,
+    //.driver_mode = DEVICE_DRIVER_PWM_05,
+    //.output_chl[0] = DEVICE_INIT_OUTPUT_CHANNEL_5,
+    //.output_chl[1] = DEVICE_INIT_OUTPUT_CHANNEL_4,
+    //.output_chl[2] = DEVICE_INIT_OUTPUT_CHANNEL_3,
+    //.output_chl[3] = DEVICE_INIT_OUTPUT_CHANNEL_2,
+    //.output_chl[4] = DEVICE_INIT_OUTPUT_CHANNEL_1,
 
     .pwm_freq.cw = DEVICE_INIT_PWM_FREQ_CW,
     .pwm_freq.rgb = DEVICE_INIT_PWM_FREQ_RGB,
@@ -1005,7 +1006,7 @@ static int colink_light_hw_cfg_init(void)
 #endif
 
     cfg[COLINK_LIGHT_CFG_LEN-1] = '\0';
-    //LOG(LOG_LVL_INFO, "light_hw_cfg:\r\n%s\r\n" , cfg);
+    LOG(LOG_LVL_INFO, "light_hw_cfg:\r\n%s\r\n" , cfg);
 
     if(strlen(cfg))
     {
@@ -1015,6 +1016,16 @@ static int colink_light_hw_cfg_init(void)
             light_info_p.driver_mode = drv_mode;
             memcpy(light_info_p.output_chl, ch_cfg_arr, DEVICE_CHANNEL_NUM_MAX);
             LOG(LOG_LVL_INFO, "light_hw_cfg:%d,%s\r\n" , drv_mode, ch_cfg_arr);
+            if(g_pwm_hw_cfg.ext_cfg_en)
+            {
+                for(int i=0;i< DEVICE_CHANNEL_NUM_MAX;i++)
+                {
+                    if(light_info_p.output_chl[i] == 'C')
+                        light_info_p.pwm_freq.cw = g_pwm_hw_cfg.freq[i];
+                    if(light_info_p.output_chl[i] == 'R')
+                        light_info_p.pwm_freq.rgb = g_pwm_hw_cfg.freq[i];
+                }
+            }
         }
         else
         {

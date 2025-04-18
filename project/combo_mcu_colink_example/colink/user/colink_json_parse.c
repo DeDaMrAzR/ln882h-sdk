@@ -9,6 +9,8 @@
 #include "colink_light_timer.h"
 #include "colink_lan.h"
 #include "app_rhythm.h"
+#include "i2c_gpio.h"
+#include "ln_pwm.h"
 
 
 typedef struct
@@ -20,6 +22,7 @@ typedef struct
 static int colink_light_state_parse(cJSON *obj, usrLightState *state);
 static int colink_app_set_timers(cJSON *obj);
 static int colink_app_set_lightScenes(cJSON *obj);
+
 
 #define COLINK_LIGHT_SET_ENTRY(obj)     {#obj, colink_light_state_parse}
 
@@ -706,6 +709,8 @@ int conlin_light_hw_cfg_parse(char *data, uint8_t *mode, uint8_t *ch)
     cJSON *dev_type = NULL;
     cJSON *ch_cfg = NULL;
     cJSON *ch_num = NULL;
+    cJSON *iic_cfg = NULL;
+    cJSON *pwm_cfg = NULL;
 
     json_root = cJSON_Parse(data);
     if (!json_root)
@@ -716,6 +721,8 @@ int conlin_light_hw_cfg_parse(char *data, uint8_t *mode, uint8_t *ch)
 
     dev_type    = cJSON_GetObjectItem(json_root, "dev_type");
     ch_cfg      = cJSON_GetObjectItem(json_root, "ch_cfg");
+    iic_cfg     = cJSON_GetObjectItem(json_root, "iic_cfg");
+    pwm_cfg    = cJSON_GetObjectItem(json_root, "pwm_cfg");
 
     if (!dev_type || !ch_cfg)
     {
@@ -751,6 +758,71 @@ int conlin_light_hw_cfg_parse(char *data, uint8_t *mode, uint8_t *ch)
         ch[i] = ch_num->valuestring[0];
     }
 
+    if(pwm_cfg)
+    {
+        g_pwm_hw_cfg.ext_cfg_en = 1;
+        for(int i=0; i<DEVICE_CHANNEL_NUM_MAX; i++)
+        {
+            cJSON *pin = NULL;
+            cJSON *freq = NULL;
+            char item[10];
+            memset(item, 0, 10);
+            sprintf(item, "pwm%d", i);
+
+            ch_num  = cJSON_GetObjectItem(pwm_cfg, item);
+            pin     = cJSON_GetObjectItem(ch_num, "pin");
+            freq    = cJSON_GetObjectItem(ch_num, "freq");
+            if (!ch_num)
+            {
+                LOG(LOG_LVL_INFO, "parse ch %d failed\r\n", i);
+                goto __exit;
+            }
+            if(pin->valuestring[0] == 'A')
+                g_pwm_hw_cfg.pin[i] = atoi(&pin->valuestring[1]);
+            else if(pin->valuestring[0] == 'B')
+                g_pwm_hw_cfg.pin[i] = atoi(&pin->valuestring[1]) + 15;
+            if(g_pwm_hw_cfg.pin[i] < 0 || g_pwm_hw_cfg.pin[i] > 31)
+            {
+                g_pwm_hw_cfg.ext_cfg_en = 0;
+                break;
+            }
+            g_pwm_hw_cfg.freq[i] = freq->valueint;
+            if(g_pwm_hw_cfg.freq[i] < 1000 || g_pwm_hw_cfg.freq[i] > 16000)
+            {
+                g_pwm_hw_cfg.ext_cfg_en = 0;
+                break;
+            }
+            LOG(LOG_LVL_INFO, "pwm_cfg ch%d pin%d, freq %d\r\n", i, g_pwm_hw_cfg.pin[i], g_pwm_hw_cfg.freq[i]);
+        }
+    }
+
+    if(iic_cfg)
+    {
+        cJSON *sda = NULL;
+        cJSON *scl = NULL;
+        g_iic_hw_cfg.ext_cfg_en = 1;
+        scl     = cJSON_GetObjectItem(iic_cfg, "scl");
+        sda     = cJSON_GetObjectItem(iic_cfg, "sda");
+
+        if(scl->valuestring[0] == 'A')
+            g_iic_hw_cfg.pin_scl = atoi(&scl->valuestring[1]);
+        else if(scl->valuestring[0] == 'B')
+            g_iic_hw_cfg.pin_scl = atoi(&scl->valuestring[1]) + 15;
+        if(g_iic_hw_cfg.pin_scl < 0 || g_iic_hw_cfg.pin_scl > 31)
+        {
+            g_iic_hw_cfg.ext_cfg_en = 0;
+        }
+
+        if(sda->valuestring[0] == 'A')
+            g_iic_hw_cfg.pin_sda = atoi(&sda->valuestring[1]);
+        else if(sda->valuestring[0] == 'B')
+            g_iic_hw_cfg.pin_sda = atoi(&sda->valuestring[1]) + 15;
+        if(g_iic_hw_cfg.pin_sda < 0 || g_iic_hw_cfg.pin_sda > 31)
+        {
+            g_iic_hw_cfg.ext_cfg_en = 0;
+        }
+        LOG(LOG_LVL_INFO, "iic_cfg pin%d,%d\r\n", g_iic_hw_cfg.pin_scl, g_iic_hw_cfg.pin_sda);
+    }
     ret = 0;
 __exit:
     cJSON_Delete(json_root);

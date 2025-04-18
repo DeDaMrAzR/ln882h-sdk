@@ -16,6 +16,7 @@
 #include "ln_wifi_err.h"
 #include "ln_misc.h"
 #include "ln882h.h"
+#include "json/cJSON.h"
 
 
 #include "rwip_config.h"
@@ -53,6 +54,11 @@ static void usr_app_task_entry(void *params)
     wifi_manager_init();
 
     ln_pm_always_clk_disable_select(CLK_G_I2S | CLK_G_WS2811 | CLK_G_SDIO | CLK_G_AES | CLK_G_SPI0 | CLK_G_SPI1 | CLK_G_ADV_TIMER);
+
+    //init
+    Log_i("cJSON_Hooks init");
+    cJSON_Hooks hooks = { pvPortMalloc, vPortFree };
+    cJSON_InitHooks(&hooks);
 
     OS_MsDelay(50);
     colink_light_timer_init();

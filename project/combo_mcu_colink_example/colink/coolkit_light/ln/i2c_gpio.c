@@ -42,6 +42,8 @@ static uint16_t g_iic_sda = DEVICE_INIT_IIC_GPIO_SDA;
 static uint32_t g_iic_scl_port = DEVICE_INIT_IIC_PORT_SCL;
 static uint32_t g_iic_sda_port = DEVICE_INIT_IIC_PORT_SDA;
 
+struct iic_hw_cfg_t g_iic_hw_cfg = {0};
+
 static void gpioOutputMode(uint32_t port, uint16_t pin)
 {
     gpio_init_t_def gpio_init;
@@ -201,6 +203,21 @@ uint8_t i2c_byte_read(uint8_t ack)
 
 void i2c_init(void)
 {
+    if(g_iic_hw_cfg.ext_cfg_en)
+    {
+        if(g_iic_hw_cfg.pin_scl > 15)
+            g_iic_scl_port = GPIOB_BASE;
+        else
+            g_iic_scl_port = GPIOA_BASE;
+        if(g_iic_hw_cfg.pin_sda > 15)
+            g_iic_sda_port = GPIOB_BASE;
+        else
+            g_iic_sda_port = GPIOA_BASE;
+
+        g_iic_scl = GPIO_PIN_0 << (g_iic_hw_cfg.pin_scl % 15);
+        g_iic_sda = GPIO_PIN_0 << (g_iic_hw_cfg.pin_sda % 15);
+    }
+
     gpioOutputMode(g_iic_scl_port, g_iic_scl);
     gpioOutputMode(g_iic_sda_port, g_iic_sda);
     IIC_PIN_OUTPUT_X(g_iic_sda_port, g_iic_sda, 1);
