@@ -257,6 +257,9 @@ static void wifi_connect_status_dump(void)
         detail.private_err_code[0]);
 }
 
+#if WEB_WIFI_CFG
+static int g_wifi_webcfg_ts_count = -1; // -1 means NOT in wifi webcfg process
+#endif
 static void usr_app_task_entry(void *params)
 {
     LN_UNUSED(params);
@@ -286,6 +289,7 @@ static void usr_app_task_entry(void *params)
     {
 #if WEB_WIFI_CFG
         if (g_wifi_webcfg & WIFI_WEBCFG_CONNAP) {
+            g_wifi_webcfg_ts_count = 0;
             g_wifi_webcfg = 0;
             reset_redir_ctrl_info();
             sta_ps_mode_t ps_mode=0;
@@ -316,6 +320,28 @@ static void usr_app_task_entry(void *params)
         }
 #endif
         OS_MsDelay(1000);
+
+#if WEB_WIFI_CFG
+        if (g_wifi_webcfg_ts_count >= 0) {
+            wifi_sta_status_t sta_status;
+            wifi_get_sta_status(&sta_status);
+            if (sta_status == WIFI_STA_STATUS_CONNECTED) {
+                LOG(1, "\r\n Successfully connected to ssid %s\r\n", g_web_cfg_ssid);
+                g_wifi_webcfg_ts_count = -1;
+            } else {
+                if (g_wifi_webcfg_ts_count < 15) {  // 设定15秒内完成连接
+                    g_wifi_webcfg_ts_count++;
+                    LOG(1, "\r\n wifi webcfg process couting %d second(s), sta_status=%d\r\n", g_wifi_webcfg_ts_count, sta_status);
+                } else {
+                    LOG(1, "\r\n wifi webcfg process fail, revert to AP mode...\r\n");
+                     g_wifi_webcfg_ts_count = -1;
+                    wifi_stop();
+                    wifi_init_ap();
+                }
+            }
+        }
+#endif
+
         if (wifi_current_mode_get() == WIFI_MODE_STATION) {
             wifi_connect_status_dump();
         }

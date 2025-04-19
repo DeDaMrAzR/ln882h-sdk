@@ -29,7 +29,7 @@
 #define WEB_CFG_PASSWORD_MAX_LEN  12
 
 #define MAX_USR_NUM         4
-#define HTTP_REDIR_TIMEOUT (10000)          // 10s
+#define HTTP_REDIR_TIMEOUT (100000)          // 弹窗配网整个过程的超时时长
 
 typedef enum {
     HTTP_REDIR_INIT,

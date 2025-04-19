@@ -260,10 +260,6 @@ static u8_t get_http_redir_ctrl_index(u32_t client_ip, u8_t only_find)
     u8_t i;
     u32_t now_ts = sys_now();
     for(i=0; i<MAX_USR_NUM; i++) {
-        /* 先清除长时间挂着的entry */
-        if ((g_http_redir_ctrl[i].redir_start_ts >0) && ((now_ts -g_http_redir_ctrl[i].redir_start_ts) >= (HTTP_REDIR_TIMEOUT*5)))
-            remove_http_redir_usr(g_http_redir_ctrl[i].client_ip);
-
         if (client_ip == g_http_redir_ctrl[i].client_ip) {
             LWIP_DEBUGF(HTTP_REDIR_DEBUG, ("\n %s(0x%08x, %d) already exists, index=%d, state=%d\n", 
                                       __func__, client_ip, only_find, i, g_http_redir_ctrl[i].redir_state));
@@ -272,6 +268,10 @@ static u8_t get_http_redir_ctrl_index(u32_t client_ip, u8_t only_find)
     }
     if (only_find == 0) {
         for(i=0; i<MAX_USR_NUM; i++) {
+            /* 清除长时间挂着的entry */
+            if ((g_http_redir_ctrl[i].redir_start_ts >0) && ((now_ts -g_http_redir_ctrl[i].redir_start_ts) >= HTTP_REDIR_TIMEOUT))
+                remove_http_redir_usr(g_http_redir_ctrl[i].client_ip);
+
             if (g_http_redir_ctrl[i].client_ip == 0) { // find an empty position
                 g_http_redir_ctrl[i].client_ip = client_ip;
                 g_http_redir_ctrl[i].redir_state = HTTP_REDIR_INIT;
