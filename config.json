@@ -1,6 +1,5 @@
 {
     "dev_type": "IIC",
-    "pair_onoff_count": 3,
     "ch_cfg":
     {
         "ch_0": "B",
@@ -41,5 +40,20 @@
             "pin": "A7",
             "freq": 8000
         }
-    }
+    },
+    "pair_onoff_count": 3,
+    "pair_timeout": 3,
+    "current_cw": 25,
+    "current_rgb": 14,
+    "white_balance_r": 100,
+    "white_balance_g": 100,
+    "white_balance_b": 100,
+    "low_br": 5,
+    "max_br_cw": 100,
+    "max_br_rgb": 100,
+    "power_cw": 100,
+    "power_rgb": 100,
+    "change_time": 100,
+    "slowly_on_time": 100,
+    "slowly_off_time": 100
 }

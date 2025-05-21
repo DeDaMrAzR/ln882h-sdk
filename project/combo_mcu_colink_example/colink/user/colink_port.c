@@ -27,6 +27,11 @@ static void colink_check_para(void *pDta);
 static void colink_match_mode(void *pDta);
 static void colink_connect_ap(void *pDta);
 
+#define DEFAULT_EXIT_MATCH_TIMEOUT                  (180)
+#define DEFAULT_ENTER_MATCH_TIMEOUT                 (10)
+
+int colink_match_timeout = DEFAULT_EXIT_MATCH_TIMEOUT;
+
 typedef enum{
 	COLINK_EVENT_CHECK_ID = 1,
 	COLINK_EVENT_CHECK_FACTORY,
@@ -120,14 +125,14 @@ static void colink_match_tmr_cb(void *arg)
 {
     int match_state = COLINK_PAIR_IDLE;
     g_colink_match_timer_count++;
-    if(10 == g_colink_match_timer_count)
+    if(DEFAULT_ENTER_MATCH_TIMEOUT == g_colink_match_timer_count)
     {
         match_state = COLINK_PAIR_EN;
         ln_kv_set((const char *)DEVICE_MATCH_STATE, (void *)(&match_state), sizeof(match_state));
         Log_e("COLINK_PAIR_EN");
     }
 
-    if(g_colink_match_timer_count >= 180)//180
+    if(g_colink_match_timer_count >= colink_match_timeout)//180
     {
         match_state = COLINK_PAIR_IDLE;
         ln_kv_set((const char *)DEVICE_MATCH_STATE, (void *)(&match_state), sizeof(match_state));

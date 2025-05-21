@@ -36,7 +36,7 @@
 
 
 static OS_Thread_t g_usr_app_thread;
-#define USR_APP_TASK_STACK_SIZE   6*256 //Byte
+#define USR_APP_TASK_STACK_SIZE   8*256 //Byte
 
 #define WIFI_TEMP_CALIBRATE             1//1
 
@@ -60,7 +60,7 @@ static void usr_app_task_entry(void *params)
     cJSON_Hooks hooks = { pvPortMalloc, vPortFree };
     cJSON_InitHooks(&hooks);
 
-    OS_MsDelay(50);
+    OS_MsDelay(50);//需要等wifi先初始化完
     colink_light_timer_init();
     colink_light_control_init();
     OS_MsDelay(50);
