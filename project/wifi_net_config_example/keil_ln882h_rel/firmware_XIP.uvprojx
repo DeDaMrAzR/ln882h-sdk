@@ -601,14 +601,29 @@
               <FilePath>..\app\usr_ble_app.c</FilePath>
             </File>
             <File>
-              <FileName>app_ble_pair.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\app\app_ble_pair.c</FilePath>
-            </File>
-            <File>
               <FileName>app_web_server.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\app\app_web_server.c</FilePath>
+            </File>
+            <File>
+              <FileName>net_config.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\app\net_config.c</FilePath>
+            </File>
+            <File>
+              <FileName>cJSON.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\app\cJSON.c</FilePath>
+            </File>
+            <File>
+              <FileName>cJSON_Utils.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\app\cJSON_Utils.c</FilePath>
+            </File>
+            <File>
+              <FileName>app_ap_dns.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\app\app_ap_dns.c</FilePath>
             </File>
           </Files>
         </Group>

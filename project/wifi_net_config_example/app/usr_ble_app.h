@@ -1,35 +1,5 @@
-/**
- ****************************************************************************************
- *
- * @file usr_ble_app.h
- *
- * @brief define  API.
- *
- *Copyright (C) 2021.Shanghai Lightning Semiconductor Ltd
- *
- *
- ****************************************************************************************
- */
-
-#ifndef _LN_DEF_H_
-#define _LN_DEF_H_
-
-/**
- ****************************************************************************************
- * @addtogroup APP
- * 
- *
- * @brief define API.
- *
- * @{
- ****************************************************************************************
- */
-
-
-/*
- * INCLUDE FILES
- ****************************************************************************************
- */
+#ifndef _USR_BLE_APP_H_
+#define _USR_BLE_APP_H_
 
 #include <stdint.h>
 #include <stdbool.h>
@@ -48,19 +18,9 @@ enum trans_svc_att_idx
     DATA_TRANS_IDX_MAX,
 };
 
-/*
- * DEFINES
- ****************************************************************************************
- */
 
-#define LN_MALLOC_CHECK(cond)                                                        \
-     do {                                                                            \
-         if (!(cond)) {                                                              \
-                LOG(LOG_LVL_ERROR, "malloc error  %s  %d \r\n",__FILE__ ,__LINE__);  \
-         }                                                                           \
-     } while(0) 
+void     ble_app_task_creat(void);
+uint16_t ble_get_notify_handle(int index);
+void     ble_trans_svr_notify_send(char *data, uint16_t data_len);
 
-uint16_t ble_svr_get_start_hdl(void);
-void ble_creat_usr_app_task(void);
-
-#endif // _APP_GAP_H_
+#endif // _USR_BLE_APP_H_

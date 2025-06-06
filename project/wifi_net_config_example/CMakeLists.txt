@@ -5,9 +5,11 @@ set(PROJ_ALL_SRC
     app/main.c
     app/usr_app.c
     app/usr_ble_app.c
-    app/app_ble_pair.c
     app/app_web_server.c
     app/app_ap_dns.c
+    app/net_config.c
+    app/cJSON.c
+    app/cJSON_Utils.c
     bsp/serial_hw.c
     bsp/drv_adc_measure.c
     startup/startup_${CHIP_SERIAL}_gcc.c
