@@ -55,7 +55,7 @@ char g_softap_pwd[PASSWORD_MAX_LEN] = "12345678";
 
 wifi_sta_connect_t connect = {
     .ssid    = "TP-LINK_C0DE",
-    .pwd     = "123456789000",
+    .pwd     = "12345678",
     .bssid   = NULL,
     .psk_value = NULL,
 };
@@ -139,9 +139,16 @@ static void wifi_connect_failed_cb(void * arg)
     wifi_sta_connect_failed_reason_t reason = *(wifi_sta_connect_failed_reason_t*)arg;
     LOG(LOG_LVL_INFO, "############ wifi_connect_failed!, reason = %d, please retry. ############\r\n", reason);
 }
-
+extern uint32_t use_last_ip_flag;
+__STATIC_INLINE__ int sysparam_load(const char *key, void *value_buf, size_t value_buf_size);
+#define KV_SYSPARAM_STA_CONN_CFG            ((const char *)"1_sta_conn_cfg")
+sta_conn_param_t  sta_conn_param;
 static void wifi_init_sta(void)
 {
+    wifi_sta_connect_t cfg ={0};
+    cfg.ssid = sta_conn_param.ssid; 
+    cfg.pwd = sta_conn_param.pwd;
+    cfg.psk_value = sta_conn_param.psk;
     sta_ps_mode_t ps_mode = PM_WIFI_DEFAULT_PS_MODE;
 
     //1. generate mac
@@ -162,6 +169,23 @@ static void wifi_init_sta(void)
             ip_info.gw.addr      = ipaddr_addr((const char *)LOCAL_STATIC_GW_ADDR);
             ip_info.netmask.addr = ipaddr_addr((const char *)LOCAL_STATIC_NM_ADDR);
             netdev_set_ip_info(NETIF_IDX_STA, &ip_info);
+        #else
+		if(0 == sysparam_sta_conn_cfg_get(&cfg)){
+                use_last_ip_flag = 1;
+        }
+        else{
+            use_last_ip_flag = 0;
+            cfg.ssid = &connect.ssid[0]; 
+            cfg.pwd = &connect.pwd[0];
+        }
+        if(use_last_ip_flag){
+            tcpip_ip_info_t  ip_info;
+            sysparam_sta_ip_info_get(&ip_info);
+            ln_at_printf("WIFI GOT IP\r\n"); 
+            ln_at_printf("ip: %d:%d:%d:%d\r\n",ip_info.ip.addr >> 0 & 0xff,ip_info.ip.addr >> 8 
+            & 0xff,ip_info.ip.addr >> 16 & 0xff,ip_info.ip.addr >>24 & 0xff);             
+            netdev_set_ip_info(NETIF_IDX_STA, &ip_info);
+        }
         #endif
     }
 
@@ -177,15 +201,20 @@ static void wifi_init_sta(void)
     }
 
     connect.psk_value = NULL;
-    if (strlen(connect.pwd) != 0) {
+    if (strlen(connect.pwd) != 0 && use_last_ip_flag == 0 ) {
         if (0 == ln_psk_calc(connect.ssid, connect.pwd, psk_value, sizeof (psk_value))) {
             connect.psk_value = psk_value;
             hexdump(LOG_LVL_INFO, "psk value ", psk_value, sizeof(psk_value));
+            cfg.psk_value = connect.psk_value;
+            sysparam_sta_conn_cfg_update(&cfg);
         }
     }
-
-    //wifi_sta_connect(&connect, &scan_cfg);
-    wifi_sta_connect_v2(&connect, &scan_cfg, 30);
+    if(use_last_ip_flag){
+        wifi_sta_connect_v2(&cfg, &scan_cfg, 30);
+	}
+	else{
+        wifi_sta_connect_v2(&connect, &scan_cfg, 30);
+	}
 }
 
 static void ap_startup_cb(void * arg)

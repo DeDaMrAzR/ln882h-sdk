@@ -3,11 +3,11 @@
 #include "sysparam_factory_setting.h"
 #include "utils/system_parameter.h"
 
-typedef struct {
-    char  ssid[SSID_MAX_LEN]; 
-    char  pwd[PASSWORD_MAX_LEN];  
-    char  bssid[BSSID_LEN];
-} sta_conn_param_t; 
+//typedef struct {
+//    char  ssid[SSID_MAX_LEN]; 
+//    char  pwd[PASSWORD_MAX_LEN];  
+//    char  bssid[BSSID_LEN];
+//} sta_conn_param_t; 
 
 typedef struct {
     char  ssid[SSID_MAX_LEN];
@@ -375,6 +375,9 @@ int sysparam_sta_conn_cfg_update(const wifi_sta_connect_t *cfg)
     if (cfg->bssid) {
         memcpy(&conn.bssid, cfg->bssid, BSSID_LEN);
     }
+    if (cfg->psk_value) {
+        memcpy(&conn.psk, cfg->psk_value, PSK_LEN);
+    }
     return sysparam_store(KV_SYSPARAM_STA_CONN_CFG, (void *)&conn, sizeof(sta_conn_param_t));
 }
 
@@ -517,7 +520,7 @@ int sysparam_sta_scan_cfg_get(wifi_scan_cfg_t *cfg)
 
 int sysparam_sta_conn_cfg_get(wifi_sta_connect_t *cfg)
 {
-    INPUT_PARAM_CHECK(!cfg || !cfg->ssid || !cfg->pwd || !cfg->bssid);
+    INPUT_PARAM_CHECK(!cfg || !cfg->ssid || !cfg->pwd);
 
     sta_conn_param_t conn;
     memset(&conn, 0, sizeof(sta_conn_param_t));
@@ -526,6 +529,7 @@ int sysparam_sta_conn_cfg_get(wifi_sta_connect_t *cfg)
         memcpy(cfg->ssid, &conn.ssid, SSID_MAX_LEN);
         memcpy(cfg->pwd, &conn.pwd, PASSWORD_MAX_LEN);
         memcpy(cfg->bssid, &conn.bssid, BSSID_LEN);
+        memcpy(cfg->psk_value, &conn.psk, PSK_LEN);
     }
 
     return ret;

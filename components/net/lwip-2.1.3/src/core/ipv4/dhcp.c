@@ -79,8 +79,9 @@
 #include "lwip/etharp.h"
 #include "lwip/prot/dhcp.h"
 #include "lwip/prot/iana.h"
-
+#include "netif/ethernetif.h"
 #include <string.h>
+#include "utils/system_parameter.h"
 
 #ifdef LWIP_HOOK_FILENAME
 #include LWIP_HOOK_FILENAME
@@ -334,11 +335,12 @@ dhcp_check(struct netif *netif)
  *
  * @param netif the netif under DHCP control
  */
+extern uint32_t use_last_ip_flag;
 static void
 dhcp_handle_offer(struct netif *netif, struct dhcp_msg *msg_in)
 {
   struct dhcp *dhcp = netif_dhcp_data(netif);
-
+  tcpip_ip_info_t ip_info; 
   LWIP_DEBUGF(DHCP_DEBUG | LWIP_DBG_TRACE, ("dhcp_handle_offer(netif=%p) %c%c%"U16_F"\n",
               (void *)netif, netif->name[0], netif->name[1], (u16_t)netif->num));
   /* obtain the server address */
@@ -609,7 +611,7 @@ static void
 dhcp_handle_ack(struct netif *netif, struct dhcp_msg *msg_in)
 {
   struct dhcp *dhcp = netif_dhcp_data(netif);
-
+  tcpip_ip_info_t ip_info; 
 #if LWIP_DHCP_PROVIDE_DNS_SERVERS || LWIP_DHCP_GET_NTP_SRV
   u8_t n;
 #endif /* LWIP_DHCP_PROVIDE_DNS_SERVERS || LWIP_DHCP_GET_NTP_SRV */
@@ -669,7 +671,11 @@ dhcp_handle_ack(struct netif *netif, struct dhcp_msg *msg_in)
   if (dhcp_option_given(dhcp, DHCP_OPTION_IDX_ROUTER)) {
     ip4_addr_set_u32(&dhcp->offered_gw_addr, lwip_htonl(dhcp_get_option_value(dhcp, DHCP_OPTION_IDX_ROUTER)));
   }
-
+  ip_info.ip = dhcp->offered_ip_addr;
+  ip_info.netmask.addr =  dhcp->offered_sn_mask.addr; 
+  ip_info.gw.addr =  dhcp->offered_gw_addr.addr;
+  sysparam_sta_ip_info_update(&ip_info); 
+  LOG(1, "update ip^^^^^^^^^\r\n");
 #if LWIP_DHCP_GET_NTP_SRV
   /* NTP servers */
   for (n = 0; (n < LWIP_DHCP_MAX_NTP_SERVERS) && dhcp_option_given(dhcp, DHCP_OPTION_IDX_NTP_SERVER + n); n++) {
@@ -949,7 +955,7 @@ dhcp_decline(struct netif *netif)
   u16_t msecs;
   struct pbuf *p_out;
   u16_t options_out_len;
-
+  use_last_ip_flag = 0; 
   LWIP_DEBUGF(DHCP_DEBUG | LWIP_DBG_TRACE, ("dhcp_decline()\n"));
   dhcp_set_state(dhcp, DHCP_STATE_BACKING_OFF);
   /* create and initialize the DHCP message header */
@@ -1147,6 +1153,9 @@ dhcp_bind(struct netif *netif)
      to ensure the callback can use dhcp_supplied_address() */
   dhcp_set_state(dhcp, DHCP_STATE_BOUND);
 
+      ln_at_printf("WIFI GOT IP\r\n"); 
+      ln_at_printf("ip:: %d:%d:%d:%d\r\n",(dhcp->offered_ip_addr.addr) >> 0 & 0xff,(dhcp->offered_ip_addr.addr) >> 8
+      & 0xff,(dhcp->offered_ip_addr.addr) >> 16 & 0xff,(dhcp->offered_ip_addr.addr >>24 & 0xff));
   netif_set_addr(netif, &dhcp->offered_ip_addr, &sn_mask, &gw_addr);
   /* interface is used by routing now that an address is set */
 }
@@ -1430,6 +1439,7 @@ dhcp_set_state(struct dhcp *dhcp, u8_t new_state)
 {
   if (new_state != dhcp->state) {
     dhcp->state = new_state;
+    LOG(1,"dhcp->state = %d\r\n",new_state);  
     dhcp->tries = 0;
     dhcp->request_timeout = 0;
   }
@@ -1990,9 +2000,13 @@ dhcp_option_trailer(u16_t options_out_len, u8_t *options, struct pbuf *p_out)
  * @return 1 if DHCP supplied netif->ip_addr (states BOUND or RENEWING),
  *         0 otherwise
  */
+
 u8_t
 dhcp_supplied_address(const struct netif *netif)
 {
+  if(use_last_ip_flag == 1){
+    return 1; 
+  }  
   if ((netif != NULL) && (netif_dhcp_data(netif) != NULL)) {
     struct dhcp *dhcp = netif_dhcp_data(netif);
     return (dhcp->state == DHCP_STATE_BOUND) || (dhcp->state == DHCP_STATE_RENEWING) ||

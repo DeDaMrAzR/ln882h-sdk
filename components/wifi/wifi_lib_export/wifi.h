@@ -13,6 +13,7 @@
     #define MAC_ADDRESS_LEN                  (6)
 #endif /* MAC_ADDRESS_LEN */
 #define BSSID_LEN                            (MAC_ADDRESS_LEN)
+#define PSK_LEN                               (40)  
 
 #define WIFI_SNIFFER_FILTER_MASK_MGMT        (1UL << 0U)     /**< WIFI_PKT_MGMT packet filter mask */
 #define WIFI_SNIFFER_FILTER_MASK_CTRL        (1UL << 1U)     /**< WIFI_PKT_CTRL packet filter mask */

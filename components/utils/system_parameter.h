@@ -99,7 +99,12 @@ int sysparam_dhcpd_en_get(uint8_t *en);
 int sysparam_dhcpd_cfg_factory_reset(void);
 int sysparam_dhcpd_cfg_update(const server_config_t *cfg);
 int sysparam_dhcpd_cfg_get(server_config_t *cfg);
-
+typedef struct {
+    char  ssid[SSID_MAX_LEN]; 
+    char  pwd[PASSWORD_MAX_LEN];  
+    char  bssid[BSSID_LEN];
+    uint8_t psk[40];
+} sta_conn_param_t;
 #if 0
   // TODO: mDNS param
   int sysparam_mdns_en_factory_reset(void);

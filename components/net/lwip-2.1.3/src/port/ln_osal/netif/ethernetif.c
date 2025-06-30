@@ -189,7 +189,7 @@ static void sta_netif_link_changed_cb(struct netif *nif) {
     LN_UNUSED(nif);
     LOG(LOG_LVL_DEBUG, "[%s:%d]\r\n", __func__, __LINE__);
 }
-
+uint32_t use_last_ip_flag = 0;
 static void sta_netif_status_changed_cb(struct netif *nif)
 {
     if (!ip4_addr_cmp(ip_2_ip4(&nif->ip_addr), IP4_ADDR_ANY4))
@@ -254,7 +254,7 @@ int lwip_tcpip_init(void)
 int netdev_set_state(netif_idx_t nif_idx, netdev_state_t state)
 {
     struct netif *nif = NULL;
-
+    LOG(1,"use_last_ip_flag = %d",use_last_ip_flag);
     if (nif_idx >= NETIF_IDX_MAX) {
         LOG(LOG_LVL_ERROR, "netif idx(%d) invalid!\r\n", nif_idx);
         return -1;
@@ -273,14 +273,18 @@ int netdev_set_state(netif_idx_t nif_idx, netdev_state_t state)
             netif_set_link_callback(nif, sta_netif_link_changed_cb);
 
 #if (LWIP_DHCP != 0)
-            netifapi_dhcp_stop(nif);
-            netifapi_dhcp_start(nif);
+            if(use_last_ip_flag != 1){    
+                netifapi_dhcp_stop(nif);
+                netifapi_dhcp_start(nif);
+            }
 #endif
         }
         else
         {
 #if (LWIP_DHCP != 0)
-            netifapi_dhcp_stop(nif);
+            if(use_last_ip_flag != 1){
+                netifapi_dhcp_stop(nif);
+            }
 #endif
             netifapi_netif_set_down(nif);
             netifapi_netif_set_link_down(nif);

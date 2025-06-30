@@ -578,6 +578,10 @@ static void wifi_connect_failed_cb(void * arg)
  *
  * OK
 */
+
+uint8_t psk_value_buffer[40] = {0x0};
+extern sta_conn_param_t  sta_conn_param;
+extern uint32_t use_last_ip_flag;
 static ln_at_err_t _ln_at_parse_cwjap(uint8_t para_num, const char *name)
 {
     bool is_default = false;
@@ -595,7 +599,7 @@ static ln_at_err_t _ln_at_parse_cwjap(uint8_t para_num, const char *name)
     char *bssid_p = NULL;
 
     uint8_t bssid_hex[BSSID_LEN];
-
+    use_last_ip_flag = 0;
     if (!name || (para_num > 3))
     {
         return LN_AT_ERR_PARAM;
@@ -683,17 +687,40 @@ static ln_at_err_t _ln_at_parse_cwjap(uint8_t para_num, const char *name)
         goto __exit;
     }
 
-    if (strlen(conn.pwd) != 0) {
-        if (0 == ln_psk_calc(conn.ssid, conn.pwd, psk_value, sizeof (psk_value))) {
-            conn.psk_value = psk_value;
-            hexdump(LOG_LVL_INFO, "psk value ", psk_value, sizeof(psk_value));
-        }
-        else
-        {
-            goto __exit;
+    wifi_sta_connect_t cfg ={0};
+    cfg.ssid = sta_conn_param.ssid; 
+    cfg.pwd = sta_conn_param.pwd;
+    cfg.psk_value = sta_conn_param.psk;
+    sysparam_sta_conn_cfg_get(&cfg);
+    if(( memcmp(cfg.ssid ,&conn.ssid[0],strlen(conn.ssid)) == 0) && (memcmp(cfg.pwd, &conn.pwd[0],strlen(conn.pwd)) == 0)){
+            use_last_ip_flag = 1;
+            conn.psk_value = cfg.psk_value;
+    }
+    else{
+        use_last_ip_flag = 0;
+        cfg.ssid = &conn.ssid[0]; 
+        cfg.pwd = &conn.pwd[0];
+        if (strlen(conn.pwd) != 0) {
+            LOG(LOG_LVL_INFO, "ln_psk_calc BEDIN @@@@\r\n ");
+            if (0 == ln_psk_calc(conn.ssid, conn.pwd, psk_value, sizeof (psk_value))) {
+                conn.psk_value = psk_value;
+                LOG(LOG_LVL_INFO, "ln_psk_calc end #####\r\n ");
+                memcpy(psk_value_buffer,psk_value,40);
+                memcpy(conn.psk_value,psk_value,40);
+                hexdump(LOG_LVL_INFO, "psk value ", psk_value, sizeof(psk_value));
+                sysparam_sta_conn_cfg_update(&conn);
+            }
+            else
+            {
+                goto __exit;
+            }
         }
     }
-
+    if(use_last_ip_flag){
+        tcpip_ip_info_t  ip_info;
+        sysparam_sta_ip_info_get(&ip_info);            
+        netdev_set_ip_info(NETIF_IDX_STA, &ip_info);
+    }	
     wifi_sta_disconnect();
     wifi_stop();
     netdev_set_state(NETIF_IDX_STA, NETDEV_DOWN);
@@ -971,9 +998,11 @@ static void output_ap_list(void)
         uint8_t * mac = (uint8_t*)pnode->info.bssid;
         ap_info_t *info = &pnode->info;
 
-        //a good format
-        ln_at_printf("+CWLAP:[%02X:%02X:%02X:%02X:%02X:%02X]enc=%d,ch=%02d,rssi=%3d,ssid:\"%s\"\r\n", \
-        mac[0],mac[1],mac[2],mac[3],mac[4],mac[5],info->authmode,info->channel,info->rssi,info->ssid);
+        //a good format //AT+CWLAP (SSID !=NULL)
+        if(strlen(info->ssid) > 0) {
+            ln_at_printf("+CWLAP:[%02X:%02X:%02X:%02X:%02X:%02X]enc=%d,ch=%02d,rssi=%3d,ssid:\"%s\"\r\n", \
+            mac[0],mac[1],mac[2],mac[3],mac[4],mac[5],info->authmode,info->channel,info->rssi,info->ssid);
+        }
     }
 
     wifi_manager_ap_list_update_enable(LN_TRUE);
