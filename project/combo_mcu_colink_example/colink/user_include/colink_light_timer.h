@@ -1,7 +1,8 @@
 #ifndef COLINK_LIGHT_TIMER_H
 #define COLINK_LIGHT_TIMER_H
+
 #include <stdint.h>
-#include "colink_light_control.h"
+#include "colink_power_strip.h"
 enum {
     COLINK_LIGHT_TIMER_ONCE,
     COLINK_LIGHT_TIMER_REPEAT,
@@ -14,7 +15,7 @@ typedef struct {
     uint8_t type;
     uint8_t period;
     uint32_t time;
-    usrLightState light;
+    usrPlugState plug;
 } colink_light_timer;
 
 int colink_light_tmr_factory_reset(void);

@@ -316,7 +316,7 @@ static int colink_light_update(void)
 
     if(DEVICE_ONLINE == colinkGetNetStatus())
     {
-        colink_light_json_packet(&light_data);
+        colink_plug_json_packet(&light_data);
         if(light_data){
             colinkSendUpdate(light_data);
             ln_mdns_update(light_data, strlen(light_data));

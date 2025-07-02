@@ -240,9 +240,9 @@ static void colink_light_tmr_cb(void *arg)
                     /*超时需要在一分钟以内，防止机器关机之后，重启直接超过定时时间执行*/
                     if((timer->time+60) > local_timep)
                     {
-                        LightState *p_state = colink_light_get_state();
-                        colink_light_state_hton(&timer->light, p_state);
-                        colink_light_msg_send(COLINK_LIGHT_MSG_UPDATE, NULL, 0);
+                        //LightState *p_state = colink_light_get_state();
+                        //colink_light_state_hton(&timer->light, p_state);
+                        //colink_light_msg_send(COLINK_LIGHT_MSG_UPDATE, NULL, 0);
                     }
                 }
             } else if(COLINK_LIGHT_TIMER_REPEAT == timer->type) {
@@ -250,11 +250,11 @@ static void colink_light_tmr_cb(void *arg)
                 if(timer->period & (1ul << p->tm_wday)
                                 && p->tm_hour == (timer->time >> 8 & 0xff)
                                 && p->tm_min == (timer->time & 0xff)) {
-                    LightState *p_state = colink_light_get_state();
-                    colink_light_state_hton(&timer->light, p_state);
-                    if(!(timer->period & 0x80))
-                        colink_light_msg_send(COLINK_LIGHT_MSG_UPDATE, NULL, 0);
-                    timer->period |= 0x80;
+                    //LightState *p_state = colink_light_get_state();
+                    //colink_light_state_hton(&timer->light, p_state);
+                    //if(!(timer->period & 0x80))
+                        //colink_light_msg_send(COLINK_LIGHT_MSG_UPDATE, NULL, 0);
+                    //timer->period |= 0x80;
                 } else {
                     timer->period &= 0x7f;
                 }

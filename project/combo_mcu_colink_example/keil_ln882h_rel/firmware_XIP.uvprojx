@@ -1798,11 +1798,6 @@
               <FilePath>..\colink\user\colink_json_parse.c</FilePath>
             </File>
             <File>
-              <FileName>colink_light_control.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\colink\user\colink_light_control.c</FilePath>
-            </File>
-            <File>
               <FileName>colink_light_timer.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\colink\user\colink_light_timer.c</FilePath>
@@ -1821,6 +1816,16 @@
               <FileName>colink_factory_test.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\colink\user\colink_factory_test.c</FilePath>
+            </File>
+            <File>
+              <FileName>colink_light_control.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\colink\user\colink_light_control.c</FilePath>
+            </File>
+            <File>
+              <FileName>colink_power_strip.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\colink\user\colink_power_strip.c</FilePath>
             </File>
           </Files>
         </Group>

@@ -89,7 +89,7 @@ static void colinkNotifyDevStatus(int32_t status)
         }
 
         //send light status
-        colink_light_json_packet(&light);
+        colink_plug_json_packet(&light);
         if(light)
         {
             colinkSendUpdate(light);

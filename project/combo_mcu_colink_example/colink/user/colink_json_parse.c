@@ -8,36 +8,12 @@
 #include "coolkit_light.h"
 #include "colink_light_timer.h"
 #include "colink_lan.h"
+#include "colink_power_strip.h"
 #include "app_rhythm.h"
 
 
-typedef struct
-{
-    char *item;
-    int (*set_func)(cJSON *obj, usrLightState *state);
-} colink_item_entry_t;
-
-static int colink_light_state_parse(cJSON *obj, usrLightState *state);
 static int colink_app_set_timers(cJSON *obj);
-static int colink_app_set_lightScenes(cJSON *obj);
-
-#define COLINK_LIGHT_SET_ENTRY(obj)     {#obj, colink_light_state_parse}
-
-colink_item_entry_t colink_light_item_map[] = {
-    COLINK_LIGHT_SET_ENTRY(white),
-    COLINK_LIGHT_SET_ENTRY(color),
-    COLINK_LIGHT_SET_ENTRY(bright),
-    COLINK_LIGHT_SET_ENTRY(goodNight),
-    COLINK_LIGHT_SET_ENTRY(read),
-    COLINK_LIGHT_SET_ENTRY(nightLight),
-    COLINK_LIGHT_SET_ENTRY(computer),
-    COLINK_LIGHT_SET_ENTRY(party),
-    COLINK_LIGHT_SET_ENTRY(leisure),
-    COLINK_LIGHT_SET_ENTRY(soft),
-    COLINK_LIGHT_SET_ENTRY(colorful),
-};
-
-#define COLINK_LIGHT_ITEM_MAP_SIZE  (sizeof(colink_light_item_map)/sizeof(colink_item_entry_t))
+static int colink_plug_control_parse(cJSON *obj, usrPlugState *state);
 
 static int colink_app_set_timers(cJSON *obj)
 {
@@ -93,37 +69,14 @@ static int colink_app_set_timers(cJSON *obj)
             colinkPrintf("timer type: once\r\n");
             cfg_timer.type = 0;
             timer_do_p = cJSON_GetObjectItem(one_timer_p, "do");
-            colink_light_control_parse(timer_do_p, &cfg_timer.light);
-            //colink_light_state_ntoh(&state, &cfg_timer.light);
-
-            /*json_temp_p = cJSON_GetObjectItem(timer_do_p, "switch");
-            colinkPrintf("timer do: switch %s\r\n", json_temp_p->valuestring);
-            if(0 == colinkStrcmp(json_temp_p->valuestring, "on"))
-            {
-                cfg_timer.enable = true;
-            }
-            else if(0 == colinkStrcmp(json_temp_p->valuestring, "off"))
-            {
-                cfg_timer.enable = false;
-            }*/
+            colink_plug_control_parse(timer_do_p, &cfg_timer.plug);
         }
         else if (!colinkStrcmp(json_temp_p->valuestring, "repeat"))
         {
             colinkPrintf("timer type: repeat\r\n");
             cfg_timer.type = 1;
             timer_do_p = cJSON_GetObjectItem(one_timer_p, "do");
-            colink_light_control_parse(timer_do_p, &cfg_timer.light);
-            //colink_light_state_ntoh(&state, &cfg_timer.light);
-            /*json_temp_p = cJSON_GetObjectItem(timer_do_p, "switch");
-            colinkPrintf("timer do: switch %s\r\n", json_temp_p->valuestring);
-            if(0 == colinkStrcmp(json_temp_p->valuestring, "on"))
-            {
-                cfg_timer.enable = true;
-            }
-            else if(0 == colinkStrcmp(json_temp_p->valuestring, "off"))
-            {
-                cfg_timer.enable = false;
-            }*/
+            colink_plug_control_parse(timer_do_p, &cfg_timer.plug);
         }
         else if (!colinkStrcmp(json_temp_p->valuestring, "duration"))
         {
@@ -146,15 +99,10 @@ static int colink_app_set_timers(cJSON *obj)
     return find;
 }
 
-static int colink_app_set_lightScenes(cJSON *obj)
+static int colink_plug_set_config(cJSON *obj)
 {
-    return 0;
-}
-
-static int colink_app_set_config(cJSON *obj)
-{
-    cJSON *startup = NULL;
-    int startup_sta = COLINK_LIGHT_STARTUP_ON;
+    cJSON *configure = NULL;
+    plug_startup_cfg *startup_cfg;
 
     bool find = false;
 
@@ -163,114 +111,87 @@ static int colink_app_set_config(cJSON *obj)
         colinkPrintf("parse json failed\r\n");
         return find;
     }
-    startup = cJSON_GetObjectItem(obj, "startup");
+    configure = cJSON_GetObjectItem(obj, "configure");
 
-    if(startup)
+    if(configure)
     {
-         colinkPrintf("startup %s\r\n", startup->valuestring);
-            find = true;
-        if(!colinkStrcmp(startup->valuestring, "off"))
-            startup_sta = COLINK_LIGHT_STARTUP_OFF;
-        else if(!colinkStrcmp(startup->valuestring, "on"))
-            startup_sta = COLINK_LIGHT_STARTUP_ON;
-        else if(!colinkStrcmp(startup->valuestring, "stay"))
-            startup_sta = COLINK_LIGHT_STARTUP_STAY;
-        else if(!colinkStrcmp(startup->valuestring, "toggle"))
-            startup_sta = COLINK_LIGHT_STARTUP_TOGGLE;
+        uint8_t plug_num = 0;
+        cJSON *dev_item = NULL;
+        cJSON *p_strarup = NULL;
+        cJSON *outlet = NULL;
 
-        ln_kv_set((const char *)DEVICE_COLINK_LIGHT_STARTUP, (void *)(&startup_sta), sizeof(startup_sta));
+        plug_num = cJSON_GetArraySize(configure);
+        if(plug_num) {
+            find = true;
+        }
+
+        for (int i = 0; i < plug_num; i++)
+        {
+
+            uint8_t outlet_idx = 0;
+            dev_item = cJSON_GetArrayItem(configure, i);
+
+            p_strarup = cJSON_GetObjectItem(dev_item, "startup");
+            outlet = cJSON_GetObjectItem(dev_item, "outlet");
+
+            outlet_idx = outlet->valueint;
+            if(outlet_idx < startup_cfg->max_outlet)
+            {
+                if(!colinkStrcmp(p_strarup->valuestring, "off"))
+                    startup_cfg->status[outlet_idx] = COLINK_PLUG_STARTUP_OFF;
+                else if(!colinkStrcmp(p_strarup->valuestring, "on"))
+                    startup_cfg->status[outlet_idx] = COLINK_PLUG_STARTUP_ON;
+                else if(!colinkStrcmp(p_strarup->valuestring, "stay"))
+                    startup_cfg->status[outlet_idx] = COLINK_PLUG_STARTUP_STAY;
+
+            }
+
+        }
+
+        ln_kv_set((const char *)DEVICE_COLINK_LIGHT_STARTUP, (void *)(&startup_cfg), sizeof(startup_cfg));
     }
+
     return find;
 }
 
-static int colink_light_state_parse(cJSON *obj, usrLightState *state)
-{
-    cJSON *br = cJSON_GetObjectItem(obj, "br");
-    cJSON *cw = cJSON_GetObjectItem(obj, "ct");
-    cJSON *r = cJSON_GetObjectItem(obj, "r");
-    cJSON *g = cJSON_GetObjectItem(obj, "g");
-    cJSON *b = cJSON_GetObjectItem(obj, "b");
-    cJSON *tf = cJSON_GetObjectItem(obj, "tf");
-    cJSON *sp = cJSON_GetObjectItem(obj, "sp");
-
-    if(br) {
-        state->br = br->valueint;
-        Log_e("br %d", state->br);
-    }
-    if(cw) {
-        state->cw = cw->valueint;
-        Log_e("cw %d", state->cw);
-    }
-    if(r) {
-        state->r = r->valueint;
-        Log_e("r %d", state->r);
-    }
-    if(g) {
-        state->g = g->valueint;
-        Log_e("g %d", state->g);
-    }
-    if(b) {
-        state->b = b->valueint;
-        Log_e("b %d", state->b);
-    }
-    if(tf) {
-        state->tf = tf->valueint;
-        Log_e("tf %d", state->tf);
-    }
-    if(sp) {
-        state->sp = sp->valueint;
-        Log_e("sp %d", state->sp);
-    }
-
-    return 0;
-}
-
-static int colink_light_control_parse(cJSON *obj, usrLightState *state)
+static int colink_plug_control_parse(cJSON *obj, usrPlugState *state)
 {
     cJSON *item_obj = NULL;
-    cJSON *onoff    = NULL;
+    cJSON *switches    = NULL;
     cJSON *ltype    = NULL;
     bool find = false;
 
-    onoff = cJSON_GetObjectItem(obj, "switch");
-    if(onoff)
+    switches = cJSON_GetObjectItem(obj, "switches");
+    if(switches)
     {
-        if(0 == colinkStrcmp(onoff->valuestring, "on"))
-        {
-            state->on_off = 1;
-        }
-        else if(0 == colinkStrcmp(onoff->valuestring, "off"))
-        {
-            state->on_off = 0;
-        }
-        Log_e("on_off %d", state->on_off);
-        find = true;
-    }
+        uint8_t plug_num = 0;
+        cJSON *dev_item = NULL;
+        cJSON *p_switch = NULL;
+        cJSON *outlet = NULL;
 
-    ltype = cJSON_GetObjectItem(obj, "ltype");
-    if(ltype)
-    {
-        for(int i=0;i<COLINK_LIGHT_ITEM_MAP_SIZE;i++)
-        {
-            if(0 == colinkStrcmp(ltype->valuestring, colink_light_item_map[i].item))
-            {
-                state->mode = i+1;
-                Log_e("ltype %d", state->mode);
-                break;
-            }
-        }
-        find = true;
-    }
-
-    for(int i=0; i < COLINK_LIGHT_ITEM_MAP_SIZE; i++)
-    {
-        item_obj = cJSON_GetObjectItem(obj, colink_light_item_map[i].item);
-        if (item_obj)
-        {
-            Log_e("item [%s] handle", colink_light_item_map[i].item);
-            colink_light_item_map[i].set_func(item_obj, state);
+        plug_num = cJSON_GetArraySize(switches);
+        if(plug_num) {
             find = true;
         }
+        for (int i = 0; i < plug_num; i++)
+        {
+            uint8_t outlet_idx = 0;
+            dev_item = cJSON_GetArrayItem(switches, i);
+
+            p_switch = cJSON_GetObjectItem(dev_item, "switch");
+
+            outlet = cJSON_GetObjectItem(dev_item, "outlet");
+            outlet_idx = outlet->valueint;
+            if(outlet_idx < state->max_outlet)
+            {
+                if(!colinkStrcmp(p_switch->valuestring, "off"))
+                    state->on_off[outlet_idx] = 0;
+                else if(!colinkStrcmp(p_switch->valuestring, "on"))
+                    state->on_off[outlet_idx] = 1;
+            }
+            Log_e("outlet %d,  %d", outlet_idx , state->on_off[outlet_idx]);
+        }
+        find = true;
     }
 
     return find;
@@ -301,6 +222,7 @@ int colink_fw_ver_json_packet(char **data)
 int colink_startup_json_packet(char **data)
 {
     cJSON *root = NULL;
+#if 0
     int startup_sta = COLINK_LIGHT_STARTUP_ON;
     int r_len;
 
@@ -338,80 +260,7 @@ int colink_startup_json_packet(char **data)
     *data = cJSON_PrintUnformatted(root);
 
     Log_e("json packet [%s]", *data);
-
-    cJSON_Delete(root);
-
-    return 0;
-}
-
-
-int colink_light_json_packet(char **data)
-{
-    cJSON *root = NULL;
-    cJSON *light_mode = NULL;
-    LightState *p_state = colink_light_get_state();
-
-    root = cJSON_CreateObject();
-    if(!root)
-        return -1;
-
-    cJSON_AddStringToObject(root, "switch", p_state->on_off?"on":"off" );
-    if(p_state->on_off)
-    {
-        cJSON_AddStringToObject(root, "ltype", colink_light_item_map[p_state->mode-1].item);
-        cJSON_AddItemToObject(root, colink_light_item_map[p_state->mode-1].item, light_mode = cJSON_CreateObject());
-        if(LIGHT_MODE_WHITE == p_state->mode) {
-            cJSON_AddNumberToObject(light_mode, "br", p_state->white.br);
-            cJSON_AddNumberToObject(light_mode, "ct", p_state->white.cw);
-
-        } else if (LIGHT_MODE_COLOR == p_state->mode) {
-            cJSON_AddNumberToObject(light_mode, "br", p_state->color.br);
-            cJSON_AddNumberToObject(light_mode, "r", p_state->color.r);
-            cJSON_AddNumberToObject(light_mode, "g", p_state->color.g);
-            cJSON_AddNumberToObject(light_mode, "b", p_state->color.b);
-
-        } else if (LIGHT_MODE_BRIGHT <= p_state->mode &&  LIGHT_MODE_WORK >= p_state->mode) {
-            StaticSceneMode *mode;
-            if(LIGHT_MODE_BRIGHT == p_state->mode)
-                mode = &p_state->bright;
-            else if(LIGHT_MODE_GOOD_NIGHT == p_state->mode)
-                mode = &p_state->good_night;
-            else if(LIGHT_MODE_READ == p_state->mode)
-                mode = &p_state->read;
-            else if(LIGHT_MODE_NIGHT_LIGHT == p_state->mode)
-                mode = &p_state->night_light;
-            else if(LIGHT_MODE_WORK == p_state->mode)
-                mode = &p_state->work;
-
-            cJSON_AddNumberToObject(light_mode, "br", mode->br);
-            //cJSON_AddNumberToObject(light_mode, "ct", mode->cw);
-            cJSON_AddNumberToObject(light_mode, "r", mode->r);
-            cJSON_AddNumberToObject(light_mode, "g", mode->g);
-            cJSON_AddNumberToObject(light_mode, "b", mode->b);
-
-        } else if (LIGHT_MODE_PARTY <= p_state->mode &&  LIGHT_MODE_COLORFUL >= p_state->mode) {
-            DynamicSceneMode *mode;
-            if(LIGHT_MODE_PARTY == p_state->mode)
-                mode = &p_state->party;
-            else if(LIGHT_MODE_LEISURE == p_state->mode)
-                mode = &p_state->leisure;
-            else if(LIGHT_MODE_SOFT == p_state->mode)
-                mode = &p_state->soft;
-            else if(LIGHT_MODE_COLORFUL == p_state->mode)
-                mode = &p_state->colorful;
-
-            cJSON_AddNumberToObject(light_mode, "br", mode->br);
-            cJSON_AddNumberToObject(light_mode, "r", mode->r);
-            cJSON_AddNumberToObject(light_mode, "g", mode->g);
-            cJSON_AddNumberToObject(light_mode, "b", mode->b);
-            cJSON_AddNumberToObject(light_mode, "tf", mode->tf);
-            cJSON_AddNumberToObject(light_mode, "sp", mode->sp);
-        }
-    }
-
-    *data = cJSON_PrintUnformatted(root);
-    Log_e("json packet [%s]", *data);
-
+#endif
     cJSON_Delete(root);
 
     return 0;
@@ -419,9 +268,9 @@ int colink_light_json_packet(char **data)
 
 int colink_net_json_parse(char *data)
 {
-    LightState *p_state = colink_light_get_state();
-    usrLightState usr_state;
+    //LightState *p_state = colink_light_get_state();
     cJSON *json_root = NULL;
+    usrPlugState state;
 
     os_printf("colink_net_json_parse [%s]", data);
     json_root = cJSON_Parse(data);
@@ -431,19 +280,11 @@ int colink_net_json_parse(char *data)
         return -1;
     }
 
-    memset(&usr_state, 0, sizeof(usr_state));
-    colink_light_state_ntoh(p_state, &usr_state);
-
-    if(colink_light_control_parse(json_root, &usr_state)) {
-        colink_light_state_hton(&usr_state, p_state);
-        colink_light_msg_send(COLINK_LIGHT_MSG_UPDATE, NULL, 0);
-    } else if(colink_app_set_timers(json_root)) {
+    if(colink_app_set_timers(json_root)) {
         colink_light_tmr_save();
-    } else if(colink_app_set_lightScenes(json_root)) {
+    } else if(colink_plug_set_config(json_root)) {
 
-    } else if(colink_app_set_config(json_root)) {
-
-    } else {
+    } else if(colink_plug_control_parse(json_root, &state)) {
 
     }
 
@@ -452,11 +293,17 @@ int colink_net_json_parse(char *data)
     return 0;
 }
 
+
+int colink_plug_json_packet(char **data)
+{
+
+}
+
 int colink_lan_json_packet(char **data)
 {
     cJSON *root = NULL;
     COLINK_LAN_DRIVER_ADAPTER* p_lan = get_colink_lan_handle();
-    char cipher[64];
+    uint8_t  cipher[64];
     size_t olen = 0;
 
     root = cJSON_CreateObject();
@@ -564,54 +411,17 @@ int colink_lan_json_parse(char *data)
     } else if(strstr(p_lan->uri, "password")) {
 
     } else if(strstr(p_lan->uri, "identify")) {
-        colink_light_msg_send(COLINK_LIGHT_MSG_RHYTHM_IDENTIFY, NULL, 0);
+        //colink_light_msg_send(COLINK_LIGHT_MSG_RHYTHM_IDENTIFY, NULL, 0);
     } else if(strstr(p_lan->uri, "startup")) {
-        int startup_sta = COLINK_LIGHT_STARTUP_ON;
+        int startup_sta = COLINK_PLUG_STARTUP_ON;
         if(strstr(data_payload_decrypt, "off"))
-            startup_sta = COLINK_LIGHT_STARTUP_OFF;
+            startup_sta = COLINK_PLUG_STARTUP_OFF;
         else if(strstr(data_payload_decrypt, "on"))
-            startup_sta = COLINK_LIGHT_STARTUP_ON;
+            startup_sta = COLINK_PLUG_STARTUP_ON;
         else if(strstr(data_payload_decrypt, "stay"))
-            startup_sta = COLINK_LIGHT_STARTUP_STAY;
-        else if(strstr(data_payload_decrypt, "toggle"))
-            startup_sta = COLINK_LIGHT_STARTUP_TOGGLE;
-        ln_kv_set((const char *)DEVICE_COLINK_LIGHT_STARTUP, (void *)(&startup_sta), sizeof(startup_sta));
-    } else if(strstr(p_lan->uri, "rhythmMode")) {
-        cJSON *ip = NULL;
-        cJSON *port = NULL;
-        cJSON *token = NULL;
-        cJSON *rid = NULL;
-        cJSON *rhythm = NULL;
-        cJSON *data_base = cJSON_Parse(data_payload_decrypt);
-        LOG(LOG_LVL_INFO, "data_payload: %s\r\n", data_payload_decrypt);
+            startup_sta = COLINK_PLUG_STARTUP_STAY;
 
-        rhythm = cJSON_GetObjectItem(data_base, "rhythm");
-        if(rhythm->valueint)
-        {
-            ip = cJSON_GetObjectItem(data_base, "ip");
-            port = cJSON_GetObjectItem(data_base, "port");
-            token = cJSON_GetObjectItem(data_base, "token");
-            rid = cJSON_GetObjectItem(data_base, "rid");
-            memset(p_lan->remote_ip, 0, sizeof(p_lan->remote_ip));
-            strcpy(p_lan->remote_ip, ip->valuestring);
-            p_lan->udp_port = port->valueint;
-            if(!p_lan->udp_port)
-                p_lan->udp_port = 8082;
-            LOG(LOG_LVL_INFO, "rhythmMode: %s, %d\r\n", p_lan->remote_ip, p_lan->udp_port);
-            //p_lan->udp_open();
-            p_lan->rhythm_rid = rid->valueint;
-            coolkitLightRhythmStart((uint32_t)token->valueint, rid->valueint);
-            memset(p_lan->cd, 0, sizeof(p_lan->cd));
-            colink_lan_msg_send(COLINK_LAN_MSG_UDP_OPEN, NULL, 0);
-        }
-        else
-        {
-            coolkitLightRhythmStop();
-            p_lan->rhythm_rid = 0;
-            colink_lan_msg_send(COLINK_LAN_MSG_UDP_CLOSE, NULL, 0);
-            //p_lan->udp_close();
-        }
-        cJSON_Delete(data_base);
+        ln_kv_set((const char *)DEVICE_COLINK_LIGHT_STARTUP, (void *)(&startup_sta), sizeof(startup_sta));
     }
 
     if(data_payload_decrypt)
@@ -622,80 +432,5 @@ int colink_lan_json_parse(char *data)
     cJSON_Delete(json_root);
 
     return 0;
-}
-
-int colink_rhythm_json_parse(char *data)
-{
-    cJSON *json_root = NULL;
-    cJSON *token = NULL;
-    cJSON *rd = NULL;
-    cJSON *rid = NULL;
-    cJSON *cd = NULL;
-    int rd_num = 0;
-    int cd_num = 0;
-    uint16_t cd_arr[4];
-    COLINK_LAN_DRIVER_ADAPTER* p_lan = get_colink_lan_handle();
-    int ret = 0;
-
-    LOG(LOG_LVL_INFO, "colink_rhythm_json_parse :%s\r\n", data);
-
-    json_root = cJSON_Parse(data);
-    if (!json_root)
-    {
-        LOG(LOG_LVL_INFO, "parse json failed\r\n");
-        return -1;
-    }
-
-    token = cJSON_GetObjectItem(json_root, "token");
-    rd = cJSON_GetObjectItem(json_root, "rd");
-    LOG(LOG_LVL_INFO, "token=%d\r\n" ,token->valueint);
-
-    if (!rd)
-    {
-        LOG(LOG_LVL_INFO, "parse json failed\r\n");
-        ret = -1;
-        goto __exit;
-    }
-
-    rd_num = cJSON_GetArraySize(rd);
-    for (int i = 0; i < rd_num; i++)
-    {
-        cJSON *one_rid_p = NULL;
-        one_rid_p = cJSON_GetArrayItem(rd, i);
-        rid = cJSON_GetObjectItem(one_rid_p, "rid");
-        cd = cJSON_GetObjectItem(one_rid_p, "cd");
-        cd_num = cJSON_GetArraySize(cd);
-        LOG(LOG_LVL_INFO, "cd_num %d\r\n" , cd_num);
-        LOG(LOG_LVL_INFO, "rid %d\r\n" , rid->valueint);
-
-        if(rid->valueint != p_lan->rhythm_rid)
-            continue;
-
-        if(!one_rid_p || !rid ||!cd || 4 != cd_num)
-        {
-            ret = -1;
-            goto __exit;
-        }
-
-        LOG(LOG_LVL_INFO, "cd: ");
-        for (int j = 0; j < cd_num; j++)
-        {
-            cJSON *one_cd_p = NULL;
-            one_cd_p = cJSON_GetArrayItem(cd, j);
-            cd_arr[j] = one_cd_p->valueint;
-        }
-        if(cd_arr[0]==p_lan->cd[0] && cd_arr[1]==p_lan->cd[1] && 
-                    cd_arr[2]==p_lan->cd[2] && cd_arr[3]==p_lan->cd[3])
-            continue;
-        else
-            memcpy(p_lan->cd, cd_arr, sizeof(cd_arr));
-        LOG(LOG_LVL_INFO, "%d,%d,%d,%d\r\n" , cd_arr[0],cd_arr[1],cd_arr[2],cd_arr[3]);
-        coolkitLightRhythmUpdate((uint32_t)token->valueint, rid->valueint, cd_arr);
-    }
-
-__exit:
-    cJSON_Delete(json_root);
-
-    return ret;
 }
 
