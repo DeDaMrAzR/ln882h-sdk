@@ -1,10 +1,8 @@
 #include "ln_flash.h"
 #include "utils/debug/log.h"
 #include "hal/hal_flash.h"
-#include "flash_partition_table.h"
+#include "colink_define.h"
 
-#define LIIGHT_INFO_FLASH_ADDRESS           (USER_SPACE_OFFSET + 108 * 1024)
-#define LIGHT_SECTOR_SIZE_4KB               (1024 * 4)
 
 int8_t lnFlashReadData(uint8_t * data, uint32_t len)
 {

@@ -8,6 +8,10 @@ enum {
     COLINK_LIGHT_TIMER_REPEAT,
     COLINK_LIGHT_TIMER_DURATION
 };
+typedef struct {
+    uint8_t on_off;
+    uint16_t dur;
+} tmr_duration_t;
 
 typedef struct {
     char mid[40];
@@ -15,7 +19,9 @@ typedef struct {
     uint8_t type;
     uint8_t period;
     uint32_t time;
-    usrPlugState plug;
+    uint32_t delay;
+    uint8_t on_off[MAX_PLUG_NUM];
+    tmr_duration_t dur[2];
 } colink_light_timer;
 
 int colink_light_tmr_factory_reset(void);

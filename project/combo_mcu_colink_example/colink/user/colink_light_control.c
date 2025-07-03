@@ -464,9 +464,9 @@ static void colink_light_app_task_entry(void *params)
     int startup_sta = COLINK_LIGHT_STARTUP_ON;
     int r_len;
 
-    if (ln_kv_has_key(DEVICE_COLINK_LIGHT_STARTUP))
+    if (ln_kv_has_key(DEVICE_COLINK_PLUG_STATUS))
     {
-        ln_kv_get((const char *)DEVICE_COLINK_LIGHT_STARTUP, (void *)(&startup_sta), sizeof(startup_sta), &r_len);
+        ln_kv_get((const char *)DEVICE_COLINK_PLUG_STATUS, (void *)(&startup_sta), sizeof(startup_sta), &r_len);
     }
 
     if (ERROR_CODE_SUCCESS == coolkitLghtInit(light_info_p))
@@ -507,6 +507,7 @@ static void colink_light_app_task_entry(void *params)
                 }
                     break;
 
+#if 0
                 case COLINK_LIGHT_MSG_RHYTHM_IDENTIFY:
                 {
                     coolkitLightSetHintEffect(LIGHT_EFFECT_IDENTIFY_DEVICE);
@@ -601,7 +602,7 @@ static void colink_light_app_task_entry(void *params)
                 case COLINK_LIGHT_MSG_FACTORY_AGE_FINISH:
                     coolkitLightIsInAgingTest();
                     break;*/
-
+#endif
                 default:
                     break;
             }

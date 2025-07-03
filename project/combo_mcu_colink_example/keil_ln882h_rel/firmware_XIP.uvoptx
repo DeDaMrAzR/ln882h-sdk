@@ -3357,7 +3357,7 @@
 
   <Group>
     <GroupName>colink</GroupName>
-    <tvExp>1</tvExp>
+    <tvExp>0</tvExp>
     <tvExpOptDlg>0</tvExpOptDlg>
     <cbSel>0</cbSel>
     <RteFlg>0</RteFlg>
@@ -3521,7 +3521,7 @@
       <GroupNumber>24</GroupNumber>
       <FileNumber>258</FileNumber>
       <FileType>1</FileType>
-      <tvExp>1</tvExp>
+      <tvExp>0</tvExp>
       <tvExpOptDlg>0</tvExpOptDlg>
       <bDave2>0</bDave2>
       <PathWithFileName>..\colink\user\colink_power_strip.c</PathWithFileName>

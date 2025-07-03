@@ -17,6 +17,7 @@
 #include "colink_light_control.h"
 #include "coolkit_light.h"
 #include "colink_json_parse.h"
+#include "colink_light_timer.h"
 
 #include "ln_kv_api.h"
 
@@ -59,9 +60,9 @@ static void colinkNotifyDevStatus(int32_t status)
     if (status == DEVICE_BE_DELETED)
     {
         colink_light_tmr_factory_reset();
-        if (ln_kv_has_key(DEVICE_COLINK_LIGHT_STARTUP))
+        if (ln_kv_has_key(DEVICE_COLINK_PLUG_STATUS))
         {
-            ln_kv_del((const char *)DEVICE_COLINK_LIGHT_STARTUP);
+            ln_kv_del((const char *)DEVICE_COLINK_PLUG_STATUS);
         }
         get_colink_mcu_handle()->reset_factory();
     }
@@ -106,7 +107,8 @@ static void colinkNotifyDevStatus(int32_t status)
 
 static void colinkRecvPowerDataGetCmd(char *data, char *seq)
 {
-    os_printf("colinkRecvPowerDataGetCmd\r\n");
+    os_printf("colinkRecvPowerDataGetCmd %s,%s\r\n",data, seq);
+    colink_net_json_parse(data);
 }
 
 static void colinkSendUTCRequestCB(int32_t error_code, char utc_str[])

@@ -2,6 +2,8 @@
 #define __COLINK_DEFINE_H__
 
 #include "utils/debug/log.h"
+#include "flash_partition_table.h"
+
 //#include "usr_ctrl.h"
 
 #define os_printf(...)		Log_i(__VA_ARGS__)
@@ -107,7 +109,7 @@ typedef enum
 #define DEVICE_COLINK_UIID			    {"kv_device_colink_uiid"}
 
 #define DEVICE_COLINK_TIMR_NUM  		("kv_device_colink_timer_num")
-#define DEVICE_COLINK_LIGHT_STARTUP  	("kv_device_colink_light_startup")
+#define DEVICE_COLINK_PLUG_STATUS  	    ("kv_device_colink_plug_status")
 #define DEVICE_COLINK_MDEV_CONFIG       ("kv_device_colink_mdev_config")
 
 #define DEVICE_CONFIG_PARA  			("kv_device_config_parameter")
@@ -117,6 +119,11 @@ typedef enum
 #define DEVICE_POWERON_RESET_WITHIN_3S	("kv_device_poweron_reset_within_3s")
 
 
+#define LIIGHT_TIMER_FLASH_ADDRESS          (USER_SPACE_OFFSET + 104 * 1024)
+
+#define LIIGHT_INFO_FLASH_ADDRESS           (USER_SPACE_OFFSET + 108 * 1024)
+
+#define LIGHT_SECTOR_SIZE_4KB               (1024 * 4)
 
 
 #endif /* #ifndef __COLINK_DEFINE_H__ */
