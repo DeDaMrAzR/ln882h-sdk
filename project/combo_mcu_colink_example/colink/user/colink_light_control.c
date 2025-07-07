@@ -19,9 +19,8 @@ static OS_Thread_t g_light_ctl_thread;
 static OS_Thread_t g_thread_rhythm;
 static OS_Queue_t g_light_ctl_queue;
 
-#define COLINK_LIGHT_CFG_FLASH_ADDRESS          (USER_SPACE_OFFSET)
-#define COLINK_LIGHT_CFG_SIZE                   (4 * 1024)
 
+#define COLINK_LIGHT_CFG_SIZE                   (LIGHT_SECTOR_SIZE_4KB)
 #define COLINK_LIGHT_CFG_LEN                    (COLINK_LIGHT_CFG_SIZE)
 
 typedef struct

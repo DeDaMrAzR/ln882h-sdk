@@ -510,6 +510,16 @@
               <FileType>1</FileType>
               <FilePath>..\bsp\ln_drv_pwm.c</FilePath>
             </File>
+            <File>
+              <FileName>ln_drv_gpio.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\bsp\ln_drv_gpio.c</FilePath>
+            </File>
+            <File>
+              <FileName>ln_drv_bl0937.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\bsp\ln_drv_bl0937.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
@@ -1826,6 +1836,11 @@
               <FileName>colink_power_strip.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\colink\user\colink_power_strip.c</FilePath>
+            </File>
+            <File>
+              <FileName>colink_energy.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\colink\user\colink_energy.c</FilePath>
             </File>
           </Files>
         </Group>

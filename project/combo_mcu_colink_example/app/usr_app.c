@@ -53,7 +53,7 @@ static void usr_app_task_entry(void *params)
 
     wifi_manager_init();
 
-    ln_pm_always_clk_disable_select(CLK_G_I2S | CLK_G_WS2811 | CLK_G_SDIO | CLK_G_AES | CLK_G_SPI0 | CLK_G_SPI1 | CLK_G_ADV_TIMER);
+    ln_pm_always_clk_disable_select(CLK_G_I2S | CLK_G_WS2811 | CLK_G_SDIO | CLK_G_AES | CLK_G_SPI0 | CLK_G_SPI1);
 
     //init
     Log_i("cJSON_Hooks init");
@@ -62,6 +62,7 @@ static void usr_app_task_entry(void *params)
 
     OS_MsDelay(50);//需要等wifi先初始化完
     colink_light_timer_init();
+    colink_energy_init();
     OS_MsDelay(50);
 
     get_colink_handle()->start();
@@ -81,6 +82,8 @@ static void temp_cal_app_task_entry(void *params)
     uint16_t adc_val = 0;
     int16_t curr_adc = 0;
     uint8_t cnt = 0;
+
+
 
     if (NVDS_ERR_OK == ln_nvds_get_xtal_comp_val((uint8_t *)&cap_comp)) {
         if ((uint8_t)cap_comp == 0xFF) {
@@ -102,6 +105,7 @@ static void temp_cal_app_task_entry(void *params)
         curr_adc = (adc_val & 0xFFF);
 
         cnt++;
+
         if ((cnt % 60) == 0) {
             LOG(LOG_LVL_INFO, "adc raw: %4d, temp_IC: %4d\r\n",
                     curr_adc, (int16_t)(25 + (curr_adc - 770) / 2.54f));
