@@ -39,7 +39,7 @@ static void colinkRecvUpdate(char* data)
 
     if(colinkGetUpgradeState())
         return;
-    colink_net_json_parse(data);
+    colink_cmd_json_parse(data, COLINK_CMD_FROM_NET);
 }
 
 static void colinkRecvUpdateWithSeq(char* data, char* sequence)
@@ -75,26 +75,18 @@ static void colinkNotifyDevStatus(int32_t status)
         colink_light_msg_send(COLINK_LIGHT_MSG_CLOUD_CONN, NULL, 0);
 
         //send software version
-        colink_fw_ver_json_packet(&fw_ver);
+        colink_cmd_json_packet("fwVersion", &fw_ver);
         if(fw_ver)
         {
             colinkSendUpdate(fw_ver);
             OS_Free(fw_ver);
         }
 
-        colink_startup_json_packet(&startup);
+        colink_cmd_json_packet("startup", &startup);
         if(startup)
         {
             colinkSendUpdate(startup);
             OS_Free(startup);
-        }
-
-        //send light status
-        colink_plug_json_packet(&light);
-        if(light)
-        {
-            colinkSendUpdate(light);
-            OS_Free(light);
         }
 
         colinkSendUTCRequest();
@@ -108,7 +100,7 @@ static void colinkNotifyDevStatus(int32_t status)
 static void colinkRecvPowerDataGetCmd(char *data, char *seq)
 {
     os_printf("colinkRecvPowerDataGetCmd %s,%s\r\n",data, seq);
-    colink_net_json_parse(data);
+    colink_cmd_json_parse(data, COLINK_CMD_FROM_NET);
 }
 
 static void colinkSendUTCRequestCB(int32_t error_code, char utc_str[])

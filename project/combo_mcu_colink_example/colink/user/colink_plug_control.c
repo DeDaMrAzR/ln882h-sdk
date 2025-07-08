@@ -1,0 +1,213 @@
+#include "colink_plug_control.h"
+#include "colink_mcu_driver_port.h"
+
+#include "osal/osal.h"
+#include "utils/debug/log.h"
+#include "utils/debug/ln_assert.h"
+#include "ln_misc.h"
+#include "ln_utils.h"
+#include "ln_kv_api.h"
+#include "hal/hal_flash.h"
+#include "usr_ctrl.h"
+
+
+typedef struct
+{
+    uint16_t  id;
+    uint16_t  len;
+    void     *msg;
+} colink_plug_msg_t;
+
+
+
+typedef struct {
+    uint32_t    port;
+    gpio_pin_t  pin;
+} gpio_config_t;
+
+
+static gpio_config_t plug_outlet_config_arr[] = {
+    {GPIOB_BASE,    GPIO_PIN_3},        //control mod
+    //{GPIOA_BASE,    GPIO_PIN_11},        //ble connect
+    //{GPIOB_BASE,    GPIO_PIN_6},        //control mod control
+};
+
+#define PLUG_OUTLET_NUM         (sizeof(plug_outlet_config_arr)/sizeof(plug_outlet_config_arr[0]))
+
+
+COLINK_PLUG_DRIVER_ADAPTER s_colinkPlugDrvAdapter = {0};
+
+COLINK_PLUG_DRIVER_ADAPTER *colink_plug_get_info(void)
+{
+    return &s_colinkPlugDrvAdapter;
+}
+
+static int colink_plug_on_off(uint8_t on_off, uint8_t outlet)
+{
+    if(outlet > PLUG_OUTLET_NUM)
+        return -1;
+
+    if(on_off) {
+        hal_gpio_pin_reset(plug_outlet_config_arr[outlet].port, plug_outlet_config_arr[outlet].pin);
+    } else {
+        hal_gpio_pin_set(plug_outlet_config_arr[outlet].port,plug_outlet_config_arr[outlet].pin);
+    }
+    return 0;
+}
+
+
+
+static void colink_plug_pio_init(void)
+{
+    //1. led display io init
+    gpio_init_t_def gpio_init;
+    for(int i=0;i<PLUG_OUTLET_NUM;i++) {
+        memset(&gpio_init, 0, sizeof(gpio_init));
+        gpio_init.dir   = GPIO_OUTPUT;
+        gpio_init.pin   = plug_outlet_config_arr[i].pin;
+        gpio_init.speed = GPIO_NORMAL_SPEED;
+        gpio_init.mode  = GPIO_MODE_DIGITAL;
+        gpio_init.pull  = GPIO_PULL_DOWN;
+        hal_gpio_init(plug_outlet_config_arr[i].port, &gpio_init);
+        //hal_gpio_pin_set(plug_outlet_config_arr[i].port,plug_outlet_config_arr[i].pin);
+    }
+}
+
+
+static void colink_plug_pluse_tmr_cb(void *arg)
+{
+    //struct tm *p;
+    uint32_t local_timep = OS_GetTicks();//get_colink_mcu_handle()->timep;
+    COLINK_PLUG_DRIVER_ADAPTER *p_plug_drv = colink_plug_get_info();
+    bool need_update = false;
+
+    LOG(LOG_LVL_INFO, "os ticks:%d;\r\n", local_timep);
+
+    for(int i=0;i<PLUG_OUTLET_NUM;i++) {
+        uint32_t detal_time = local_timep- p_plug_drv->state[i].pluse_start;
+        if(p_plug_drv->state[i].pluse_start && (detal_time > p_plug_drv->state[i].pluse_width)) {
+            p_plug_drv->state[i].on_off = p_plug_drv->state[i].pluse_switch;
+            p_plug_drv->state[i].pluse_start = 0;
+            need_update = true;
+        }
+    }
+
+    //p = localtime(&local_timep);
+    if(need_update) {
+        colink_plug_msg_t msg;
+        msg.id      = COLINK_PLUG_MSG_UPDATE;
+        msg.len     = 0;
+        msg.msg     = NULL;
+        OS_QueueSend(&s_colinkPlugDrvAdapter.queue, &msg, OS_WAIT_FOREVER);
+    }
+
+    LOG(LOG_LVL_INFO, "Total:%d; Free:%ld;\r\n", OS_HeapSizeGet(), OS_GetFreeHeapSize());
+}
+
+static void colink_plug_ctl_task_entry(void *params)
+{
+    LN_UNUSED(params);
+    colink_plug_msg_t msg;
+    COLINK_PLUG_DRIVER_ADAPTER *p_plug_drv = colink_plug_get_info();
+    int r_len = 0;
+
+    if (ln_kv_has_key(DEVICE_COLINK_PLUG_STATUS))
+    {
+        ln_kv_get((const char *)DEVICE_COLINK_PLUG_STATUS, (void *)p_plug_drv->state, sizeof(usrPlugState)*MAX_PLUG_OUTLET_NUM, &r_len);
+
+        for(int i=0;i<PLUG_OUTLET_NUM;i++) {
+            if(COLINK_PLUG_STARTUP_OFF == p_plug_drv->state[i].startup)
+                p_plug_drv->state[i].on_off = 0;
+            else if(COLINK_PLUG_STARTUP_ON == p_plug_drv->state[i].startup)
+                p_plug_drv->state[i].on_off = 1;
+            colink_plug_on_off(p_plug_drv->state[i].on_off, i);
+        }
+    }
+
+    while(1)
+    {
+        if(OS_OK == OS_QueueReceive(&s_colinkPlugDrvAdapter.queue, (void *)&msg, OS_WAIT_FOREVER))
+        {
+            Log_e("msg id %d", msg.id);
+            switch (msg.id)
+            {
+                case COLINK_PLUG_MSG_UPDATE:
+                {
+                    for(int i=0;i<PLUG_OUTLET_NUM;i++) {
+                        colink_plug_on_off(p_plug_drv->state[i].on_off, i);
+                        if(p_plug_drv->state[i].pluse_en
+                                    && p_plug_drv->state[i].pluse_switch != p_plug_drv->state[i].on_off) {
+                            p_plug_drv->state[i].pluse_start = OS_GetTicks();
+                        } else {
+                            p_plug_drv->state[i].pluse_start = 0;
+                        }
+                    }
+                    ln_kv_set((const char *)DEVICE_COLINK_PLUG_STATUS, (void *)p_plug_drv->state, sizeof(usrPlugState)*MAX_PLUG_OUTLET_NUM);
+                }
+                    break;
+                case COLINK_PLUG_MSG_ALARM:
+                {
+                    for(int i=0;i<PLUG_OUTLET_NUM;i++) {
+                        colink_plug_on_off(0, i);
+                        p_plug_drv->state[i].pluse_start = 0;
+                    }
+
+                }
+                    break;
+
+                default:
+                    break;
+            }
+            if(msg.msg)
+                OS_Free(msg.msg);
+        }
+    }
+}
+
+void colink_plug_msg_send(uint16_t msg_id, void *msg, uint16_t length)
+{
+    colink_plug_msg_t s_msg;
+    s_msg.id = msg_id;
+    s_msg.len = length;
+    if(length) {
+        s_msg.msg = OS_Malloc(length);
+        memcpy(s_msg.msg, msg, length);
+    } else {
+        s_msg.msg = NULL;
+    }
+
+    OS_QueueSend(&s_colinkPlugDrvAdapter.queue, &s_msg, OS_WAIT_FOREVER);
+}
+
+void colink_plug_control_init(void)
+{
+    Log_e("colink_plug_control_init");
+    memset(&s_colinkPlugDrvAdapter, 0, sizeof(COLINK_PLUG_DRIVER_ADAPTER));
+
+    s_colinkPlugDrvAdapter.max_outlet = PLUG_OUTLET_NUM;
+
+    colink_plug_pio_init();
+
+
+    if(OS_OK != OS_QueueCreate(&s_colinkPlugDrvAdapter.queue, 64, sizeof(colink_plug_msg_t)))
+    {
+        LN_ASSERT(1);
+    }
+
+    if (OS_OK != OS_TimerCreate(&s_colinkPlugDrvAdapter.timer, OS_TIMER_PERIODIC, colink_plug_pluse_tmr_cb, NULL, 500))
+    {
+        Log_e("OS_TimerCreate fail!");
+    }
+
+    if(OS_OK != OS_ThreadCreate(&s_colinkPlugDrvAdapter.thread, "ColinkPlug", colink_plug_ctl_task_entry, NULL, OS_PRIORITY_BELOW_NORMAL, 2 * 1024))
+    {
+        LN_ASSERT(1);
+    }
+
+    if (OS_OK != OS_TimerStart(&s_colinkPlugDrvAdapter.timer))
+    {
+        Log_e("OS_TimerStart fail!");
+    }
+}
+
+

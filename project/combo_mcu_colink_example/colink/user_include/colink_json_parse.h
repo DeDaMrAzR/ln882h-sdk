@@ -3,11 +3,13 @@
 
 #include <stdint.h>
 
-int colink_fw_ver_json_packet(char **data);
-int colink_startup_json_packet(char **data);
-int colink_plug_json_packet(char **data);
-int colink_net_json_parse(char *data);
-int colink_lan_json_packet(char **data);
+enum {
+    COLINK_CMD_FROM_NET,
+    COLINK_CMD_FROM_LAN,
+};
+
+int colink_cmd_json_packet(char *cmd, uint8_t **data);
+int colink_cmd_json_parse(char *data, uint8_t type);
 int colink_lan_json_parse(char *data);
 //int conlin_light_hw_cfg_parse(char *data,  uint8_t*mode, uint8_t *ch);
 

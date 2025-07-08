@@ -27,37 +27,38 @@
 #include "usr_ctrl.h"
 
 enum {
-	POWERON_SWITCH_RESET 	= 0,
-	POWERON_SWITCH_ON,
+    POWERON_SWITCH_RESET 	= 0,
+    POWERON_SWITCH_ON,
 };
 
 typedef struct
 {
-	uint32_t timep;
+    uint32_t timep;
     int check_reset_result;
 
-	void (*init)(void);
-	void (*switch_on)(void);
-	void (*switch_off)(void);
-	
-	void (*cloud_indicate_led_on)(void);
-	void (*cloud_indicate_led_off)(void);
-	void (*ap_indicate_led_on)(void);
-	void (*ap_indicate_led_off)(void);
-	
-	void (*reset)(void);
-	void (*reset_factory)(void);
-	void (*updat_timep)(char* _time);
-	uint32_t (*get_timep)(void);
-	
-	bool (*check_reset)(const uint8_t _time);
- 
+    int net_led_en;
+    int net_led_sta;
+
+    int usr_led_en;
+    int usr_led_sta;
+
+    void (*init)(void);
+    void (*switch_on)(void);
+    void (*switch_off)(void);
+
+    void (*usr_indicate_led_on)(void);
+    void (*usr_indicate_led_off)(void);
+    void (*ap_indicate_led_on)(void);
+    void (*ap_indicate_led_off)(void);
+
+    void (*reset)(void);
+    void (*reset_factory)(void);
+    void (*updat_timep)(char* _time);
+    uint32_t (*get_timep)(void);
+
+    bool (*check_reset)(const uint8_t _time);
 }COLINK_MCU_DRIVER_ADAPTER;
 
-/**
- * GPIOA0 related definitions.
- */
-#define SWITCH_INPUT_GPIO           (GPIO_PIN_5)
 
 /**
  * Small lamp status macro definition.
@@ -65,18 +66,23 @@ typedef struct
 #define SWITCH_ON       (0x1)
 #define SWITCH_OFF      (0x0)
 
-/**
- * GPIOB5 related definitions.
- */
-#define SWITCH_OUTPUT_GPIO          (GPIO_PIN_12)
+#define COLINK_SWITCH_PORT          (GPIOB_BASE)
+#define COLINK_SWITCH_PIN           (GPIO_PIN_3)
 
-#define CLOUDE_INDICATE_LED         (GPIO_PIN_3)
-#define AP_INDICATE_LED         (GPIO_PIN_4)
+#define COLINK_KEY_PORT             (GPIOA_BASE)
+#define COLINK_KEY_PIN              (GPIO_PIN_6)
+
+#define COLINK_NET_LED_PORT         (GPIOA_BASE)
+#define COLINK_NET_LED_PIN          (GPIO_PIN_7)
+
+#define COLINK_USR_LED_PORT         (GPIOA_BASE)
+#define COLINK_USR_LED_PIN          (GPIO_PIN_5)
+
 
 extern COLINK_MCU_DRIVER_ADAPTER* get_colink_mcu_handle(void);
 
-static void ln_cloud_indicate_led_on(void);
-static void ln_cloud_indicate_led_off(void);
+static void ln_usr_indicate_led_on(void);
+static void ln_usr_indicate_led_off(void);
 static void ln_ap_indicate_led_on(void);
 static void ln_ap_indicate_led_off(void);
 

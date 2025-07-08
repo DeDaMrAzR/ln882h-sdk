@@ -65,7 +65,7 @@ static int8_t colink_factory_test_get_ap_rssi(char *ssid)
 {
     int8_t scan_cnt = DEFAULT_SCAN_TIMES;
     int8_t rssi = 0x7f;
-    wifi_sta_status_t sta_status = WIFI_STA_STATUS_STARTUP;
+    //wifi_sta_status_t sta_status = WIFI_STA_STATUS_STARTUP;
     wifi_scan_cfg_t   scan_cfg   = {0, WIFI_SCAN_TYPE_ACTIVE, 50};
     COLINK_FACTORY_TEST_DRIVER_ADAPTER *p_fact = get_colink_factory_test_handle();
     wifi_mode_t mode = wifi_current_mode_get();
@@ -124,7 +124,7 @@ static int8_t colink_factory_test_get_ap_rssi(char *ssid)
 static uint8_t colink_factory_test_get_mode(void)
 {
     int8_t scan_cnt = 4;
-    wifi_sta_status_t sta_status = WIFI_STA_STATUS_STARTUP;
+    //wifi_sta_status_t sta_status = WIFI_STA_STATUS_STARTUP;
     wifi_scan_cfg_t   scan_cfg   = {0, WIFI_SCAN_TYPE_ACTIVE, 50};
     COLINK_FACTORY_TEST_DRIVER_ADAPTER *p_fact = get_colink_factory_test_handle();
     wifi_mode_t mode = wifi_current_mode_get();
@@ -201,7 +201,7 @@ static void colink_factory_test_connect_failed_cb(void * arg)
 
 static int colink_factory_test_wifi_conn(char *ssid_p, char *pwd_p)
 {
-    wifi_mode_t mode;
+    //wifi_mode_t mode;
     sta_ps_mode_t ps_mode;
     wifi_scan_cfg_t scan_cfg = {0, WIFI_SCAN_TYPE_ACTIVE, 20};
     wifi_sta_connect_t conn = {0};

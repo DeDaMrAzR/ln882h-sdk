@@ -25,10 +25,13 @@ typedef struct {
     uint32_t tmr_tick;
     double everyday_consum;
     uint8_t  record_en;
+    uint32_t record_start_time;
     double record_consum;
 } colink_energy_env_t;
 
 
+colink_energy_env_t* get_colink_energy_handle(void);
+void colink_energy_init(void);
 
 #endif
 

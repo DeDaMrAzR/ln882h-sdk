@@ -2,7 +2,7 @@
 #define COLINK_LIGHT_TIMER_H
 
 #include <stdint.h>
-#include "colink_power_strip.h"
+#include "colink_plug_control.h"
 enum {
     COLINK_LIGHT_TIMER_ONCE,
     COLINK_LIGHT_TIMER_REPEAT,
@@ -20,7 +20,7 @@ typedef struct {
     uint8_t period;
     uint32_t time;
     uint32_t delay;
-    uint8_t on_off[MAX_PLUG_NUM];
+    uint8_t on_off[MAX_PLUG_OUTLET_NUM];
     tmr_duration_t dur[2];
 } colink_light_timer;
 

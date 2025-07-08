@@ -126,7 +126,7 @@ static u16_t ln_ssi_handler(const char *ssi_tag_name, char *pcInsert, int iInser
     // 当iInsertLen空间不够时snprintf返回的是欲写入的字符个数，不是真正写入的个数
     if (strcmp(ssi_tag_name, "data") == 0) {
         char * data = NULL;
-        colink_lan_json_packet(&data);
+        colink_cmd_json_packet("lan", &data);
 
         if(data && strlen(data)) {
             len = strlen(data);
@@ -379,7 +379,7 @@ void ln_mdns_update(uint8_t *data, uint16_t len)
 void ln_mdns_init(void)
 {
 #if LWIP_MDNS_RESPONDER
-    err_t res;
+    //err_t res;
     char *light_data = NULL;
     char host[32];//eWeLink_100243eaf6
     memset(host, 0, sizeof(host));
@@ -392,7 +392,7 @@ void ln_mdns_init(void)
     mdns_resp_add_netif(netif_default, host, 3600);
     mdns_resp_add_service(netif_default, host, "_ewelink", DNSSD_PROTO_TCP, HTTPD_SERVER_PORT, 3600, srv_txt, NULL);
 
-    colink_plug_json_packet(&light_data);
+    //colink_plug_json_packet(&light_data);
     if(light_data){
         ln_mdns_update(light_data, strlen(light_data));
         OS_Free(light_data);

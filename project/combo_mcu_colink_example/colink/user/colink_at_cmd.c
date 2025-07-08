@@ -232,7 +232,7 @@ static void colink_set_license_rcv_cbk(const char *lic, int len)
     COLINK_XCRYPT_DRIVER_ADAPTER *p_xcrypt = get_colink_xcrypt_handle();
     uint8_t sta_mac_addr[6] = {0};
     uint8_t ap_mac_addr[6] = {0};
-    int i=0;
+    //int i=0;
 
     memcpy(data_payload, lic, len);
     end = strstr(data_payload, "\r\n");
