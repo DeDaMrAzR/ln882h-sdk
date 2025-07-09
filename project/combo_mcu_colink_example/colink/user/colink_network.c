@@ -71,9 +71,9 @@ static void colinkNotifyDevStatus(int32_t status)
         char *fw_ver = NULL;
         char *light = NULL;
         char *startup = NULL;
-
+#ifdef COLINK_LIGHT
         colink_light_msg_send(COLINK_LIGHT_MSG_CLOUD_CONN, NULL, 0);
-
+#endif
         //send software version
         colink_cmd_json_packet("fwVersion", &fw_ver);
         if(fw_ver)

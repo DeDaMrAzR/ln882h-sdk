@@ -471,11 +471,12 @@ ln_at_err_t colink_at_set_water_lamp(uint8_t para_num, const char *name)
         goto __exit;
     }
 
+#ifdef COLINK_LIGHT
     if(mode)
         colink_light_msg_send(COLINK_LIGHT_MSG_FACTORY_PROCESS2, NULL, 0);
     else
         colink_light_msg_send(COLINK_LIGHT_MSG_FACTORY_ENTER, NULL, 0);
-
+#endif
 
     ln_at_printf("AT+WATER_LAMP=OK\r\n");
     return LN_AT_ERR_NONE;

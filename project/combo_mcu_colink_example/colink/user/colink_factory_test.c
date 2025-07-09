@@ -307,7 +307,9 @@ static int colink_mdev_test_check(void)
             LOG(LOG_LVL_INFO, "COLINK_MDEV_TEST1...\r\n");
             if(mdev_mode & COLINK_MDEV_TEST1_RSSI_LOW)
             {
+#ifdef COLINK_LIGHT
                 colink_light_msg_send(COLINK_LIGHT_MSG_FACTORY_RSSI_LOW, NULL, 0);
+#endif
             }
             else
             {
@@ -315,6 +317,7 @@ static int colink_mdev_test_check(void)
                     //Log_e("OS_TimerCreate fail!");
                     while(1);
                 }
+                #ifdef COLINK_LIGHT
                 if(g_mdev_cfg.age_test_en) {
                     LOG(LOG_LVL_INFO, "age_test_en...\r\n");
                     colink_light_msg_send(COLINK_LIGHT_MSG_FACTORY_AGE_CONTINUE, NULL, 0);
@@ -322,14 +325,17 @@ static int colink_mdev_test_check(void)
                     g_mdev_cfg.age_test_timer = 0;
                     colink_light_msg_send(COLINK_LIGHT_MSG_FACTORY_PROCESS1_AND_AGE, NULL, 0);
                 }
+                #endif
                 OS_TimerStart(&g_colink_mdev_timer);
             }
         } else if((mdev_mode & COLINK_MDEV_TEST2) && g_mdev_cfg.process1_finished) {
             LOG(LOG_LVL_INFO, "COLINK_MDEV_TEST2...\r\n");
+            #ifdef COLINK_LIGHT
             if(mdev_mode & COLINK_MDEV_TEST2_RSSI_LOW)
                 colink_light_msg_send(COLINK_LIGHT_MSG_FACTORY_RSSI_LOW, NULL, 0);
             else
                 colink_light_msg_send(COLINK_LIGHT_MSG_FACTORY_PROCESS2, NULL, 0);
+            #endif
         } else {
             return 0;
         }
@@ -425,8 +431,9 @@ static int colink_factory_test_init(void)
     p_fact->enable = 1;
 
     p_fact->thread = ln_at_task_create("colinkFactTst", colink_factory_test_task,  NULL, OS_PRIORITY_BELOW_NORMAL, 1024*3);
+#ifdef COLINK_LIGHT
     colink_light_msg_send(COLINK_LIGHT_MSG_FACTORY_ENTER, NULL, 0);
-
+#endif
     for(int i=0;i<3;i++) {
         ln_at_printf("factory mode\r\n");
         OS_MsDelay(20);
