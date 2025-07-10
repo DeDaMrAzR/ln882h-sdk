@@ -34,6 +34,7 @@ enum {
 typedef struct
 {
     uint32_t timep;
+    float time_zone;
     int check_reset_result;
 
     int net_led_en;

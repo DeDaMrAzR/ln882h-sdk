@@ -8,7 +8,7 @@
 #define MAX_PLUG_OUTLET_NUM        4
 
 enum {
-    COLINK_PLUG_MSG_UPDATE = 0,
+    COLINK_PLUG_MSG_ONOFF = 0,
     COLINK_PLUG_MSG_ALARM,
     COLINK_PLUG_MSG_2,
     COLINK_PLUG_MSG_3,
@@ -37,24 +37,16 @@ enum {
 };
 
 typedef struct {
-    int alarm_type;
-    int alarm_pv;
-    int alarm_vv;
-    int alarm_cv;
-} plug_alarm_cfg_t;
-
-typedef struct {
     OS_Thread_t thread;
     OS_Queue_t queue;
     OS_Timer_t timer;
     uint8_t max_outlet;
     usrPlugState state[MAX_PLUG_OUTLET_NUM];
-    plug_alarm_cfg_t alarm_cfg;
 } COLINK_PLUG_DRIVER_ADAPTER;
 
 
 COLINK_PLUG_DRIVER_ADAPTER *colink_plug_get_info(void);
-void colink_light_msg_send(uint16_t msg_id, void *msg, uint16_t length);
+void colink_plug_msg_send(uint16_t msg_id, void *msg, uint16_t length);
 void colink_plug_control_init(void);
 
 #endif

@@ -285,7 +285,7 @@ static int colink_mdev_test_check(void)
 {
     uint8_t mdev_mode = 0;
     //struct mdev_config_t mdev_cfg;
-    int r_len = 0;
+    size_t r_len = 0;
 
     if (ln_kv_has_key(DEVICE_CONFIG_PARA))
         return 0;
@@ -401,7 +401,8 @@ static void colink_factory_test_task(void *params)
         colink_factory_test_wifi_conn(p_fact->ssid, p_fact->pwd);
         LOG(LOG_LVL_INFO, "factory test wait ip...\r\n");
         for(int i=0;i<40;i++) {
-            if(p_fact->ip_got = netdev_got_ip())
+            p_fact->ip_got = netdev_got_ip();
+            if(p_fact->ip_got)
                 break;
             OS_MsDelay(500);
         }

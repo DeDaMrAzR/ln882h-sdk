@@ -3,7 +3,7 @@
 #include "utils/debug/ln_assert.h"
 #include "ln_misc.h"
 #include "ln_utils.h"
-#include "ln_kv.h"
+#include "ln_kv_api.h"
 #include "hal/hal_flash.h"
 #include "usr_ctrl.h"
 
@@ -25,7 +25,7 @@ uint32_t g_colink_tmr_tick = 0;
 int colink_light_tmr_save(void)
 {
     int num  = light_tmr_list.node_num;
-    size_t size = 0;
+    //size_t size = 0;
     if(light_tmr_list.node_num > 0)
     {
         if(num > LIGHT_TIMER_MAX_NUM)
@@ -66,14 +66,14 @@ int colink_light_tmr_load(void)
 
     timer = colinkMalloc(sizeof(colink_light_timer)*num);
 #if (defined(FLASH_XIP) && (FLASH_XIP == 1))
-        hal_flash_read_by_cache(LIIGHT_TIMER_FLASH_ADDRESS, sizeof(colink_light_timer)*num, timer);
+        hal_flash_read_by_cache(LIIGHT_TIMER_FLASH_ADDRESS, sizeof(colink_light_timer)*num, (uint8_t *)timer);
 #else
         hal_flash_read(LIIGHT_TIMER_FLASH_ADDRESS, sizeof(colink_light_timer)*num, timer);
 #endif
     for(int i=0; i<num;i++)
     {
         ListNode node;
-        node.pbase = &timer[i];
+        node.pbase = (uint8_t *)(&timer[i]);
         node.size = sizeof(colink_light_timer);
         colinkListAddNode(&light_tmr_list, &node);
     }
@@ -141,7 +141,7 @@ int colink_light_tmr_insert(colink_light_timer *timer)
     if(light_tmr_list.node_num < (LIGHT_TIMER_MAX_NUM-1))
     {
         ListNode node;
-        node.pbase = timer;
+        node.pbase = (uint8_t *)timer;
         node.size = sizeof(colink_light_timer);
         colinkListAddNode(&light_tmr_list, &node);
     }
@@ -215,7 +215,7 @@ void colink_light_parse_time(char *time, colink_light_timer *state)
 static void colink_light_tmr_cb(void *arg)
 {
     struct tm *p;
-    uint32_t local_timep = g_colink_tmr_tick;//get_colink_mcu_handle()->timep;
+    uint32_t local_timep = get_colink_mcu_handle()->timep;
 
     p = localtime(&local_timep);
 
@@ -226,7 +226,7 @@ static void colink_light_tmr_cb(void *arg)
     if(!local_timep)
         return;
 
-    g_colink_tmr_tick++;
+    //g_colink_tmr_tick++;
 
     if(light_tmr_list.node_num > 0)
     {

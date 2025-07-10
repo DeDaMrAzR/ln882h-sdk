@@ -33,7 +33,7 @@
 
 #include "colink_light_control.h"
 #include "colink_light_timer.h"
-
+#include "colink_energy.h"
 
 static OS_Thread_t g_usr_app_thread;
 #define USR_APP_TASK_STACK_SIZE   8*256 //Byte

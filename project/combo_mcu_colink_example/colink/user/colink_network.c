@@ -46,9 +46,12 @@ static void colinkRecvUpdateWithSeq(char* data, char* sequence)
 {
     os_printf("colinkRecvUpdateWithSeq\r\n");
 }
-static void colinkRecvtypeWithSeq(char* data, char* sequence)
+
+static int32_t colinkRecvtypeWithSeq(char* data, char* sequence)
 {
     os_printf("colinkRecvtypeWithSeq\r\n");
+
+    return 0;
 }
 
 static void colinkNotifyDevStatus(int32_t status)
@@ -59,17 +62,12 @@ static void colinkNotifyDevStatus(int32_t status)
 
     if (status == DEVICE_BE_DELETED)
     {
-        colink_light_tmr_factory_reset();
-        if (ln_kv_has_key(DEVICE_COLINK_PLUG_STATUS))
-        {
-            ln_kv_del((const char *)DEVICE_COLINK_PLUG_STATUS);
-        }
         get_colink_mcu_handle()->reset_factory();
     }
     else if(status == DEVICE_ONLINE)
     {
         char *fw_ver = NULL;
-        char *light = NULL;
+        //char *light = NULL;
         char *startup = NULL;
 #ifdef COLINK_LIGHT
         colink_light_msg_send(COLINK_LIGHT_MSG_CLOUD_CONN, NULL, 0);
@@ -99,7 +97,7 @@ static void colinkNotifyDevStatus(int32_t status)
 
 static void colinkRecvPowerDataGetCmd(char *data, char *seq)
 {
-    os_printf("colinkRecvPowerDataGetCmd %s,%s\r\n",data, seq);
+    os_printf("colinkRecvPowerDataGetCmd [%s],seq=%s\r\n",data, seq);
     colink_cmd_json_parse(data, COLINK_CMD_FROM_NET);
 }
 
@@ -212,7 +210,8 @@ static void colinkProcessTask(void* pData)
 
     while(1)
     {
-        if(ret = colinkProcess())
+        ret = colinkProcess();
+        if(ret)
         {
             os_printf("colinkProcess ret=%d\r\n", ret);
         }

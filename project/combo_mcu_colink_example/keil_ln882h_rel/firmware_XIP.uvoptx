@@ -148,18 +148,34 @@
         <Bp>
           <Number>0</Number>
           <Type>0</Type>
-          <LineNumber>222</LineNumber>
+          <LineNumber>128</LineNumber>
           <EnabledFlag>1</EnabledFlag>
-          <Address>268518466</Address>
+          <Address>268580564</Address>
           <ByteObject>0</ByteObject>
           <HtxType>0</HtxType>
           <ManyObjects>0</ManyObjects>
           <SizeOfObject>0</SizeOfObject>
           <BreakByAccess>0</BreakByAccess>
           <BreakIfRCount>1</BreakIfRCount>
-          <Filename>..\bsp\ln_drv_bl0937.c</Filename>
+          <Filename>..\colink\user\colink_plug_control.c</Filename>
           <ExecCommand></ExecCommand>
-          <Expression>\\firmware_XIP\../bsp/ln_drv_bl0937.c\222</Expression>
+          <Expression>\\firmware_XIP\../colink/user/colink_plug_control.c\128</Expression>
+        </Bp>
+        <Bp>
+          <Number>1</Number>
+          <Type>0</Type>
+          <LineNumber>127</LineNumber>
+          <EnabledFlag>1</EnabledFlag>
+          <Address>268580506</Address>
+          <ByteObject>0</ByteObject>
+          <HtxType>0</HtxType>
+          <ManyObjects>0</ManyObjects>
+          <SizeOfObject>0</SizeOfObject>
+          <BreakByAccess>0</BreakByAccess>
+          <BreakIfRCount>1</BreakIfRCount>
+          <Filename>..\colink\user\colink_plug_control.c</Filename>
+          <ExecCommand></ExecCommand>
+          <Expression>\\firmware_XIP\../colink/user/colink_plug_control.c\127</Expression>
         </Bp>
       </Breakpoint>
       <WatchWindow1>
@@ -3402,7 +3418,7 @@
 
   <Group>
     <GroupName>colink</GroupName>
-    <tvExp>0</tvExp>
+    <tvExp>1</tvExp>
     <tvExpOptDlg>0</tvExpOptDlg>
     <cbSel>0</cbSel>
     <RteFlg>0</RteFlg>

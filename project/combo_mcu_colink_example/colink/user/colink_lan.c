@@ -45,7 +45,7 @@ static COLINK_LAN_DRIVER_ADAPTER s_colinkLanDrvAdapter = {
 
 static int ln_mdns_txt_src_encrypt(void);
 
-COLINK_LAN_DRIVER_ADAPTER* get_colink_lan_handle()
+COLINK_LAN_DRIVER_ADAPTER* get_colink_lan_handle(void)
 {
     return &s_colinkLanDrvAdapter;
 }

@@ -190,6 +190,12 @@ static void ln_reset_factory(void)
     Log_i("LN Reset factory!!");
     ln_kv_del(DEVICE_CONFIG_PARA);
 
+    colink_light_tmr_factory_reset();
+
+    ln_kv_del((const char *)DEVICE_COLINK_PLUG_STATUS);
+    ln_kv_del((const char *)DEVICE_COLINK_MENERGY_ALARM);
+    ln_kv_del((const char *)DEVICE_COLINK_TIME_ZONE);
+
     OS_MsDelay(300);
 
     //reset 
@@ -303,7 +309,7 @@ static void ln_scan_timep_tmr_cb(void *arg)
 		return;
 	}
 	
-	get_colink_mcu_handle()->timep += 5;
+	get_colink_mcu_handle()->timep++;
 }
 
 static void ln_scan_poweron_switch_tmr_cb(void *arg)
@@ -356,7 +362,7 @@ static void ln_start_timep_scan(void)
 		return;
 	}
 	Log_i("start %s timer ... ", __func__);
-	ln_start_tmr(&s_timepTmr, OS_TIMER_PERIODIC, ln_scan_timep_tmr_cb, NULL, 5000);
+	ln_start_tmr(&s_timepTmr, OS_TIMER_PERIODIC, ln_scan_timep_tmr_cb, NULL, 1000);
 	Log_i("start %s timer ... suc!", __func__);
 }
 
@@ -472,38 +478,51 @@ static uint32_t ln_get_timep(void)
 
 static void ln_update_timep(char* _time)
 {
-	char * pch;
-	struct tm p; 
-	
-	Log_i("UTC: %s", _time);
-	
-	//parse time
-	pch = strtok(_time,"ZT.-:");
-	p.tm_year = atoi(pch) - 1900;
-	
-	pch = strtok(NULL, "ZT.-:");
-	p.tm_mon = atoi(pch) - 1;
-	
-	pch = strtok(NULL, "ZT.-:");
-	p.tm_mday = atoi(pch);	
-	
-	pch = strtok(NULL, "ZT.-:");
-	p.tm_hour = atoi(pch);
+    char * pch;
+    struct tm p;
+    float time_zone = 0;
+    size_t r_len;
 
-	pch = strtok(NULL, "ZT.-:");
-	p.tm_min = atoi(pch);
+    Log_i("UTC: %s", _time);
 
-	pch = strtok(NULL, "ZT.-:");
-	p.tm_sec = atoi(pch);	
-	
-	//start timep scan
-	ln_start_timep_scan();
+    //parse time
+    pch = strtok(_time,"ZT.-:");
+    p.tm_year = atoi(pch) - 1900;
 
-	//update timep
-	get_colink_mcu_handle()->timep = (uint32_t)mktime(&p);
-	extern uint32_t g_colink_tmr_tick;
-	g_colink_tmr_tick = get_colink_mcu_handle()->timep;
-	Log_i("update timep: %d",get_colink_mcu_handle()->timep);
+    pch = strtok(NULL, "ZT.-:");
+    p.tm_mon = atoi(pch) - 1;
+
+    pch = strtok(NULL, "ZT.-:");
+    p.tm_mday = atoi(pch);
+
+    pch = strtok(NULL, "ZT.-:");
+    p.tm_hour = atoi(pch);
+
+    pch = strtok(NULL, "ZT.-:");
+    p.tm_min = atoi(pch);
+
+    pch = strtok(NULL, "ZT.-:");
+    p.tm_sec = atoi(pch);
+
+    //start timep scan
+    ln_start_timep_scan();
+
+    if (ln_kv_has_key(DEVICE_COLINK_TIME_ZONE))
+    {
+        ln_kv_get((const char *)DEVICE_COLINK_TIME_ZONE, (void *)(&time_zone), sizeof(float), &r_len);
+    }
+    get_colink_mcu_handle()->time_zone = time_zone;
+
+    //update timep
+    get_colink_mcu_handle()->timep = (uint32_t)mktime(&p);
+    if(time_zone >= 0)
+        get_colink_mcu_handle()->timep += (uint32_t)(time_zone * 60 * 60);
+    else
+        get_colink_mcu_handle()->timep -= (uint32_t)(time_zone * 60 * 60);
+
+    //extern uint32_t g_colink_tmr_tick;
+    //g_colink_tmr_tick = get_colink_mcu_handle()->timep;
+    Log_i("update timep: %d",get_colink_mcu_handle()->timep);
 }
 
 static void ln_mcu_init(void)

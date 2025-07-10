@@ -11,8 +11,7 @@
 enum {
     COLINK_ENERGY_MSG_UPDATE = 0,
     COLINK_ENERGY_MSG_STORE_DAYKWH,
-    COLINK_ENERGY_MSG_2,
-    COLINK_ENERGY_MSG_3,
+    COLINK_ENERGY_MSG_STORE_FORCE,
 
     COLINK_ENERGY_MSG_MAX
 };
@@ -24,12 +23,26 @@ enum {
     COLINK_ENERGY_HOSTORY_MAX,
 };
 
+enum {
+    COLINK_ENERGY_ALARM_PV = 1ul << 0,
+    COLINK_ENERGY_ALARM_CV = 1ul << 1,
+    COLINK_ENERGY_ALARM_VV = 1ul << 2,
+};
 
 typedef struct {
+    int alarm_type;
+    int alarm_pv[2];
+    int alarm_vv[2];
+    int alarm_cv[2];
+} colink_energy_alarm_t;
 
+
+typedef struct {
     OS_Thread_t thread;
     OS_Queue_t queue;
     OS_Timer_t timer;
+
+    colink_energy_alarm_t alarm;
     uint32_t tmr_tick;
     uint32_t flash_upd_tmr;
     uint32_t flash_force_upd_flag;
@@ -42,7 +55,8 @@ typedef struct {
 
 
 colink_energy_env_t* get_colink_energy_handle(void);
-int colink_get_history_Kwh(uint8_t type, char **data);
+void colink_energy_msg_send(uint16_t msg_id, void *msg, uint16_t length);
+int colink_energy_get_history_Kwh(uint8_t type, char **data);
 void colink_energy_init(void);
 
 #endif

@@ -1,18 +1,19 @@
-#include "colink_json_parse.h"
-#include "colink_sysadapter.h"
 #include "json/cJSON.h"
 #include "utils/debug/log.h"
-
 #include "usr_ctrl.h"
+#include "ln_kv_api.h"
 
-#include "coolkit_light.h"
+#include "colink_json_parse.h"
+#include "colink_sysadapter.h"
+//#include "coolkit_light.h"
 #include "colink_light_timer.h"
 #include "colink_lan.h"
 #include "colink_plug_control.h"
-#include "app_rhythm.h"
-#include "ln_kv_api.h"
+//#include "app_rhythm.h"
 #include "colink_mcu_driver_port.h"
 #include "colink_energy.h"
+#include "colink_profile.h"
+
 
 typedef struct
 {
@@ -23,7 +24,7 @@ typedef struct
 typedef struct
 {
     char *item;
-    int (*func_entry)(uint8_t **data);
+    int (*func_entry)(char **data);
 } colink_item_pkt_entry_t;
 
 
@@ -37,6 +38,7 @@ static int colink_plug_set_pulses(cJSON *obj, char **rsp);
 static int colink_plug_set_oneKwh(cJSON *obj, char **rsp);
 static int colink_plug_set_hundredDaysKwh(cJSON *obj, char **rsp);
 static int colink_plug_set_h186DaysKwh(cJSON *obj, char **rsp);
+static int colink_plug_set_timeZone(cJSON *obj, char **rsp);
 
 
 static int colink_plug_pkt_switches(char **data);
@@ -68,6 +70,7 @@ colink_item_parse_entry_t colink_plug_cmd_map[] = {
     COLINK_LIGHT_SET_ENTRY(oneKwh),
     COLINK_LIGHT_SET_ENTRY(hundredDaysKwh),
     COLINK_LIGHT_SET_ENTRY(h186DaysKwh),
+    COLINK_LIGHT_SET_ENTRY(timeZone),
 };
 
 colink_item_pkt_entry_t colink_plug_pkt_map[] = {
@@ -87,7 +90,7 @@ colink_item_pkt_entry_t colink_plug_pkt_map[] = {
 #define COLINK_PLUG_PKT_MAP_SIZE  (sizeof(colink_plug_pkt_map)/sizeof(colink_item_pkt_entry_t))
 
 
-static colink_plug_parse_swtiches(cJSON *switches, uint8_t *on_off)
+static void colink_plug_parse_swtiches(cJSON *switches, uint8_t *on_off)
 {
     uint8_t plug_num = 0;
     cJSON *dev_item = NULL;
@@ -120,10 +123,10 @@ static colink_plug_parse_swtiches(cJSON *switches, uint8_t *on_off)
 
 static int colink_plug_set_switches(cJSON *obj, char **rsp)
 {
-    cJSON *item_obj = NULL;
+    //cJSON *item_obj = NULL;
     cJSON *switches    = NULL;
-    cJSON *ltype    = NULL;
-    usrPlugState *sta = colink_plug_get_info()->state;
+    //cJSON *ltype    = NULL;
+    usrPlugState sta[MAX_PLUG_OUTLET_NUM] = {0};//colink_plug_get_info()->state;
 
     if (!obj)
     {
@@ -137,10 +140,11 @@ static int colink_plug_set_switches(cJSON *obj, char **rsp)
         uint8_t on_off_val[MAX_PLUG_OUTLET_NUM] = {0};
         colink_plug_parse_swtiches(switches, on_off_val);
         for(int i=0; i<MAX_PLUG_OUTLET_NUM; i++) {
-            sta[i].on_off = on_off_val[i];
-            Log_e("outlet %d,  %d", i , sta[i].on_off);
+            //sta[i].on_off = on_off_val[i];
+            Log_i("outlet %d,  %d", i , on_off_val[i]);
         }
-        ln_kv_set((const char *)DEVICE_COLINK_PLUG_STATUS, (void *)sta, sizeof(usrPlugState));
+        colink_plug_msg_send(COLINK_PLUG_MSG_ONOFF, on_off_val, sizeof(on_off_val));
+        //ln_kv_set((const char *)DEVICE_COLINK_PLUG_STATUS, (void *)sta, sizeof(usrPlugState)*MAX_PLUG_OUTLET_NUM);
     }
     colink_plug_pkt_common(rsp);
 
@@ -312,7 +316,10 @@ static int colink_plug_set_timers(cJSON *obj, char **rsp)
 static int colink_plug_set_alarmType(cJSON *obj, char **rsp)
 {
     cJSON *alarmType = NULL;
-    plug_alarm_cfg_t * plug_alarm = &colink_plug_get_info()->alarm_cfg;
+    colink_energy_alarm_t * plug_alarm = &get_colink_energy_handle()->alarm;
+    cJSON *alarmItem = NULL;
+    cJSON *t_min = NULL;
+    cJSON *t_max = NULL;
 
     if (!obj)
     {
@@ -320,9 +327,37 @@ static int colink_plug_set_alarmType(cJSON *obj, char **rsp)
         return -1;
     }
     alarmType = cJSON_GetObjectItem(obj, "alarmType");
-    /*if(strstr(alarmType->valuestring, 'p')) {
+    if(strchr(alarmType->valuestring, 'p')) {
+        alarmItem = cJSON_GetObjectItem(obj, "alarmPValue");
+        t_min = cJSON_GetArrayItem(alarmItem, 0);
+        t_min = cJSON_GetArrayItem(alarmItem, 1);
+        plug_alarm->alarm_type |= COLINK_ENERGY_ALARM_PV;
+        plug_alarm->alarm_pv[0] = t_min->valueint;
+        plug_alarm->alarm_pv[1] = t_max->valueint;
+        Log_i("pv min %d, max %d", plug_alarm->alarm_pv[0], plug_alarm->alarm_pv[1]);
+    }
 
-    }*/
+    if(strchr(alarmType->valuestring, 'c')) {
+        alarmItem = cJSON_GetObjectItem(obj, "alarmCValue");
+        t_min = cJSON_GetArrayItem(alarmItem, 0);
+        t_min = cJSON_GetArrayItem(alarmItem, 1);
+        plug_alarm->alarm_type |= COLINK_ENERGY_ALARM_CV;
+        plug_alarm->alarm_cv[0] = t_min->valueint;
+        plug_alarm->alarm_cv[1] = t_max->valueint;
+        Log_i("pv min %d, max %d", plug_alarm->alarm_cv[0], plug_alarm->alarm_cv[1]);
+    }
+
+    if(strchr(alarmType->valuestring, 'v')) {
+        alarmItem = cJSON_GetObjectItem(obj, "alarmVValue");
+        t_min = cJSON_GetArrayItem(alarmItem, 0);
+        t_min = cJSON_GetArrayItem(alarmItem, 1);
+        plug_alarm->alarm_type |= COLINK_ENERGY_ALARM_VV;
+        plug_alarm->alarm_vv[0] = t_min->valueint;
+        plug_alarm->alarm_vv[1] = t_max->valueint;
+        Log_i("pv min %d, max %d", plug_alarm->alarm_vv[0], plug_alarm->alarm_vv[1]);
+    }
+
+    ln_kv_set((const char *)DEVICE_COLINK_MENERGY_ALARM, (void *)plug_alarm, sizeof(colink_energy_alarm_t));
     colink_plug_pkt_common(rsp);
 
     return 0;
@@ -330,7 +365,7 @@ static int colink_plug_set_alarmType(cJSON *obj, char **rsp)
 static int colink_plug_set_sledOnline(cJSON *obj, char **rsp)
 {
     cJSON *sledOnline = NULL;
-    int uiActive_val = 0;
+    //int uiActive_val = 0;
     COLINK_MCU_DRIVER_ADAPTER *p_mcu_drv = get_colink_mcu_handle();
 
     if (!obj)
@@ -365,10 +400,13 @@ static int colink_plug_set_uiActive(cJSON *obj, char **rsp)
         return -1;
 
     uiActive_val = uiActive->valueint;
+    Log_i("uiActive_val %d", uiActive_val);
+
     colink_plug_pkt_common(rsp);
 
     return 0;
 }
+
 static int colink_plug_set_pulses(cJSON *obj, char **rsp)
 {
     cJSON *pulses = NULL;
@@ -481,6 +519,7 @@ static int colink_plug_set_oneKwh(cJSON *obj, char **rsp)
         end = cJSON_GetObjectItem(obj, "endTime");
         energy_env->record_en = 0;
         energy_env->record_start_time = 0;
+        colink_energy_msg_send(COLINK_ENERGY_MSG_STORE_FORCE, NULL, 0);
     } else if(!colinkStrcmp(oneKwh->valuestring, "get")) {
         is_get = true;
     }
@@ -495,7 +534,7 @@ static int colink_plug_set_oneKwh(cJSON *obj, char **rsp)
 
 static int colink_plug_set_hundredDaysKwh(cJSON *obj, char **rsp)
 {
-    cJSON *p_100Kwh = NULL;
+    cJSON *p_Kwh = NULL;
     usrPlugState *sta = colink_plug_get_info()->state;
 
     if (!obj)
@@ -503,14 +542,56 @@ static int colink_plug_set_hundredDaysKwh(cJSON *obj, char **rsp)
         colinkPrintf("parse json failed\r\n");
         return -1;
     }
-    p_100Kwh = cJSON_GetObjectItem(obj, "hundredDaysKwh");
+    p_Kwh = cJSON_GetObjectItem(obj, "hundredDaysKwh");
+    if(!colinkStrcmp(p_Kwh->valuestring, "get"))
+        colink_plug_pkt_hundredDaysKwh(rsp);
 
+    return 0;
 }
 
 static int colink_plug_set_h186DaysKwh(cJSON *obj, char **rsp)
 {
+    cJSON *p_Kwh = NULL;
+    usrPlugState *sta = colink_plug_get_info()->state;
 
+    if (!obj)
+    {
+        colinkPrintf("parse json failed\r\n");
+        return -1;
+    }
+    p_Kwh = cJSON_GetObjectItem(obj, "hundredDaysKwh");
+    if(!colinkStrcmp(p_Kwh->valuestring, "get"))
+        colink_plug_pkt_h186DaysKwh(rsp);
+
+    return 0;
 }
+
+static int colink_plug_set_timeZone(cJSON *obj, char **rsp)
+{
+    cJSON *timeZone = NULL;
+
+    if (!obj)
+    {
+        colinkPrintf("parse json failed\r\n");
+        return -1;
+    }
+    timeZone = cJSON_GetObjectItem(obj, "timeZone");
+
+    get_colink_mcu_handle()->time_zone = (float)timeZone->valuedouble;
+    if(get_colink_mcu_handle()->timep)
+    {
+        if(get_colink_mcu_handle()->time_zone > 0)
+            get_colink_mcu_handle()->timep += (uint32_t)(get_colink_mcu_handle()->time_zone * 60 * 60);
+        else
+            get_colink_mcu_handle()->timep -= (uint32_t)(get_colink_mcu_handle()->time_zone * 60 * 60);
+    }
+    ln_kv_set((const char *)DEVICE_COLINK_TIME_ZONE, (void *)&get_colink_mcu_handle()->time_zone, sizeof(float));
+
+    colink_plug_pkt_common(rsp);
+
+    return 0;
+}
+
 
 /*-------------------------------------------------------------*/
 int colink_plug_pkt_fwVersion(char **data)
@@ -709,7 +790,7 @@ static int colink_plug_pkt_hundredDaysKwh(char **data)
     }
     cJSON_AddNumberToObject(root, "error", 0);
 
-    colink_get_history_Kwh(COLINK_ENERGY_HOSTORY_H100DAYS, &Kwh_str);
+    colink_energy_get_history_Kwh(COLINK_ENERGY_HOSTORY_H100DAYS, &Kwh_str);
     if(Kwh_str)
     {
         Kwh = cJSON_CreateObject();
@@ -741,7 +822,7 @@ static int colink_plug_pkt_h186DaysKwh(char **data)
     }
     cJSON_AddNumberToObject(root, "error", 0);
 
-    colink_get_history_Kwh(COLINK_ENERGY_HOSTORY_H186DAYS, &Kwh_str);
+    colink_energy_get_history_Kwh(COLINK_ENERGY_HOSTORY_H186DAYS, &Kwh_str);
     if(Kwh_str)
     {
         Kwh = cJSON_CreateObject();
@@ -756,7 +837,6 @@ static int colink_plug_pkt_h186DaysKwh(char **data)
     cJSON_Delete(root);
 
     return 0;
-
 }
 
 int colink_cmd_json_parse(char *data, uint8_t type)
@@ -895,7 +975,7 @@ int colink_lan_json_parse(char *data)
     return 0;
 }
 
-int colink_cmd_json_packet(char *cmd, uint8_t **data)
+int colink_cmd_json_packet(char *cmd, char **data)
 {
     for(int i=0; i < COLINK_PLUG_PKT_MAP_SIZE; i++)
     {

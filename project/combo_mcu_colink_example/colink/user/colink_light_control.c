@@ -463,10 +463,10 @@ static void colink_light_app_task_entry(void *params)
     int startup_sta = COLINK_LIGHT_STARTUP_ON;
     int r_len;
 
-    if (ln_kv_has_key(DEVICE_COLINK_PLUG_STATUS))
+    /*if (ln_kv_has_key(DEVICE_COLINK_PLUG_STATUS))
     {
         ln_kv_get((const char *)DEVICE_COLINK_PLUG_STATUS, (void *)(&startup_sta), sizeof(startup_sta), &r_len);
-    }
+    }*/
 
     if (ERROR_CODE_SUCCESS == coolkitLghtInit(light_info_p))
     {
