@@ -10,8 +10,7 @@
 enum {
     COLINK_PLUG_MSG_ONOFF = 0,
     COLINK_PLUG_MSG_ALARM,
-    COLINK_PLUG_MSG_2,
-    COLINK_PLUG_MSG_3,
+    COLINK_PLUG_MSG_MAX,
 };
 
 enum {

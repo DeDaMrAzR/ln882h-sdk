@@ -101,7 +101,6 @@ static void colink_plug_pluse_tmr_cb(void *arg)
     }
 
     //colink_plug_msg_send(COLINK_PLUG_MSG_ALARM, NULL, 0);
-
     //LOG(LOG_LVL_INFO, "Total:%d; Free:%ld;\r\n", OS_HeapSizeGet(), OS_GetFreeHeapSize());
 }
 

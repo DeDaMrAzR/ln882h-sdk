@@ -31,7 +31,7 @@ typedef struct {
     int     record_en;
     float   day_energy;
     float   record_energy;
-    float   history_energy[168];
+    float   history_energy[COLINK_ENERGY_HOSTORY_H186DAYS];
 } colink_energy_history_t;
 
 enum {
@@ -118,9 +118,11 @@ static int8_t colink_energy_store_record(void)
     uint32_t offset = 0;
     uint8_t store_type = colink_check_store();
 
+    Log_i("store_type %d, sector idx %d", store_type, flash_energy_sector_index);
+
     //不需要存储，直接退出
     if(!store_type)
-        return 0;
+        return -1;
 
     s_energy_cache.day_energy           = s_colinkEnergyEnv.day_consum;
     s_energy_cache.history_energy[0]    = s_colinkEnergyEnv.day_consum / (60*60);
@@ -139,7 +141,7 @@ static int8_t colink_energy_store_record(void)
     }
     else if(COLINK_FLASH_UPD_HISTORY == store_type)
     {
-        //将当前扇区设置为旧扇区
+        //将当前扇区设置为旧扇区,不擦除旧扇区是为了可以从旧扇区恢复数据
         s_energy_cache.magic            = FLASH_MAGIC_LAST;
         hal_flash_erase(offset, LIGHT_SECTOR_SIZE_4KB);
         hal_flash_program(offset, FLASH_ENERGY_DATA_LEN, (uint8_t *)&s_energy_cache);
@@ -147,18 +149,22 @@ static int8_t colink_energy_store_record(void)
         //每天更换一次扇区，将数据写入到新扇区
         flash_energy_sector_index = (flash_energy_sector_index + 1) % 4;
         offset = LIIGHT_ENERGY_FLASH_SECT1 + flash_energy_sector_index*LIGHT_SECTOR_SIZE_4KB;
-        //将今天的数据放到数组最前面
-        for(int i=1;i<(COLINK_ENERGY_HOSTORY_H186DAYS);i++)
+        //将今天的历史数据放到数组最前面
+        for(int i=1;i<COLINK_ENERGY_HOSTORY_H186DAYS;i++)
             s_energy_cache.history_energy[COLINK_ENERGY_HOSTORY_H186DAYS-i] = s_energy_cache.history_energy[COLINK_ENERGY_HOSTORY_H186DAYS-i-1];
         s_energy_cache.history_energy[0] = 0;
         s_energy_cache.day_energy = 0;
         if(s_energy_cache.history_count < COLINK_ENERGY_HOSTORY_H186DAYS)
             s_energy_cache.history_count ++;
 
+        Log_i("sector idx %d, history num %d", flash_energy_sector_index, s_energy_cache.history_count);
+
         s_energy_cache.magic            = FLASH_MAGIC_NOW;
         hal_flash_erase(offset, LIGHT_SECTOR_SIZE_4KB);
         hal_flash_program(offset, FLASH_ENERGY_DATA_LEN, (uint8_t *)&s_energy_cache);
     }
+
+    Log_i("energy flash update success");
 
     return 0;
 }
@@ -184,9 +190,7 @@ static int colink_energy_check_alarm(int pv, int cv, int pp)
 static void colink_energy_tmr_cb(void *arg)
 {
     struct tm *p;
-    uint32_t local_timep = s_colinkEnergyEnv.tmr_tick;//get_colink_mcu_handle()->timep;
     uint32_t net_timep = get_colink_mcu_handle()->timep;
-    //colink_energy_msg_t msg;
 
     s_colinkEnergyEnv.tmr_tick++;
     s_colinkEnergyEnv.flash_upd_tmr++;
@@ -195,9 +199,11 @@ static void colink_energy_tmr_cb(void *arg)
     {
         p = localtime(&net_timep);
 
-        if(!p->tm_hour && !p->tm_min && !s_colinkEnergyEnv.flash_history_upd_state)
+        // 零点 零分，保存一次历史电量
+        if(!p->tm_hour && !p->tm_min)
         {
-            s_colinkEnergyEnv.flash_history_upd_state = COLINK_HISTORY_UPD_WAIT;
+            if(!s_colinkEnergyEnv.flash_history_upd_state)
+                s_colinkEnergyEnv.flash_history_upd_state = COLINK_HISTORY_UPD_WAIT;
         }
         else
         {
@@ -207,6 +213,7 @@ static void colink_energy_tmr_cb(void *arg)
     }
     else //未联网时，每24小时更新历史电量
     {
+        uint32_t local_timep = s_colinkEnergyEnv.tmr_tick;
         if(0 == (local_timep*COLINK_ENERGY_READ_PERIODIC/1000) %(24*60*60))
             s_colinkEnergyEnv.flash_history_upd_state = COLINK_HISTORY_UPD_WAIT;
 
@@ -229,7 +236,7 @@ static void colink_energy_task_entry(void *params)
     {
         if(OS_OK == OS_QueueReceive(&s_colinkEnergyEnv.queue, (void *)&msg, OS_WAIT_FOREVER))
         {
-            Log_e("msg id %d", msg.id);
+            Log_i("msg id %d", msg.id);
             switch (msg.id)
             {
                 case COLINK_ENERGY_MSG_UPDATE:
@@ -249,7 +256,7 @@ static void colink_energy_task_entry(void *params)
                     if(colink_energy_check_alarm(current, voltage, (int)energy))
                         colink_plug_msg_send(COLINK_PLUG_MSG_ALARM, NULL, 0);
                     colink_energy_store_record();
-                    Log_e("energy %f,%d,%f", s_colinkEnergyEnv.day_consum, s_colinkEnergyEnv.record_en, s_colinkEnergyEnv.record_consum);
+                    Log_i("energy %.2f,%d,%.2f", s_colinkEnergyEnv.day_consum, s_colinkEnergyEnv.record_en, s_colinkEnergyEnv.record_consum);
                 }
                     break;
 
@@ -309,7 +316,7 @@ int colink_energy_get_history_Kwh(uint8_t type, char**data)
 
 void colink_energy_init(void)
 {
-    Log_e("colink_energy_init");
+    Log_i("colink_energy_init");
     size_t r_len =0;
 
     memset(&s_energy_cache, 0, FLASH_ENERGY_DATA_LEN);
@@ -326,11 +333,6 @@ void colink_energy_init(void)
     bl0937_timestamp_us_init();
     bl0937_init(COLINK_ENERGY_CF_PIN, COLINK_ENERGY_CF1_PIN, COLINK_ENERGY_SEL_PIN, MODE_VOLTAGE);
 
-    if(OS_OK != OS_ThreadCreate(&s_colinkEnergyEnv.thread, "ColinkEnergy", colink_energy_task_entry, NULL, OS_PRIORITY_BELOW_NORMAL, 6 * 1024))
-    {
-        LN_ASSERT(1);
-    }
-
     if(OS_OK != OS_QueueCreate(&s_colinkEnergyEnv.queue, 64, sizeof(colink_energy_msg_t)))
     {
         LN_ASSERT(1);
@@ -339,6 +341,11 @@ void colink_energy_init(void)
     if (OS_OK != OS_TimerCreate(&s_colinkEnergyEnv.timer, OS_TIMER_PERIODIC, colink_energy_tmr_cb, NULL, COLINK_ENERGY_READ_PERIODIC))
     {
         Log_e("OS_TimerCreate fail!");
+    }
+
+    if(OS_OK != OS_ThreadCreate(&s_colinkEnergyEnv.thread, "ColinkEnergy", colink_energy_task_entry, NULL, OS_PRIORITY_BELOW_NORMAL, 6 * 1024))
+    {
+        LN_ASSERT(1);
     }
 
     if (OS_OK != OS_TimerStart(&s_colinkEnergyEnv.timer))
