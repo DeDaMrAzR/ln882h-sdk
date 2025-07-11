@@ -30,11 +30,17 @@ enum {
 };
 
 typedef struct {
-    int alarm_type;
-    int alarm_pv[2];
-    int alarm_vv[2];
-    int alarm_cv[2];
+    uint8_t alarm_type;
+    float alarm_pv[2];
+    float alarm_vv[2];
+    float alarm_cv[2];
 } colink_energy_alarm_t;
+
+typedef struct {
+    float p_val;//单位W
+    float v_val;//单位V
+    float c_val;//单位A
+} colink_energy_info_t;
 
 
 typedef struct {
@@ -42,15 +48,22 @@ typedef struct {
     OS_Queue_t queue;
     OS_Timer_t timer;
 
-    colink_energy_alarm_t alarm;
     uint32_t tmr_tick;
+
+    colink_energy_alarm_t alarm;
+    colink_energy_info_t  info;
+
     uint32_t flash_upd_tmr;
     uint32_t flash_force_upd_flag;
     uint8_t  flash_history_upd_state;
+
     uint8_t  record_en;
     uint32_t record_start_time;
-    float record_consum;
-    float day_consum;
+    float record_consum;//单位kWs
+
+    uint32_t day_work_time;//单位s
+    float change_consum;//单位kWs
+    float day_consum;//单位kWs
 } colink_energy_env_t;
 
 

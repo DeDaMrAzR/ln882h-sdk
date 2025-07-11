@@ -119,7 +119,7 @@ static mdns_name_result_cb_t mdns_name_result_cb;
 #define SRV_WEIGHT   0
 
 /* Payload size allocated for each outgoing UDP packet */
-#define OUTPACKET_SIZE 500
+#define OUTPACKET_SIZE 1024//500
 
 /* Lookup from hostname -> IPv4 */
 #define REPLY_HOST_A            0x01

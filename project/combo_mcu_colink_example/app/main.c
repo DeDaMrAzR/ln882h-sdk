@@ -69,7 +69,7 @@ int main (int argc, char* argv[])
     OS_DefineHeapRegions();
 
     //init wdt
-    //ln_wdt_init();
+    ln_wdt_init();
 
     //3.init log&AT
     log_init();

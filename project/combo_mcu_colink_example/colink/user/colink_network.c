@@ -69,9 +69,9 @@ static void colinkNotifyDevStatus(int32_t status)
         char *fw_ver = NULL;
         //char *light = NULL;
         char *startup = NULL;
-#ifdef COLINK_LIGHT
-        colink_light_msg_send(COLINK_LIGHT_MSG_CLOUD_CONN, NULL, 0);
-#endif
+        char *pluses = NULL;
+        char *sledOnline = NULL;
+
         //send software version
         colink_cmd_json_packet("fwVersion", &fw_ver);
         if(fw_ver)
@@ -85,6 +85,20 @@ static void colinkNotifyDevStatus(int32_t status)
         {
             colinkSendUpdate(startup);
             OS_Free(startup);
+        }
+
+        colink_cmd_json_packet("pluses", &pluses);
+        if(pluses)
+        {
+            colinkSendUpdate(pluses);
+            OS_Free(pluses);
+        }
+
+        colink_cmd_json_packet("sledOnline", &sledOnline );
+        if(sledOnline )
+        {
+            colinkSendUpdate(sledOnline );
+            OS_Free(sledOnline );
         }
 
         colinkSendUTCRequest();

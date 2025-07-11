@@ -180,7 +180,7 @@ int colink_mdns_get_value(char *item, char *txt)
     } else if(strstr(item, "id")) {
         strcpy(value, get_colink_xcrypt_handle()->colinkId);
     } else if(strstr(item, "type")) {
-        strcpy(value, "light");
+        strcpy(value, "plug");
     } else if(strstr(item, "apivers")) {
         strcpy(value, "1");
     } else if(strstr(item, "seq")) {
@@ -376,6 +376,32 @@ void ln_mdns_update(uint8_t *data, uint16_t len)
     mdns_resp_announce(netif_default);
 }
 
+void ln_mdns_update_plug(void)
+{
+    char *plug_data = NULL;
+
+    LOG(LOG_LVL_INFO, "ln_mdns_update_plug\r\n");
+
+    colink_cmd_json_packet("mdns", &plug_data);
+
+    if(plug_data)
+    {
+        COLINK_LAN_DRIVER_ADAPTER *p = get_colink_lan_handle();
+        if(strlen(plug_data) > AES_CBC_DST_BUF_LENGTH)
+            p->src_code_len = AES_CBC_DST_BUF_LENGTH;
+        else
+            p->src_code_len = strlen(plug_data);
+
+        memset(p->src_code, 0, AES_CBC_DST_BUF_LENGTH);
+        memcpy(p->src_code, plug_data, p->src_code_len);
+        if(p->encrypt)
+            ln_mdns_txt_src_encrypt();
+        OS_Free(plug_data);
+    }
+    mdns_resp_announce(netif_default);
+}
+
+
 void ln_mdns_init(void)
 {
 #if LWIP_MDNS_RESPONDER
@@ -392,13 +418,15 @@ void ln_mdns_init(void)
     mdns_resp_add_netif(netif_default, host, 3600);
     mdns_resp_add_service(netif_default, host, "_ewelink", DNSSD_PROTO_TCP, HTTPD_SERVER_PORT, 3600, srv_txt, NULL);
 
+    ln_mdns_update_plug();
+
     //colink_plug_json_packet(&light_data);
-    if(light_data){
+    /*if(light_data){
         ln_mdns_update(light_data, strlen(light_data));
         OS_Free(light_data);
     } else {
         mdns_resp_announce(netif_default);
-    }
+    }*/
 #endif
 }
 

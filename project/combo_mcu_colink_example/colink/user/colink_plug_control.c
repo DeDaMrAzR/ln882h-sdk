@@ -1,5 +1,6 @@
 #include "colink_plug_control.h"
 #include "colink_mcu_driver_port.h"
+#include "colink_lan.h"
 
 #include "osal/osal.h"
 #include "utils/debug/log.h"
@@ -150,6 +151,7 @@ static void colink_plug_ctl_task_entry(void *params)
                         p_plug_drv->state[i].on_off = on_off[i];
                     }
                     ln_kv_set((const char *)DEVICE_COLINK_PLUG_STATUS, (void *)p_plug_drv->state, sizeof(usrPlugState)*MAX_PLUG_OUTLET_NUM);
+                    ln_mdns_update_plug();
                 }
                     break;
 
@@ -206,7 +208,7 @@ void colink_plug_control_init(void)
         Log_e("OS_TimerCreate fail!");
     }
 
-    if(OS_OK != OS_ThreadCreate(&s_colinkPlugDrvAdapter.thread, "ColinkPlug", colink_plug_ctl_task_entry, NULL, OS_PRIORITY_BELOW_NORMAL, 2 * 1024))
+    if(OS_OK != OS_ThreadCreate(&s_colinkPlugDrvAdapter.thread, "ColinkPlug", colink_plug_ctl_task_entry, NULL, OS_PRIORITY_BELOW_NORMAL, 4 * 1024))
     {
         LN_ASSERT(1);
     }

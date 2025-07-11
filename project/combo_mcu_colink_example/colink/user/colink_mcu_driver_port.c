@@ -60,7 +60,7 @@ static COLINK_MCU_DRIVER_ADAPTER s_colinkMcuDrvAdapter = {
     .check_reset = ln_is_poweron_reset_xtimes,
 };
 
-COLINK_MCU_DRIVER_ADAPTER* get_colink_mcu_handle()
+COLINK_MCU_DRIVER_ADAPTER* get_colink_mcu_handle(void)
 {
     return &s_colinkMcuDrvAdapter;
 }

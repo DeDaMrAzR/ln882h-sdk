@@ -22,9 +22,9 @@ typedef struct
     char *iv;
     uint8_t *pKeyMd5;
     char *src_code;
-    uint8_t src_code_len;
+    uint16_t src_code_len;
     char *dst_code;
-    uint8_t dst_code_len;
+    uint16_t dst_code_len;
 
     uint8_t encrypt;
 
@@ -59,6 +59,7 @@ typedef struct
 
 COLINK_LAN_DRIVER_ADAPTER* get_colink_lan_handle(void);
 void ln_mdns_update(uint8_t *data, uint16_t len);
+void ln_mdns_update_plug(void);
 void ln_mdns_init(void);
 void colink_lan_msg_send(uint16_t msg_id, void *msg, uint16_t length);
 
