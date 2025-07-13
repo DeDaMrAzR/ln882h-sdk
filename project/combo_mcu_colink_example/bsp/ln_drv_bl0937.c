@@ -161,7 +161,7 @@ int bl0937_getCurrent(void)
     }
 
     _current = (_current_pulse_width > 0) ? (BL_CURRENT_RATIO / _current_pulse_width)  : 0;
-    // _current = 5000;//TODO:test code//mA
+    //_current = 2250;//TODO:test code//mA
     Log_i("c: %d ma, _c_width: %llu", _current, _current_pulse_width);
     return _current;
 }
@@ -169,14 +169,14 @@ int bl0937_getCurrent(void)
 int bl0937_getVoltage(void)
 {
     _voltage = (_voltage_pulse_width > 0) ? (BL_VOLTAGE_RATIO / _voltage_pulse_width) : 0;
-    // _voltage = 2200;//TODO:test code//220V unit:0.1V
+    //_voltage = 220160;//TODO:test code//220V unit:0.1V
     Log_i("v: %d mv, _v_width: %llu", _voltage, _voltage_pulse_width);
     return _voltage;
 }
 
 uint64_t bl0937_getEnergy(void)
 {
-    // _pulse_count += 1500000; //TODO:test code
+    //_pulse_count += 1500000; //TODO:test code
     Log_i("e: %llu mw/h, _p_width: %llu", _pulse_count / BL_ENERGY_RATIO, _pulse_count);
     return _pulse_count > 0 ? _pulse_count / BL_ENERGY_RATIO : 0;
 }

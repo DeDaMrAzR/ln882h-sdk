@@ -3,6 +3,7 @@
 #include "colink_mcu_driver_port.h"
 #include "colink_plug_control.h"
 #include "colink_lan.h"
+#include "colink_json_parse.h"
 
 #include "ln_drv_bl0937.h"
 
@@ -170,24 +171,24 @@ static int8_t colink_energy_store_record(void)
     return 0;
 }
 
-static int colink_energy_check_alarm(int pp, int pv, int cv)
+static int colink_energy_check_alarm(float pp, float pv, float cv)
 {
     if((s_colinkEnergyEnv.alarm.alarm_type & COLINK_ENERGY_ALARM_PV)
             && (s_colinkEnergyEnv.alarm.alarm_pv[0] > (pp) || s_colinkEnergyEnv.alarm.alarm_pv[1] < pp))
         return -1;
 
     if((s_colinkEnergyEnv.alarm.alarm_type & COLINK_ENERGY_ALARM_VV)
-            && (s_colinkEnergyEnv.alarm.alarm_vv[0] > (pv/1000.0) || s_colinkEnergyEnv.alarm.alarm_vv[1] < (pv/1000.0)))
+            && (s_colinkEnergyEnv.alarm.alarm_vv[0] > (pv) || s_colinkEnergyEnv.alarm.alarm_vv[1] < (pv)))
         return -1;
 
     if((s_colinkEnergyEnv.alarm.alarm_type & COLINK_ENERGY_ALARM_CV)
-            && (s_colinkEnergyEnv.alarm.alarm_cv[0] > (cv/1000.0) || s_colinkEnergyEnv.alarm.alarm_cv[1] < (cv/1000.0)))
+            && (s_colinkEnergyEnv.alarm.alarm_cv[0] > (cv) || s_colinkEnergyEnv.alarm.alarm_cv[1] < (cv)))
         return -1;
 
     return 0;
 }
 
-static int colink_energy_status_update(int pp, int pv, int cv)
+static int colink_energy_status_update(float pp, float pv, float cv)
 {
     bool status_change = false;
     int delta = 0;
@@ -197,7 +198,7 @@ static int colink_energy_status_update(int pp, int pv, int cv)
         delta = s_colinkEnergyEnv.info.p_val - pp;
     else
         delta = pp - s_colinkEnergyEnv.info.p_val;
-    if(delta > 1000) //1000 mW
+    if(delta > 1) //1000 mW
         status_change = true;
 
     //校验电压变化，大于5V需要上报
@@ -205,7 +206,7 @@ static int colink_energy_status_update(int pp, int pv, int cv)
         delta = s_colinkEnergyEnv.info.v_val - pv;
     else
         delta = pv - s_colinkEnergyEnv.info.v_val;
-    if(delta > 5000) //5000 mV
+    if(delta > 5) //5000 mV
         status_change = true;
 
     //校验电流变化，大于0.03A需要上报
@@ -213,26 +214,28 @@ static int colink_energy_status_update(int pp, int pv, int cv)
         delta = s_colinkEnergyEnv.info.c_val - cv;
     else
         delta = cv - s_colinkEnergyEnv.info.c_val;
-    if(delta > 30) //30 mA
+    if(delta > 0.03) //30 mA
         status_change = true;
 
-    s_colinkEnergyEnv.change_consum += (pp/1000) * COLINK_ENERGY_READ_PERIODIC/(1000);
+    s_colinkEnergyEnv.change_consum += (pp/1000) * COLINK_ENERGY_READ_PERIODIC/1000;
     //校验电量变化，大于0.01kWh需要上报
-    if(s_colinkEnergyEnv.change_consum > (0.01*1000*60*60))
+    if(s_colinkEnergyEnv.change_consum > (0.01*60*60))
     {
         status_change = true;
         s_colinkEnergyEnv.change_consum = 0;
     }
 
     //更新功率状态信息
-    if(pp > 1000)
+    if(pp > 1)
         s_colinkEnergyEnv.day_work_time += COLINK_ENERGY_READ_PERIODIC/1000;
-    s_colinkEnergyEnv.day_consum += (pp/1000000) * COLINK_ENERGY_READ_PERIODIC/1000;
+    s_colinkEnergyEnv.day_consum += (pp/1000) * COLINK_ENERGY_READ_PERIODIC/1000;
     if(s_colinkEnergyEnv.record_en)
-        s_colinkEnergyEnv.record_consum += (pp/1000000) * COLINK_ENERGY_READ_PERIODIC/1000;
-    s_colinkEnergyEnv.info.p_val = pp/1000;
-    s_colinkEnergyEnv.info.v_val = pv/1000;
-    s_colinkEnergyEnv.info.c_val = cv/1000;
+        s_colinkEnergyEnv.record_consum += (pp/1000) * COLINK_ENERGY_READ_PERIODIC/1000;
+    s_colinkEnergyEnv.info.p_val = pp;
+    s_colinkEnergyEnv.info.v_val = pv;
+    s_colinkEnergyEnv.info.c_val = cv;
+
+    LOG(LOG_LVL_INFO, "p=%.2fW,v=%.2fV,c=%.2fA\r\n", s_colinkEnergyEnv.info.p_val, s_colinkEnergyEnv.info.v_val, s_colinkEnergyEnv.info.c_val);
 
     return status_change;
 }
@@ -292,18 +295,23 @@ static void colink_energy_task_entry(void *params)
             {
                 case COLINK_ENERGY_MSG_UPDATE:
                 {
-                    float current;
-                    float voltage;
-                    float energy;
-                    current = bl0937_getCurrent() / 1000.0;
-                    voltage = bl0937_getVoltage() / 1000.0;
-                    energy  = bl0937_getEnergy() / 1000.0;
+                    float current = bl0937_getCurrent() / 1000.0; //(V)
+                    float voltage = bl0937_getVoltage() / 1000.0; //(A)
+                    float energy  = bl0937_getEnergy() / 1000.0;  //(A)
 
                     if(colink_energy_check_alarm(energy, current, voltage))
                         colink_plug_msg_send(COLINK_PLUG_MSG_ALARM, NULL, 0);
 
-                    if(colink_energy_status_update(energy, current, voltage))
+                    if(colink_energy_status_update(energy, voltage, current))
+                    {
+                        char *ui_data = NULL;
+                        colink_cmd_json_packet("uiActive" ,ui_data);
+                        if(ui_data) {
+                            colinkSendUpdate(ui_data);
+                            OS_Free(ui_data);
+                        }
                         ln_mdns_update_plug();
+                        }
 
                     colink_energy_store_record();
                     Log_i("energy %.2f,%d,%.2f", s_colinkEnergyEnv.day_consum, s_colinkEnergyEnv.record_en, s_colinkEnergyEnv.record_consum);
@@ -397,6 +405,8 @@ void colink_energy_init(void)
     {
         LN_ASSERT(1);
     }
+
+    colink_energy_msg_send(COLINK_ENERGY_MSG_UPDATE, NULL, 0);
 
     if (OS_OK != OS_TimerStart(&s_colinkEnergyEnv.timer))
     {

@@ -237,7 +237,7 @@ srv_txt(struct mdns_service *service, void *txt_userdata)
         p->dst_code_len = p->src_code_len;
     }
 
-    LOG(LOG_LVL_INFO, "srv_txt src data:%s\r\n", p->src_code);
+    LOG(LOG_LVL_DEBUG, "srv_txt src data:%s\r\n", p->src_code);
 
     item_len = 1;
     while(p->dst_code_len > 0 && offset < p->dst_code_len)
@@ -256,7 +256,7 @@ srv_txt(struct mdns_service *service, void *txt_userdata)
         data_len += xcrypt_len;
         tmp_buf[data_len] = '\0';
 
-        LOG(LOG_LVL_INFO, "srv_txt txt:%s\r\n", tmp_buf);
+        LOG(LOG_LVL_DEBUG, "srv_txt txt:%s\r\n", tmp_buf);
         res = mdns_resp_add_service_txtitem(service, tmp_buf, data_len);
         LWIP_ERROR("mdns add service txt failed\n", (res == ERR_OK), return);
 
@@ -387,6 +387,8 @@ void ln_mdns_update_plug(void)
     if(plug_data)
     {
         COLINK_LAN_DRIVER_ADAPTER *p = get_colink_lan_handle();
+
+        LOG(LOG_LVL_INFO, "plug data len %d\r\n", strlen(plug_data));
         if(strlen(plug_data) > AES_CBC_DST_BUF_LENGTH)
             p->src_code_len = AES_CBC_DST_BUF_LENGTH;
         else
