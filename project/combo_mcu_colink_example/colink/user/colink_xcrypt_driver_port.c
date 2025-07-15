@@ -120,17 +120,17 @@ static void ln_aes_cbc_pkcs7_128_encrypt(uint8_t *_src, uint8_t *iv, uint8_t* _k
 	mbedtls_cipher_reset(&ctx);
 	
 	char *pSrc = (char *)_src;
-	Log_i("src:%s", _src);
+	//Log_i("src:%s", _src);
 	Log_d("Src len  = %d ",strlen(pSrc));
 	mbedtls_cipher_update(&ctx, _src, strlen(pSrc), cipher, &olen);
-	Log_d("first olen = %d", olen);
+	Log_i("first olen = %d", olen);
 	
 	int inlen = olen;
 	mbedtls_cipher_finish(&ctx, cipher + olen, &olen);
 	inlen += olen;
 
-	Log_d("second olen = %d", olen);
-	Log_d("inlen = %d", inlen);
+	Log_i("second olen = %d", olen);
+	Log_i("inlen = %d", inlen);
 	hexdump(LOG_LVL_DEBUG, "[CBC_ENCRYPT]", (void *)cipher, inlen);
     mbedtls_cipher_free(&ctx);
 	

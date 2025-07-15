@@ -151,7 +151,15 @@ static void colink_plug_ctl_task_entry(void *params)
                         p_plug_drv->state[i].on_off = on_off[i];
                     }
                     ln_kv_set((const char *)DEVICE_COLINK_PLUG_STATUS, (void *)p_plug_drv->state, sizeof(usrPlugState)*MAX_PLUG_OUTLET_NUM);
-                    ln_mdns_update_plug();
+                    {
+                        char *switches = NULL;
+                        colink_cmd_json_packet("switches", &switches);
+                        if(switches) {
+                            colinkSendUpdate(switches);
+                            OS_Free(switches);
+                        }
+                        ln_mdns_update_plug();
+                    }
                 }
                     break;
 

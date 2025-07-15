@@ -25,7 +25,7 @@ extern "C" {
 #define		AES_CBC_DEVICE_SECRET_CODE_LENGTH			65		
 #define		AES_CBC_AUTH_SRC_CODE_LENGTH				128	
 
-#define		AES_CBC_DST_BUF_LENGTH                      512
+#define		AES_CBC_DST_BUF_LENGTH                      1024
 
 #define 	LN_COLINK_MALLOC(addr, l, val)		do{\
 													if (addr != NULL){\

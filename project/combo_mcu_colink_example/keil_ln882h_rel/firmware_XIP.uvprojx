@@ -1883,11 +1883,6 @@
           <GroupName>colink_light_kit</GroupName>
           <Files>
             <File>
-              <FileName>coolkit_light.lib</FileName>
-              <FileType>4</FileType>
-              <FilePath>..\colink\coolkit_light\lib\coolkit_light.lib</FilePath>
-            </File>
-            <File>
               <FileName>i2c_gpio.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\colink\coolkit_light\ln\i2c_gpio.c</FilePath>

@@ -253,10 +253,6 @@ static int colink_plug_set_timers(cJSON *obj, char **rsp)
         cfg_timer.enable = json_temp_p->valueint;
         colinkPrintf("timer enable: %d\r\n", cfg_timer.enable);
 
-        json_temp_p = cJSON_GetObjectItem(one_timer_p, "at");
-        colink_light_parse_time(json_temp_p->valuestring, &cfg_timer);
-        colinkPrintf("timer at: %d\r\n", cfg_timer.time);
-
         json_temp_p = cJSON_GetObjectItem(one_timer_p, "type");
         if (!colinkStrcmp(json_temp_p->valuestring, "once"))
         {
@@ -285,7 +281,7 @@ static int colink_plug_set_timers(cJSON *obj, char **rsp)
             cfg_timer.type = 2;
             timer_do_p = cJSON_GetObjectItem(one_timer_p, "do");
             timer_startDo_p = cJSON_GetObjectItem(one_timer_p, "startDo");
-            if(timer_do_p || timer_startDo_p)
+            if(timer_do_p)
                 json_temp_p = cJSON_GetObjectItem(timer_do_p , "switch");
             else if(timer_startDo_p)
                 json_temp_p = cJSON_GetObjectItem(timer_startDo_p, "switch");
@@ -312,6 +308,9 @@ static int colink_plug_set_timers(cJSON *obj, char **rsp)
                 }
             }
         }
+        json_temp_p = cJSON_GetObjectItem(one_timer_p, "at");
+        colink_light_parse_time(json_temp_p->valuestring, &cfg_timer);
+        colinkPrintf("timer at: %d\r\n", cfg_timer.time);
 
         colink_light_tmr_insert(&cfg_timer);
     }
@@ -510,9 +509,9 @@ static int colink_plug_set_oneKwh(cJSON *obj, char **rsp)
     cJSON *oneKwh = NULL;
     cJSON *start = NULL;
     cJSON *end = NULL;
-    usrPlugState *sta = colink_plug_get_info()->state;
     colink_energy_env_t *energy_env = get_colink_energy_handle();
     bool is_get = false;
+
     if (!obj)
     {
         colinkPrintf("parse json failed\r\n");
@@ -532,6 +531,7 @@ static int colink_plug_set_oneKwh(cJSON *obj, char **rsp)
     } else if(!colinkStrcmp(oneKwh->valuestring, "get")) {
         is_get = true;
     }
+    Log_i("record_en %d", energy_env->record_en);
 
     if(!is_get) {
         colink_energy_msg_send(COLINK_ENERGY_MSG_STORE_FORCE, NULL, 0);
@@ -546,7 +546,6 @@ static int colink_plug_set_oneKwh(cJSON *obj, char **rsp)
 static int colink_plug_set_hundredDaysKwh(cJSON *obj, char **rsp)
 {
     cJSON *p_Kwh = NULL;
-    usrPlugState *sta = colink_plug_get_info()->state;
 
     if (!obj)
     {
@@ -563,7 +562,6 @@ static int colink_plug_set_hundredDaysKwh(cJSON *obj, char **rsp)
 static int colink_plug_set_h186DaysKwh(cJSON *obj, char **rsp)
 {
     cJSON *p_Kwh = NULL;
-    usrPlugState *sta = colink_plug_get_info()->state;
 
     if (!obj)
     {
@@ -589,14 +587,16 @@ static int colink_plug_set_timeZone(cJSON *obj, char **rsp)
     timeZone = cJSON_GetObjectItem(obj, "timeZone");
 
     get_colink_mcu_handle()->time_zone = (float)timeZone->valuedouble;
-    if(get_colink_mcu_handle()->timep)
+    /*if(get_colink_mcu_handle()->timep)
     {
         if(get_colink_mcu_handle()->time_zone > 0)
             get_colink_mcu_handle()->timep += (uint32_t)(get_colink_mcu_handle()->time_zone * 60 * 60);
         else
             get_colink_mcu_handle()->timep -= (uint32_t)(get_colink_mcu_handle()->time_zone * 60 * 60);
-    }
+    }*/
     ln_kv_set((const char *)DEVICE_COLINK_TIME_ZONE, (void *)&get_colink_mcu_handle()->time_zone, sizeof(float));
+
+    Log_i("time_zone %d", get_colink_mcu_handle()->time_zone);
 
     colink_plug_pkt_common(rsp);
 
@@ -713,7 +713,7 @@ static int colink_plug_pkt_lan(char **data)
             cJSON_AddItemToObject(root, "config", Kwh);
             OS_Free(Kwh_str);
         }
-    } else if(strstr(p_lan->uri, "h186DaysKwhData")) {
+    } else if(strstr(p_lan->uri, "h186DaysKwh")) {
         cJSON *Kwh = NULL;
         char * Kwh_str = NULL;
         colink_energy_get_history_Kwh(COLINK_ENERGY_HOSTORY_H186DAYS, &Kwh_str);
@@ -746,8 +746,9 @@ static int colink_plug_pkt_mdns(char **data)
     colink_energy_env_t *pMerengy = get_colink_energy_handle();
     COLINK_PLUG_DRIVER_ADAPTER *pPlug = colink_plug_get_info();
 
-    char *ssid = pWifi->ssid_buf();
-    char *bssid = pWifi->bssid_buf();
+    char *ssid = NULL;//pWifi->ssid_buf();
+    char *bssid = NULL;//pWifi->bssid_buf();
+
     char *tmp_str[20] = {0};
     int8_t rssi = 0;
 
@@ -786,6 +787,8 @@ static int colink_plug_pkt_mdns(char **data)
     cJSON_AddStringToObject(root, "fwVersion", COLINK_FW_VERSION);
     wifi_sta_get_rssi(&rssi);
     cJSON_AddNumberToObject(root, "rssi", rssi);
+    wifi_get_sta_conn_info((const char**)&ssid, (const uint8_t**)&ssid);
+    ssid = pWifi->ssid_buf();
     cJSON_AddStringToObject(root, "ssid", ssid);
     sprintf(tmp_str,"%02x:%02x:%02x:%02x:%02x:%02x", bssid[0],bssid[1],bssid[2],bssid[3],bssid[4],bssid[5]);
     cJSON_AddStringToObject(root, "bssid", tmp_str);
@@ -957,7 +960,6 @@ static int colink_plug_pkt_oneKwh(char **data)
 {
     cJSON *root = NULL;
     cJSON *oneKwh = NULL;
-    COLINK_PLUG_DRIVER_ADAPTER *p_plug_drv = colink_plug_get_info();
     colink_energy_env_t *energy_env = get_colink_energy_handle();
     char oneKwhVal[10] = {0};
 
@@ -968,12 +970,17 @@ static int colink_plug_pkt_oneKwh(char **data)
         cJSON_Delete(root);
         return -1;
     }
+
+    sprintf(oneKwhVal, "%.2f", energy_env->record_consum / (60*60));
+#if 0
     cJSON_AddNumberToObject(root, "error", 0);
 
     oneKwh = cJSON_CreateObject();
-    sprintf(oneKwhVal, "%.2f", energy_env->record_consum / (60*60));
     cJSON_AddStringToObject(oneKwh, "oneKwhData", oneKwhVal);
     cJSON_AddItemToObject(root, "config", oneKwh);
+#else
+    cJSON_AddStringToObject(root, "oneKwhData", oneKwhVal);
+#endif
 
     *data = cJSON_PrintUnformatted(root);
     Log_i("json packet [%s]", *data);
@@ -996,9 +1003,11 @@ static int colink_plug_pkt_hundredDaysKwh(char **data)
         cJSON_Delete(root);
         return -1;
     }
-    cJSON_AddNumberToObject(root, "error", 0);
 
     colink_energy_get_history_Kwh(COLINK_ENERGY_HOSTORY_H100DAYS, &Kwh_str);
+#if 0
+    cJSON_AddNumberToObject(root, "error", 0);
+
     if(Kwh_str)
     {
         Kwh = cJSON_CreateObject();
@@ -1006,7 +1015,9 @@ static int colink_plug_pkt_hundredDaysKwh(char **data)
         cJSON_AddItemToObject(root, "config", Kwh);
         OS_Free(Kwh_str);
     }
-
+#else
+    cJSON_AddStringToObject(root, "hundredDaysKwhData", Kwh_str);
+#endif
     *data = cJSON_PrintUnformatted(root);
     Log_i("json packet [%s]", *data);
 
@@ -1028,9 +1039,11 @@ static int colink_plug_pkt_h186DaysKwh(char **data)
         cJSON_Delete(root);
         return -1;
     }
-    cJSON_AddNumberToObject(root, "error", 0);
 
     colink_energy_get_history_Kwh(COLINK_ENERGY_HOSTORY_H186DAYS, &Kwh_str);
+#if 0
+    cJSON_AddNumberToObject(root, "error", 0);
+
     if(Kwh_str)
     {
         Kwh = cJSON_CreateObject();
@@ -1038,6 +1051,9 @@ static int colink_plug_pkt_h186DaysKwh(char **data)
         cJSON_AddItemToObject(root, "config", Kwh);
         OS_Free(Kwh_str);
     }
+#else
+    cJSON_AddStringToObject(root, "h186DaysKwhData", Kwh_str);
+#endif
 
     *data = cJSON_PrintUnformatted(root);
     Log_i("json packet [%s]", *data);
@@ -1047,12 +1063,11 @@ static int colink_plug_pkt_h186DaysKwh(char **data)
     return 0;
 }
 
-int colink_cmd_json_parse(char *data, uint8_t type)
+int colink_cmd_json_parse(char *data, char *seq, uint8_t type)
 {
     cJSON *json_root = NULL;
     cJSON *item_obj = NULL;
     char * rsp = NULL;
-    bool find = false;
 
     os_printf("colink_cmd_json_parse [%s]", data);
     json_root = cJSON_Parse(data);
@@ -1069,17 +1084,57 @@ int colink_cmd_json_parse(char *data, uint8_t type)
         {
             Log_i("item [%s] handle", colink_plug_cmd_map[i].item);
             colink_plug_cmd_map[i].func_entry(json_root, &rsp);
-            find = true;
+            break;
         }
     }
 
     cJSON_Delete(json_root);
 
-    if(find && rsp && COLINK_CMD_FROM_NET == type)
+    Log_i("type %d, rsp %p", type, rsp);
+
+    if(rsp && COLINK_APP_CMD_NET_UPDATE == type)
     {
-        colinkSendUpdate(rsp);
+        colinkSendResponse(rsp);
         OS_Free(rsp);
     }
+    if(rsp && COLINK_APP_CMD_NET_PWR_GET == type) {
+        colinkResponsePowerData(rsp, seq);
+        OS_Free(rsp);
+    }
+
+    return 0;
+}
+
+int colink_power_data_json_parse(char *data, char *seq)
+{
+    cJSON *json_root = NULL;
+    cJSON *get_power = NULL;
+    char * rsp = NULL;
+
+    os_printf("colink_cmd_json_parse [%s]", data);
+    json_root = cJSON_Parse(data);
+    if (!json_root)
+    {
+        Log_e("parse json failed");
+        return -1;
+    }
+
+    get_power = cJSON_GetObjectItem(json_root, "hundredDaysKwh");
+    if(get_power) {
+        colink_plug_pkt_hundredDaysKwh(&rsp);
+    } else {
+        get_power = cJSON_GetObjectItem(json_root, "h186DaysKwh");
+        if(get_power)
+            colink_plug_pkt_h186DaysKwh(&rsp);
+    }
+    if(rsp) {
+        int32_t ret = 0;
+        ret = colinkResponsePowerData(rsp, seq);
+        Log_i("ret = %d, rsp %s", ret, rsp);
+        OS_Free(rsp);
+    }
+
+    cJSON_Delete(json_root);
 
     return 0;
 }
@@ -1161,7 +1216,7 @@ int colink_lan_json_parse(char *data)
     if(strstr(p_lan->uri, "switches") \
                     || strstr(p_lan->uri, "startups") \
                     || strstr(p_lan->uri, "pulses")) {
-        colink_cmd_json_parse(data_payload_decrypt, COLINK_CMD_FROM_LAN);
+        colink_cmd_json_parse(data_payload_decrypt, NULL, COLINK_APP_CMD_LAN);
     } else if(strstr(p_lan->uri, "encrypt")) {
         //cJSON *data_encrypt = cJSON_GetObjectItem(data_payload, "encrypt");
         //p_lan->encrypt = cJSON_IsTrue(data_encrypt);

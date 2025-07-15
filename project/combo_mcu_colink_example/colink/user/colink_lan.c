@@ -195,7 +195,7 @@ int colink_mdns_get_value(char *item, char *txt)
         mbedtls_base64_encode(value, 64, &olen, get_colink_lan_handle()->iv, AES_CBC_IV_LENGTH);
     }
     sprintf(txt, "%s=%s", item, value);
-    LOG(LOG_LVL_INFO, "colink_mdns_get_value:%s\r\n", txt);
+    LOG(LOG_LVL_DEBUG, "colink_mdns_get_value:%s\r\n", txt);
     OS_Free(value);
 }
 
@@ -237,7 +237,7 @@ srv_txt(struct mdns_service *service, void *txt_userdata)
         p->dst_code_len = p->src_code_len;
     }
 
-    LOG(LOG_LVL_DEBUG, "srv_txt src data:%s\r\n", p->src_code);
+    //LOG(LOG_LVL_INFO, "srv_txt src data:%s\r\n", p->src_code);
 
     item_len = 1;
     while(p->dst_code_len > 0 && offset < p->dst_code_len)
@@ -256,7 +256,7 @@ srv_txt(struct mdns_service *service, void *txt_userdata)
         data_len += xcrypt_len;
         tmp_buf[data_len] = '\0';
 
-        LOG(LOG_LVL_DEBUG, "srv_txt txt:%s\r\n", tmp_buf);
+        LOG(LOG_LVL_INFO, "srv_txt txt:%s\r\n", tmp_buf);
         res = mdns_resp_add_service_txtitem(service, tmp_buf, data_len);
         LWIP_ERROR("mdns add service txt failed\n", (res == ERR_OK), return);
 
@@ -290,11 +290,11 @@ static int ln_mdns_txt_src_encrypt(void)
 
     memset(p->dst_code, 0, AES_CBC_DST_BUF_LENGTH);
 #if 1
-    LOG(LOG_LVL_INFO, "ln_mdns_txt_src_encrypt src: %d,%s\r\n", p->src_code_len, p->src_code);
+    LOG(LOG_LVL_DEBUG, "ln_mdns_txt_src_encrypt src: %d,%s\r\n", p->src_code_len, p->src_code);
     //lnAes128CBCEncrypt(p->src_code, p->src_code_len, p->pXcrypt->colinkApikey, p->iv, p->dst_code, &p->dst_code_len);
     p->pXcrypt->encrypt(p->src_code, p->iv, p->pKeyMd5, p->dst_code);
     p->dst_code_len = strlen(p->dst_code);
-    LOG(LOG_LVL_INFO, "ln_mdns_txt_src_encrypt dst:%d,%s\r\n", p->dst_code_len, p->dst_code);
+    //LOG(LOG_LVL_DEBUG, "ln_mdns_txt_src_encrypt dst:%d,%s\r\n", p->dst_code_len, p->dst_code);
     //p->pXcrypt->decrypt(p->dst_code, p->iv, p->pKeyMd5, tmp_drt_buf);
     //LOG(LOG_LVL_INFO, "ln_mdns_txt_src_encrypt dst:%s\r\n", tmp_drt_buf);
 #else
@@ -334,7 +334,7 @@ static int ln_mdns_txt_src_encrypt(void)
     OS_Free(tmp_drt_buf);
 #endif
 
-    LOG(LOG_LVL_INFO, "dst_code:%d,%s\r\n", p->dst_code_len, p->dst_code);
+    LOG(LOG_LVL_DEBUG, "dst_code:%d,%s\r\n", p->dst_code_len, p->dst_code);
 
     return 0;
 }

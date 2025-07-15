@@ -39,7 +39,7 @@ static void colinkRecvUpdate(char* data)
 
     if(colinkGetUpgradeState())
         return;
-    colink_cmd_json_parse(data, COLINK_CMD_FROM_NET);
+    colink_cmd_json_parse(data, NULL, COLINK_APP_CMD_NET_UPDATE);
 }
 
 static void colinkRecvUpdateWithSeq(char* data, char* sequence)
@@ -67,10 +67,17 @@ static void colinkNotifyDevStatus(int32_t status)
     else if(status == DEVICE_ONLINE)
     {
         char *fw_ver = NULL;
-        //char *light = NULL;
         char *startup = NULL;
         char *pluses = NULL;
         char *sledOnline = NULL;
+        char *switches = NULL;
+
+        colink_cmd_json_packet("switches", &switches);
+        if(switches)
+        {
+            colinkSendUpdate(switches);
+            OS_Free(switches);
+        }
 
         //send software version
         colink_cmd_json_packet("fwVersion", &fw_ver);
@@ -80,7 +87,7 @@ static void colinkNotifyDevStatus(int32_t status)
             OS_Free(fw_ver);
         }
 
-        colink_cmd_json_packet("startup", &startup);
+        colink_cmd_json_packet("configure", &startup);
         if(startup)
         {
             colinkSendUpdate(startup);
@@ -111,8 +118,8 @@ static void colinkNotifyDevStatus(int32_t status)
 
 static void colinkRecvPowerDataGetCmd(char *data, char *seq)
 {
-    os_printf("colinkRecvPowerDataGetCmd [%s],seq=%s\r\n",data, seq);
-    colink_cmd_json_parse(data, COLINK_CMD_FROM_NET);
+    os_printf("colinkRecvPowerDataGetCmd seq=%s\r\n", seq);
+    colink_cmd_json_parse(data, seq, COLINK_APP_CMD_NET_PWR_GET);
 }
 
 static void colinkSendUTCRequestCB(int32_t error_code, char utc_str[])

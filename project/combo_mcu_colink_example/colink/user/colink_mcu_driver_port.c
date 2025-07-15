@@ -522,7 +522,7 @@ static void ln_update_timep(char* _time)
 
     //extern uint32_t g_colink_tmr_tick;
     //g_colink_tmr_tick = get_colink_mcu_handle()->timep;
-    Log_i("update timep: %d",get_colink_mcu_handle()->timep);
+    Log_i("update timep: %d,time_zone %d",get_colink_mcu_handle()->timep, time_zone);
 }
 
 static void ln_mcu_init(void)

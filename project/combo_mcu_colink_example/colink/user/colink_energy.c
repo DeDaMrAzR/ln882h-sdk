@@ -28,12 +28,14 @@ typedef struct
 } colink_energy_msg_t;
 
 typedef struct {
-    int     magic;
-    int     history_count;
-    int     record_en;
-    float   day_energy;//单位Ws
-    float   record_energy;//单位Ws
-    float   history_energy[COLINK_ENERGY_HOSTORY_H186DAYS];//单位Kwh
+    int         magic;
+    int         history_count;
+    int         record_en;
+    uint32_t    loc_timep;
+    uint32_t    net_timep;
+    float       day_energy;//单位Ws
+    float       record_energy;//单位Ws
+    float       history_energy[COLINK_ENERGY_HOSTORY_H186DAYS];//单位Kwh
 } colink_energy_history_t;
 
 enum {
@@ -72,10 +74,11 @@ colink_energy_env_t* get_colink_energy_handle(void)
 static int8_t colink_energy_load_record(void)
 {
     uint32_t offset = 0;
+    bool has_data = false;
 
     for(int i = 0;i< LIIGHT_ENERGY_SECT_NUM; i++)
     {
-        memset(&s_energy_cache, 0, FLASH_ENERGY_DATA_LEN);
+        //memset(&s_energy_cache, 0, FLASH_ENERGY_DATA_LEN);memset(&s_energy_cache, 0, FLASH_ENERGY_DATA_LEN);
         offset = LIIGHT_ENERGY_FLASH_SECT1 + i*LIGHT_SECTOR_SIZE_4KB;
 #if (defined(FLASH_XIP) && (FLASH_XIP == 1))
         hal_flash_read_by_cache(offset, FLASH_ENERGY_DATA_LEN, (uint8_t *)&s_energy_cache);
@@ -85,9 +88,13 @@ static int8_t colink_energy_load_record(void)
 
         if(FLASH_MAGIC_NOW == s_energy_cache.magic) {
             flash_energy_sector_index = i;
+            has_data = true;
+            Log_i("sector find ,idx %d", flash_energy_sector_index);
             break;
         }
     }
+    if(!has_data)
+        memset(&s_energy_cache, 0, FLASH_ENERGY_DATA_LEN);
 
     return 0;
 }
@@ -130,6 +137,10 @@ static int8_t colink_energy_store_record(void)
     s_energy_cache.history_energy[0]    = s_colinkEnergyEnv.day_consum / (60*60*1000);
     s_energy_cache.record_energy        = s_colinkEnergyEnv.record_consum;
     s_energy_cache.record_en            = s_colinkEnergyEnv.record_en;
+
+    //记录时间，掉电或者是断网时，根据这个更新每日电量
+    s_energy_cache.net_timep            = get_colink_mcu_handle()->timep;
+    s_energy_cache.loc_timep            = s_energy_cache.net_timep ? s_energy_cache.net_timep : s_colinkEnergyEnv.tmr_tick;
 
     offset = LIIGHT_ENERGY_FLASH_SECT1 + flash_energy_sector_index*LIGHT_SECTOR_SIZE_4KB;
 
@@ -235,6 +246,8 @@ static int colink_energy_status_update(float pp, float pv, float cv)
     s_colinkEnergyEnv.info.v_val = pv;
     s_colinkEnergyEnv.info.c_val = cv;
 
+    LOG(LOG_LVL_INFO, "day_work_time=%.2f,day_consum=%.2f\r\n", s_colinkEnergyEnv.day_work_time, s_colinkEnergyEnv.day_consum);
+    LOG(LOG_LVL_INFO, "record_en=%d,record_consum=%.2f\r\n", s_colinkEnergyEnv.record_en, s_colinkEnergyEnv.record_consum);
     LOG(LOG_LVL_INFO, "p=%.2fW,v=%.2fV,c=%.2fA\r\n", s_colinkEnergyEnv.info.p_val, s_colinkEnergyEnv.info.v_val, s_colinkEnergyEnv.info.c_val);
 
     return status_change;
@@ -297,7 +310,7 @@ static void colink_energy_task_entry(void *params)
                 {
                     float current = bl0937_getCurrent() / 1000.0; //(V)
                     float voltage = bl0937_getVoltage() / 1000.0; //(A)
-                    float energy  = bl0937_getEnergy() / 1000.0;  //(A)
+                    float energy  = bl0937_getEnergy() / 1000.0;  //(W)
 
                     if(colink_energy_check_alarm(energy, current, voltage))
                         colink_plug_msg_send(COLINK_PLUG_MSG_ALARM, NULL, 0);
@@ -311,10 +324,9 @@ static void colink_energy_task_entry(void *params)
                             OS_Free(ui_data);
                         }
                         ln_mdns_update_plug();
-                        }
+                    }
 
                     colink_energy_store_record();
-                    Log_i("energy %.2f,%d,%.2f", s_colinkEnergyEnv.day_consum, s_colinkEnergyEnv.record_en, s_colinkEnergyEnv.record_consum);
                 }
                     break;
 
@@ -357,9 +369,15 @@ int colink_energy_get_history_Kwh(uint8_t type, char**data)
 
     history = OS_Malloc(day_num*6 +1);
 
+    //s_energy_cache.history_energy[0] = 19.11;
+    //s_energy_cache.history_energy[1] = 25.81;
+    //s_energy_cache.history_energy[2] = 32.05;
+    //s_energy_cache.history_energy[3] = 8.30;
+
     if(history) {
         for(int i=0;i<type;i++) {
             int kwh = (int)(s_energy_cache.history_energy[i] * 100);
+            //Log_i("history_energy %f, kwh %d\r\n", s_energy_cache.history_energy[i], kwh);
             char day_kwh_str[6];
             sprintf(day_kwh_str, "%02x%02d%02d", kwh/100, (kwh%100)/10, (kwh%10));
             memcpy(history+i*6, day_kwh_str, 6);
