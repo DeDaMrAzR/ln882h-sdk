@@ -19,8 +19,8 @@ typedef struct
     OS_Thread_t lan_thread;
     OS_Queue_t lan_queue;
 
-    char *iv;
-    uint8_t *pKeyMd5;
+    //char *iv;
+    //uint8_t *pKeyMd5;
     char *src_code;
     uint16_t src_code_len;
     char *dst_code;

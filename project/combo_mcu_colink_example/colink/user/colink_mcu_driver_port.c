@@ -24,6 +24,7 @@
 #include "colink_type.h"
 #include "colink_global.h"
 #include "colink_network.h"
+#include "colink_plug_control.h"
 
 #include "usr_ctrl.h"
 
@@ -229,28 +230,33 @@ static void ln_scan_key_tmr_cb(void *arg)
     }
     else
     {
+        uint8_t on_off[MAX_PLUG_OUTLET_NUM] = {0};
+        COLINK_PLUG_DRIVER_ADAPTER *plug_drv = colink_plug_get_info();
         if (1 == key_state && 0 == _last_key_state) 
         {
             Log_i("short press up");
 
-/*
-            if(SWITCH_ON == switch_state)
+            for(int i=0;i<MAX_PLUG_OUTLET_NUM;i++)
+                on_off[i] = !plug_drv->state[i].on_off;
+
+            colink_plug_msg_send(COLINK_PLUG_MSG_ONOFF, on_off, MAX_PLUG_OUTLET_NUM);
+            /*if(SWITCH_ON == switch_state)
             {
                 Log_i("Switch OFF!");
-                get_colink_mcu_handle()->switch_off();
+                //get_colink_mcu_handle()->switch_off();
             }
             else
             {
                 Log_i("Switch ON!");
-                get_colink_mcu_handle()->switch_on();
+                //get_colink_mcu_handle()->switch_on();
             }
 
             if (WIFI_MODE_STATION == wifi_current_mode_get() 
                     && DEVICE_MODE_WORK_NORMAL == coLinkGetDeviceMode())
             {
                 switch_update(switch_state);
-            }
-*/
+            }*/
+
         }
     }
 

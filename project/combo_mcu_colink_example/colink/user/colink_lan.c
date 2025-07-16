@@ -192,7 +192,7 @@ int colink_mdns_get_value(char *item, char *txt)
             strcpy(value, "false");
     } else if(strstr(item, "iv")) {
         size_t olen = 0;
-        mbedtls_base64_encode(value, 64, &olen, get_colink_lan_handle()->iv, AES_CBC_IV_LENGTH);
+        mbedtls_base64_encode(value, 64, &olen, get_colink_lan_handle()->pXcrypt->iv, AES_CBC_IV_LENGTH);
     }
     sprintf(txt, "%s=%s", item, value);
     LOG(LOG_LVL_DEBUG, "colink_mdns_get_value:%s\r\n", txt);
@@ -290,9 +290,10 @@ static int ln_mdns_txt_src_encrypt(void)
 
     memset(p->dst_code, 0, AES_CBC_DST_BUF_LENGTH);
 #if 1
+
     LOG(LOG_LVL_DEBUG, "ln_mdns_txt_src_encrypt src: %d,%s\r\n", p->src_code_len, p->src_code);
     //lnAes128CBCEncrypt(p->src_code, p->src_code_len, p->pXcrypt->colinkApikey, p->iv, p->dst_code, &p->dst_code_len);
-    p->pXcrypt->encrypt(p->src_code, p->iv, p->pKeyMd5, p->dst_code);
+    p->pXcrypt->encrypt(p->src_code, p->pXcrypt->iv, p->pXcrypt->pKeyMd5, p->dst_code);
     p->dst_code_len = strlen(p->dst_code);
     //LOG(LOG_LVL_DEBUG, "ln_mdns_txt_src_encrypt dst:%d,%s\r\n", p->dst_code_len, p->dst_code);
     //p->pXcrypt->decrypt(p->dst_code, p->iv, p->pKeyMd5, tmp_drt_buf);
@@ -346,16 +347,17 @@ static void ln_mdns_encrypt_init(void)
     p->encrypt = true;
     p->udp_sock = -1;
 
-    LN_COLINK_MALLOC(p->pKeyMd5, AES_CBC_KEY_MD5_LENGTH, AES_CBC_ARRAY_DEFAULT_VALUE);
+    //LN_COLINK_MALLOC(p->pKeyMd5, AES_CBC_KEY_MD5_LENGTH, AES_CBC_ARRAY_DEFAULT_VALUE);
     LN_COLINK_MALLOC(p->src_code, AES_CBC_DST_BUF_LENGTH, AES_CBC_ARRAY_DEFAULT_VALUE);
     LN_COLINK_MALLOC(p->dst_code, AES_CBC_DST_BUF_LENGTH, AES_CBC_ARRAY_DEFAULT_VALUE);
-    LN_COLINK_MALLOC(p->iv, AES_CBC_IV_LENGTH, AES_CBC_IV_VALUE);
+    //LN_COLINK_MALLOC(p->iv, AES_CBC_IV_LENGTH, AES_CBC_IV_VALUE);
     p->src_code_len = 0;
     p->dst_code_len = 0;
 
-    memset(p->pKeyMd5, 0, AES_CBC_KEY_MD5_LENGTH);
+    //memset(p->pKeyMd5, 0, AES_CBC_KEY_MD5_LENGTH);
+    //p->pXcrypt->md5(get_colink_xcrypt_handle()->colinkApikey, p->pKeyMd5);
 
-    p->pXcrypt->md5(get_colink_xcrypt_handle()->colinkApikey, p->pKeyMd5);
+    //LOG(LOG_LVL_INFO, "ln_mdns_encrypt_init:%s,%s\r\n", get_colink_xcrypt_handle()->colinkApikey, p->pKeyMd5);
 }
 
 void ln_mdns_update(uint8_t *data, uint16_t len)
@@ -436,6 +438,5 @@ static int colink_lan_init(void)
 {
     colink_http_svr_init();
     ln_mdns_encrypt_init();
-
 }
 

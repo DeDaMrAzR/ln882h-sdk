@@ -9,8 +9,8 @@ enum {
     COLINK_LIGHT_TIMER_DURATION
 };
 typedef struct {
-    uint8_t on_off;
     uint16_t dur;
+    uint8_t on_off[MAX_PLUG_OUTLET_NUM];
 } tmr_duration_t;
 
 typedef struct {

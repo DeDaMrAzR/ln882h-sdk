@@ -42,7 +42,7 @@ int colink_light_tmr_save(void)
 
         ln_kv_set(DEVICE_COLINK_TIMR_NUM, &num, sizeof(num));
         //ln_kv_get(DEVICE_COLINK_TIMR_NUM, &num, sizeof(num), &size);
-        //Log_e("save timer count %d,%d\r\n",light_tmr_list.node_num, num);
+        //Log_i("save timer count %d,%d\r\n",light_tmr_list.node_num, num);
 
         hal_flash_erase(LIIGHT_TIMER_FLASH_ADDRESS, LIGHT_SECTOR_SIZE_4KB);
         hal_flash_program(LIIGHT_TIMER_FLASH_ADDRESS, sizeof(colink_light_timer)*num, (uint8_t *)timer);
@@ -79,7 +79,7 @@ int colink_light_tmr_load(void)
         node.size = sizeof(colink_light_timer);
         colinkListAddNode(&light_tmr_list, &node);
     }
-    Log_e("timer count %d,%d\r\n",light_tmr_list.node_num, num);
+    Log_i("timer count %d,%d\r\n",light_tmr_list.node_num, num);
 
     colinkFree(timer);
 
@@ -110,7 +110,7 @@ int colink_light_tmr_clear(void)
         ListNode *p_node = colinkListGetNodeFromIndex(&light_tmr_list, num-i-1);
         colinkListDelNode(&light_tmr_list, p_node);
     }
-    Log_e("colink_light_tmr_clear,num %d\r\n",light_tmr_list.node_num);
+    Log_i("colink_light_tmr_clear,num %d\r\n",light_tmr_list.node_num);
 
     return 0;
 }
@@ -130,7 +130,7 @@ int colink_light_tmr_insert(colink_light_timer *timer)
             if(!colinkStrcmp(timer->mid, t_timer->mid))
             {
                 find = true;
-                Log_e("find timer %s\r\n",t_timer->mid);
+                Log_i("find timer %s\r\n",t_timer->mid);
                 if(!timer->enable) {
                     colinkListDelNode(&light_tmr_list, p_node);
                 } else {
@@ -147,7 +147,7 @@ int colink_light_tmr_insert(colink_light_timer *timer)
         node.size = sizeof(colink_light_timer);
         colinkListAddNode(&light_tmr_list, &node);
     }
-    Log_e("colink_light_tmr_insert,num %d\r\n",light_tmr_list.node_num);
+    Log_i("colink_light_tmr_insert,num %d\r\n",light_tmr_list.node_num);
 
     return 0;
 }
@@ -177,7 +177,7 @@ void colink_light_parse_time(char *time, colink_light_timer *state)
 
         pch = strtok(NULL, "ZT.-:");
         p.tm_sec = atoi(pch);
-        Log_e("tm:%d,%d,%d,%d,%d,%d\r\n",p.tm_year, p.tm_mon, p.tm_mday, p.tm_hour ,p.tm_min, p.tm_sec);
+        Log_i("tm:%d,%d,%d,%d,%d,%d\r\n",p.tm_year, p.tm_mon, p.tm_mday, p.tm_hour ,p.tm_min, p.tm_sec);
 
         if(COLINK_LIGHT_TIMER_DURATION == state->type) {
             uint16_t period = 0;
@@ -189,7 +189,7 @@ void colink_light_parse_time(char *time, colink_light_timer *state)
             if(pch)
                 state->dur[0].dur = atoi(pch);
             state->dur[1].dur = period - state->dur[0].dur;
-            Log_e("period %d, duration1:%d,duration2 %d\r\n", period, state->dur[0].dur, state->dur[1].dur);
+            Log_i("period %d, duration1:%d,duration2 %d\r\n", period, state->dur[0].dur, state->dur[1].dur);
         }
         //update timep
         state->time = (uint32_t)mktime(&p);
@@ -211,8 +211,8 @@ void colink_light_parse_time(char *time, colink_light_timer *state)
                 state->period |= 1ul << n;
             }
         }
-        Log_e("week %s,period 0x%02x\r\n",week, state->period);
-        Log_e("hour:%d,min %d\r\n", (state->time>>8 & 0xff), (state->time & 0xff));
+        Log_i("week %s,period 0x%02x\r\n",week, state->period);
+        Log_i("hour:%d,min %d\r\n", (state->time>>8 & 0xff), (state->time & 0xff));
     }
 }
 
@@ -220,13 +220,12 @@ static void colink_light_tmr_cb(void *arg)
 {
     struct tm *p;
     uint32_t local_timep = get_colink_mcu_handle()->timep;
-    uint8_t on_off[MAX_PLUG_OUTLET_NUM] = {0};
 
     p = localtime(&local_timep);
 
-    Log_e("timep %d, tm:%d,%d,%d\r\n",local_timep, p->tm_wday, p->tm_hour ,p->tm_min);
-    Log_e("timer count %d\r\n",light_tmr_list.node_num);
-    LOG(LOG_LVL_INFO, "Total:%d; Free:%ld;\r\n", OS_HeapSizeGet(), OS_GetFreeHeapSize());
+    Log_d("timep %d, tm:%d,%d,%d\r\n",local_timep, p->tm_wday, p->tm_hour ,p->tm_min);
+    Log_d("timer count %d\r\n",light_tmr_list.node_num);
+    //LOG(LOG_LVL_INFO, "Total:%d; Free:%ld;\r\n", OS_HeapSizeGet(), OS_GetFreeHeapSize());
 
     if(!local_timep)
         return;
@@ -241,18 +240,18 @@ static void colink_light_tmr_cb(void *arg)
         {
             ListNode *node = colinkListGetNodeFromIndex(&light_tmr_list, i);
             timer = (colink_light_timer *)node->pbase;
-            Log_e("timer mid %s,enable %d\r\n", timer->mid, timer->enable);
+            Log_d("timer mid %s,enable %d\r\n", timer->mid, timer->enable);
 
             if(!timer->enable)
                 continue;
 
             if(COLINK_LIGHT_TIMER_ONCE == timer->type) {
-                Log_e("timep %d,time %d\r\n",local_timep, timer->time);
+                Log_d("timep %d,time %d\r\n",local_timep, timer->time);
                 if(local_timep == timer->time)
                 {
                     //colinkListDelNode(&light_tmr_list, node);
                     timer->enable = 0;
-                    memcpy(on_off, timer->on_off, MAX_PLUG_OUTLET_NUM);
+                    Log_d("once timer arrived %s\r\n");
                     colink_plug_msg_send(COLINK_PLUG_MSG_ONOFF, timer->on_off, MAX_PLUG_OUTLET_NUM);
                     /*超时需要在一分钟以内，防止机器关机之后，重启直接超过定时时间执行*/
                     /*if((timer->time+60) > local_timep)
@@ -263,13 +262,12 @@ static void colink_light_tmr_cb(void *arg)
                     }*/
                 }
             } else if(COLINK_LIGHT_TIMER_REPEAT == timer->type) {
-                Log_e("period 0x%02x, hour %d,min %d\r\n",timer->period, (timer->time>>8&0xff), timer->time&0xff);
+                Log_d("period 0x%02x, hour %d,min %d\r\n",timer->period, (timer->time>>8&0xff), timer->time&0xff);
                 if(timer->period & (1ul << p->tm_wday)
                                 && p->tm_hour == (timer->time >> 8 & 0xff)
                                 && p->tm_min == (timer->time & 0xff)) {
                     if(!(timer->period & 0x80)) {
-                        Log_e("period tragger\r\n");
-                        memcpy(on_off, timer->on_off, MAX_PLUG_OUTLET_NUM);
+                        Log_i("period tragger\r\n");
                         colink_plug_msg_send(COLINK_PLUG_MSG_ONOFF, timer->on_off, MAX_PLUG_OUTLET_NUM);
                     }
                         //colink_light_msg_send(COLINK_LIGHT_MSG_UPDATE, NULL, 0);
@@ -286,16 +284,14 @@ static void colink_light_tmr_cb(void *arg)
                     delta_time = local_timep - timer->time;
                     period = (p_dur[0].dur + p_dur[1].dur)*60;
                     //colinkListDelNode(&light_tmr_list, node);
-                    Log_e("duration %d, %d\r\n",local_timep, timer->time);
-                    Log_e("duration %d, %d, %d, %d\r\n",timer->time, delta_time, p_dur[0].dur, p_dur[1].dur);
+                    Log_d("duration %d, %d\r\n",local_timep, timer->time);
+                    Log_d("duration %d, %d, %d, %d\r\n",timer->time, delta_time, p_dur[0].dur, p_dur[1].dur);
                     if(p_dur[0].dur*60 == (delta_time%period + 1)) {
-                        on_off[0] = p_dur[0].on_off;
-                        colink_plug_msg_send(COLINK_PLUG_MSG_ONOFF, timer->on_off, MAX_PLUG_OUTLET_NUM);
-                        Log_e("duration1 on_off %d\r\n", on_off[0]);
+                        colink_plug_msg_send(COLINK_PLUG_MSG_ONOFF, timer->dur[0].on_off, MAX_PLUG_OUTLET_NUM);
+                        Log_i("duration1 on_off %d\r\n", timer->dur[0].on_off[0]);
                     } else if(p_dur[1].dur && (period == (delta_time%period + 1))) {
-                        on_off[0] = p_dur[1].on_off;
-                        colink_plug_msg_send(COLINK_PLUG_MSG_ONOFF, timer->on_off, MAX_PLUG_OUTLET_NUM);
-                        Log_e("duration2 on_off %d\r\n", on_off[0]);
+                        colink_plug_msg_send(COLINK_PLUG_MSG_ONOFF, timer->dur[1].on_off, MAX_PLUG_OUTLET_NUM);
+                        Log_i("duration2 on_off %d\r\n", timer->dur[1].on_off[0]);
                     }
                 }
             }
@@ -306,11 +302,11 @@ static void colink_light_tmr_cb(void *arg)
 void colink_light_timer_init(void)
 {
     colinkListInit(&light_tmr_list, 100);
-    Log_e("light_tmr_list count %d",light_tmr_list.node_num);
+    Log_i("light_tmr_list count %d",light_tmr_list.node_num);
 
     colink_light_tmr_load();
 
-    Log_e("light_tmr_list count %d",light_tmr_list.node_num);
+    Log_i("light_tmr_list count %d",light_tmr_list.node_num);
 
     if (OS_OK != OS_TimerCreate(&s_lightTmr, OS_TIMER_PERIODIC, colink_light_tmr_cb, NULL, 1000))
     {

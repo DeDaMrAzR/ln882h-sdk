@@ -54,7 +54,8 @@ typedef struct
 	char colinkSoftapName[20];
 	
 	char *iv;
-	
+	uint8_t *pKeyMd5;
+
 	void (*init)(void);
 	void (*uuid)(char *pBuf);
 	void (*md5)(uint8_t *_src, uint8_t *_dst);

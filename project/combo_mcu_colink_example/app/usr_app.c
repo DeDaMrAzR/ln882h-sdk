@@ -75,6 +75,30 @@ static void usr_app_task_entry(void *params)
     }
 }
 
+
+#include "colink_xcrypt_driver_port.h"
+#include "colink_lan.h"
+uint8_t data_payload_decrypt1[128];
+uint8_t data_payload_decrypt2[128];
+
+void test_lan_crypt(void)
+{
+    char iv[] = "4166728341859598";
+    char data[] = "1qZSOJCYXeX0wVX8YVNgZkND5btDMbHL7dAkjO8Wk3iY3sba6v1LOGOynpBzZUpb";
+    uint8_t md5[16] = {0};
+    COLINK_LAN_DRIVER_ADAPTER* p_lan = get_colink_lan_handle();
+
+    p_lan->pXcrypt->md5(p_lan->pXcrypt->colinkApikey, md5);
+    p_lan->pXcrypt->decrypt(data, iv, p_lan->pXcrypt->pKeyMd5, data_payload_decrypt1);
+    p_lan->pXcrypt->decrypt(data, iv, md5, data_payload_decrypt2);
+
+    hexdump(LOG_LVL_INFO, "[md5]", (void *)md5, 16);
+    hexdump(LOG_LVL_INFO, "[pXcrypt md5]", (void *)p_lan->pXcrypt->pKeyMd5, 16);
+
+    hexdump(LOG_LVL_INFO, "[decrypt1]", (void *)data_payload_decrypt1, 128);
+    hexdump(LOG_LVL_INFO, "[decrypt2]", (void *)data_payload_decrypt2, 128);
+}
+
 static void temp_cal_app_task_entry(void *params)
 {
     LN_UNUSED(params);
@@ -83,8 +107,6 @@ static void temp_cal_app_task_entry(void *params)
     uint16_t adc_val = 0;
     int16_t curr_adc = 0;
     uint8_t cnt = 0;
-
-
 
     if (NVDS_ERR_OK == ln_nvds_get_xtal_comp_val((uint8_t *)&cap_comp)) {
         if ((uint8_t)cap_comp == 0xFF) {
@@ -104,6 +126,8 @@ static void temp_cal_app_task_entry(void *params)
         wifi_do_temp_cal_period(adc_val);
 
         curr_adc = (adc_val & 0xFFF);
+
+        //test_lan_crypt();
 
         cnt++;
         LOG(LOG_LVL_INFO, "Total:%d; Free:%ld;\r\n", OS_HeapSizeGet(), OS_GetFreeHeapSize());

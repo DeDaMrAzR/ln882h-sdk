@@ -12,6 +12,7 @@ enum {
     COLINK_ENERGY_MSG_UPDATE = 0,
     COLINK_ENERGY_MSG_STORE_DAYKWH,
     COLINK_ENERGY_MSG_STORE_FORCE,
+    COLINK_ENERGY_MSG_HISTORY_CHECK_UPD,
 
     COLINK_ENERGY_MSG_MAX
 };
@@ -56,6 +57,7 @@ typedef struct {
     uint32_t flash_upd_tmr;
     uint32_t flash_force_upd_flag;
     uint8_t  flash_history_upd_state;
+    uint8_t  flash_history_check;
 
     uint8_t  record_en;
     uint32_t record_start_time;

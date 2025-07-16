@@ -66,11 +66,13 @@ static void colinkNotifyDevStatus(int32_t status)
     }
     else if(status == DEVICE_ONLINE)
     {
+#if 0
         char *fw_ver = NULL;
         char *startup = NULL;
         char *pluses = NULL;
         char *sledOnline = NULL;
         char *switches = NULL;
+        char *uiActive = NULL;
 
         colink_cmd_json_packet("switches", &switches);
         if(switches)
@@ -101,13 +103,28 @@ static void colinkNotifyDevStatus(int32_t status)
             OS_Free(pluses);
         }
 
-        colink_cmd_json_packet("sledOnline", &sledOnline );
-        if(sledOnline )
+        colink_cmd_json_packet("sledOnline", &sledOnline);
+        if(sledOnline)
         {
-            colinkSendUpdate(sledOnline );
-            OS_Free(sledOnline );
+            colinkSendUpdate(sledOnline);
+            OS_Free(sledOnline);
         }
 
+        colink_cmd_json_packet("uiActive", &uiActive);
+        if(uiActive)
+        {
+            colinkSendUpdate(uiActive);
+            OS_Free(uiActive);
+        }
+#else
+        char *info = NULL;
+        colink_cmd_json_packet("mdns", &info);
+        if(info)
+        {
+            colinkSendUpdate(info);
+            OS_Free(info);
+        }
+#endif
         colinkSendUTCRequest();
     }
     else if(status == DEVICE_OFFLINE)

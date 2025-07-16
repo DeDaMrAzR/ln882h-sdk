@@ -1,6 +1,8 @@
 #include "colink_plug_control.h"
 #include "colink_mcu_driver_port.h"
 #include "colink_lan.h"
+#include "colink_network.h"
+#include "colink_profile.h"
 
 #include "osal/osal.h"
 #include "utils/debug/log.h"
@@ -151,6 +153,7 @@ static void colink_plug_ctl_task_entry(void *params)
                         p_plug_drv->state[i].on_off = on_off[i];
                     }
                     ln_kv_set((const char *)DEVICE_COLINK_PLUG_STATUS, (void *)p_plug_drv->state, sizeof(usrPlugState)*MAX_PLUG_OUTLET_NUM);
+                    if(DEVICE_ONLINE == colinkGetNetStatus())
                     {
                         char *switches = NULL;
                         colink_cmd_json_packet("switches", &switches);
