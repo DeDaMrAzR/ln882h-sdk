@@ -61,11 +61,13 @@ typedef struct {
 
     uint8_t  record_en;
     uint32_t record_start_time;
-    float record_consum;//单位kWs
+    float record_energy;//单位Wh
+
+    uint64_t accrue_power;
 
     uint32_t day_work_time;//单位s
-    float change_consum;//单位kWs
-    float day_consum;//单位kWs
+    //float change_consum;//单位Wh
+    float day_energy;//单位Wh
 } colink_energy_env_t;
 
 

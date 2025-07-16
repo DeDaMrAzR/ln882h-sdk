@@ -50,15 +50,13 @@ static int colink_plug_on_off(uint8_t on_off, uint8_t outlet)
     if(outlet > PLUG_OUTLET_NUM)
         return -1;
 
-    if(on_off) {
+    if(!on_off) {
         hal_gpio_pin_reset(plug_outlet_config_arr[outlet].port, plug_outlet_config_arr[outlet].pin);
     } else {
         hal_gpio_pin_set(plug_outlet_config_arr[outlet].port,plug_outlet_config_arr[outlet].pin);
     }
     return 0;
 }
-
-
 
 static void colink_plug_pio_init(void)
 {

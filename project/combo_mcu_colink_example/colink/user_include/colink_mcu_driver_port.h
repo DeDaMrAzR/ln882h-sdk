@@ -71,10 +71,10 @@ typedef struct
 #define COLINK_SWITCH_PIN           (GPIO_PIN_3)
 
 #define COLINK_KEY_PORT             (GPIOA_BASE)
-#define COLINK_KEY_PIN              (GPIO_PIN_6)
+#define COLINK_KEY_PIN              (GPIO_PIN_7)
 
 #define COLINK_NET_LED_PORT         (GPIOA_BASE)
-#define COLINK_NET_LED_PIN          (GPIO_PIN_7)
+#define COLINK_NET_LED_PIN          (GPIO_PIN_6)
 
 #define COLINK_USR_LED_PORT         (GPIOA_BASE)
 #define COLINK_USR_LED_PIN          (GPIO_PIN_5)

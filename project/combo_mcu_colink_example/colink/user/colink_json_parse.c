@@ -526,13 +526,13 @@ static int colink_plug_set_oneKwh(cJSON *obj, char **rsp)
     if(!colinkStrcmp(oneKwh->valuestring, "start")) {
         start = cJSON_GetObjectItem(obj, "startTime");
         energy_env->record_en = 1;
-        energy_env->record_consum = 0;
-        energy_env->record_start_time =  colink_timestr_to_timestamp(start->valuestring);
+        energy_env->record_energy = 0;
+        //energy_env->record_start_time =  colink_timestr_to_timestamp(start->valuestring);
     } else if(!colinkStrcmp(oneKwh->valuestring, "stop")){
         end = cJSON_GetObjectItem(obj, "endTime");
         energy_env->record_en = 0;
-        energy_env->record_consum = 0;
-        energy_env->record_start_time = 0;
+        energy_env->record_energy = 0;
+        //energy_env->record_start_time = 0;
     } else if(!colinkStrcmp(oneKwh->valuestring, "get")) {
         is_get = true;
     }
@@ -726,7 +726,7 @@ static int colink_plug_pkt_uiActive(char **data)
     sprintf(tmp_str,"%.2f", pMerengy->info.v_val * pMerengy->info.c_val);
     cJSON_AddStringToObject(root, "appPower", tmp_str);
     memset(tmp_str, 0, sizeof(tmp_str));
-    sprintf(tmp_str,"%.2f", sqrt(pow(pMerengy->info.v_val * pMerengy->info.c_val, 2)) - pow(pMerengy->info.p_val, 2));
+    sprintf(tmp_str,"%.2f", sqrt(pow(pMerengy->info.v_val * pMerengy->info.c_val, 2) - pow(pMerengy->info.p_val, 2)));
     cJSON_AddStringToObject(root, "reactPower", tmp_str);
 
     memset(tmp_str, 0, sizeof(tmp_str));
@@ -736,7 +736,7 @@ static int colink_plug_pkt_uiActive(char **data)
     sprintf(tmp_str, "%.2f", pMerengy->info.c_val);
     cJSON_AddStringToObject(root, "current", tmp_str);
     memset(tmp_str, 0, sizeof(tmp_str));
-    sprintf(tmp_str, "%.2f", pMerengy->day_consum/(60*60));
+    sprintf(tmp_str, "%.2f", pMerengy->day_energy);
     cJSON_AddStringToObject(root, "dayKwh", tmp_str);
     cJSON_AddNumberToObject(root, "dayWorkTime", pMerengy->day_work_time/60);
 
@@ -798,7 +798,7 @@ static int colink_plug_pkt_oneKwh(char **data)
         return -1;
     }
 
-    sprintf(oneKwhVal, "%.2f", energy_env->record_consum / (60*60));
+    sprintf(oneKwhVal, "%.2f", energy_env->record_energy);
 #if 0
     cJSON_AddNumberToObject(root, "error", 0);
 
@@ -1084,7 +1084,7 @@ static int colink_plug_pkt_mdns(char **data)
     sprintf(tmp_str,"%.2f", pMerengy->info.v_val * pMerengy->info.c_val);
     cJSON_AddStringToObject(root, "appPower", tmp_str);
     memset(tmp_str, 0, sizeof(tmp_str));
-    sprintf(tmp_str,"%.2f", sqrt(pow(pMerengy->info.v_val * pMerengy->info.c_val, 2)) - pow(pMerengy->info.p_val, 2));
+    sprintf(tmp_str,"%.2f", sqrt(pow(pMerengy->info.v_val * pMerengy->info.c_val, 2) - pow(pMerengy->info.p_val, 2)));
     cJSON_AddStringToObject(root, "reactPower", tmp_str);
 
     memset(tmp_str, 0, sizeof(tmp_str));
@@ -1094,11 +1094,9 @@ static int colink_plug_pkt_mdns(char **data)
     sprintf(tmp_str,"%.2f", pMerengy->info.c_val);
     cJSON_AddStringToObject(root, "current", tmp_str);
     memset(tmp_str, 0, sizeof(tmp_str));
-    sprintf(tmp_str,"%.2f", pMerengy->info.c_val);
+    sprintf(tmp_str,"%.2f", pMerengy->day_energy);
     cJSON_AddStringToObject(root, "dayKwh", tmp_str);
-    memset(tmp_str, 0, sizeof(tmp_str));
-    sprintf(tmp_str,"%.2f", pMerengy->day_work_time/60);
-    cJSON_AddStringToObject(root, "dayWorkTime", tmp_str);
+    cJSON_AddNumberToObject(root, "dayWorkTime", pMerengy->day_work_time/60);
 
     *data = cJSON_PrintUnformatted(root);
     Log_i("json packet [%s]", *data);
