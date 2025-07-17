@@ -47,6 +47,7 @@ static int colink_plug_set_oneKwh(cJSON *obj, char **rsp);
 static int colink_plug_set_hundredDaysKwh(cJSON *obj, char **rsp);
 static int colink_plug_set_h186DaysKwh(cJSON *obj, char **rsp);
 static int colink_plug_set_timeZone(cJSON *obj, char **rsp);
+static int colink_plug_set_ssid(cJSON *obj, char **rsp);
 
 
 static int colink_plug_pkt_switches(char **data);
@@ -79,6 +80,7 @@ colink_item_parse_entry_t colink_plug_cmd_map[] = {
     COLINK_LIGHT_SET_ENTRY(hundredDaysKwh),
     COLINK_LIGHT_SET_ENTRY(h186DaysKwh),
     COLINK_LIGHT_SET_ENTRY(timeZone),
+    COLINK_LIGHT_SET_ENTRY(ssid),
 };
 
 colink_item_pkt_entry_t colink_plug_pkt_map[] = {
@@ -608,6 +610,33 @@ static int colink_plug_set_timeZone(cJSON *obj, char **rsp)
     return 0;
 }
 
+static int colink_plug_set_ssid(cJSON *obj, char **rsp)
+{
+    cJSON *ssid = NULL;
+    cJSON *password = NULL;
+    COLINK_LAN_DRIVER_ADAPTER* p_lan = get_colink_lan_handle();
+
+
+    if (!obj)
+    {
+        Log_e("parse json failed\r\n");
+        return -1;
+    }
+    ssid = cJSON_GetObjectItem(obj, "ssid");
+    password = cJSON_GetObjectItem(obj, "password");
+
+    memset(p_lan->ssid, 0, LAN_SSID_MAX_LEN);
+    memset(p_lan->wifi_pwd, 0, LAN_WIFI_PWD_MAX_LEN);
+    strcpy(p_lan->ssid, ssid->valuestring);
+
+    p_lan->pXcrypt->decrypt(password->valuestring, p_lan->pXcrypt->iv, p_lan->pXcrypt->pKeyMd5, p_lan->wifi_pwd);
+    colink_lan_msg_send(COLINK_LAN_MSG_WIFI_CHANGE, 0, NULL);
+    Log_i("ssid=%s,pwd=%s\r\n",p_lan->ssid,p_lan->wifi_pwd);
+
+    colink_plug_pkt_common(rsp);
+
+    return 0;
+}
 
 /*-------------------------------------------------------------*/
 int colink_plug_pkt_switches(char **data)
@@ -1192,6 +1221,7 @@ int colink_lan_json_parse(char *data)
     cJSON *selfApikey = NULL;
     cJSON *data_payload = NULL;
     char *data_payload_decrypt = NULL;
+    int data_payload_decrypt_len = 0;
     COLINK_LAN_DRIVER_ADAPTER* p_lan = get_colink_lan_handle();
 
     json_root = cJSON_Parse(data);
@@ -1221,38 +1251,17 @@ int colink_lan_json_parse(char *data)
 
     data_payload = cJSON_GetObjectItem(json_root, "data");
     LN_COLINK_MALLOC(data_payload_decrypt, AES_CBC_DST_BUF_LENGTH, 0);
-    if(p_lan->encrypt)
-    {
+    if(p_lan->encrypt) {
         size_t olen = 0;
-#if 1
         uint8_t iv_val[16];
-        //mbedtls_base64_encode(value, 64, &olen, get_colink_lan_handle()->iv, AES_CBC_IV_LENGTH);
-
         mbedtls_base64_decode(iv_val, 16, &olen, iv->valuestring, strlen(iv->valuestring));
-        //p_lan->pXcrypt->md5(p_lan->pXcrypt->colinkApikey, key_val);
-        hexdump(LOG_LVL_INFO, "[iv]", (void *)iv_val, olen);
-        //hexdump(LOG_LVL_INFO, "[key]", (void *)key_val, 24);
-
-        //p_lan->pXcrypt->encrypt(data_payload->valuestring, iv_val, p_lan->pKeyMd5, fasgfgsg);
         p_lan->pXcrypt->decrypt(data_payload->valuestring, iv_val, p_lan->pXcrypt->pKeyMd5, data_payload_decrypt);
-#else
-        coolkitLightLanDecrypt(iv->valuestring, data_payload->valuestring, p_lan->pXcrypt->colinkApikey, data_payload_decrypt);
-        olen = strlen(data_payload_decrypt);
-        for(int i=0;i<olen;i++)
-        {
-            if(data_payload_decrypt[olen-i] == '}')
-            {
-                data_payload_decrypt[olen-i+1] = '\0';
-                break;
-            }
-        }
-#endif
         //hexdump(LOG_LVL_INFO, "[lan]", (void *)data_payload_decrypt, 64);
-    }
-    else
-    {
+    } else {
         strcpy(data_payload_decrypt, data_payload->valuestring);
     }
+    data_payload_decrypt_len = strlen(data_payload_decrypt);
+    data_payload_decrypt[data_payload_decrypt_len] = '\0';
     LOG(LOG_LVL_INFO, "data_payload_decrypt: %s\r\n", data_payload_decrypt);
 
     LOG(LOG_LVL_INFO, "uri: %s\r\n", p_lan->uri);
@@ -1261,23 +1270,35 @@ int colink_lan_json_parse(char *data)
                     || strstr(p_lan->uri, "pulses")) {
         colink_cmd_json_parse(data_payload_decrypt, NULL, COLINK_APP_CMD_LAN);
     } else if(strstr(p_lan->uri, "encrypt")) {
-        //cJSON *data_encrypt = cJSON_GetObjectItem(data_payload, "encrypt");
-        //p_lan->encrypt = cJSON_IsTrue(data_encrypt);
         if(strstr(data_payload_decrypt, "false"))
             p_lan->encrypt = 0;
         else if(strstr(data_payload_decrypt, "true"))
             p_lan->encrypt = 1;
     } else if(strstr(p_lan->uri, "password")) {
-
-    } else {
+        cJSON *json_data = NULL;
+        cJSON *ssid = NULL;
+        cJSON *password = NULL;
+        json_data = cJSON_Parse(data_payload_decrypt);
+        ssid = cJSON_GetObjectItem(json_root, "ssid");
+        password = cJSON_GetObjectItem(json_root, "password");
+        memset(p_lan->ssid, 0, LAN_SSID_MAX_LEN);
+        memset(p_lan->wifi_pwd, 0, LAN_WIFI_PWD_MAX_LEN);
+        strcpy(p_lan->ssid, ssid->valuestring);
+        strcpy(p_lan->wifi_pwd, password->valuestring);
+        cJSON_Delete(json_data);
+        colink_lan_msg_send(COLINK_LAN_MSG_WIFI_CHANGE, 0, NULL);
+    } else  if(strstr(p_lan->uri, "wifi")){
+        cJSON *json_data = NULL;
+        cJSON *oldPassword = NULL;
+        cJSON *NewPassword = NULL;
+        json_data = cJSON_Parse(data_payload_decrypt);
+        oldPassword = cJSON_GetObjectItem(json_root, "oldPassword");
+        NewPassword = cJSON_GetObjectItem(json_root, "NewPassword");
+        strcpy(p_lan->usr_pwd, NewPassword->valuestring);
+        cJSON_Delete(json_data);
     }
 
     LN_COLINK_FREE(data_payload_decrypt);
-
-    /*if(data_payload_decrypt)
-    {
-        OS_Free(data_payload_decrypt);
-    }*/
 
     cJSON_Delete(json_root);
 

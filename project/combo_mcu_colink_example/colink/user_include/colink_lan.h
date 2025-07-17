@@ -8,9 +8,15 @@ extern "C" {
 #include "colink_define.h"
 #include "colink_xcrypt_driver_port.h"
 
+#define LAN_SSID_MAX_LEN                         (33)
+#define LAN_WIFI_PWD_MAX_LEN                     (65)
+#define LAN_USR_PWD_MAX_LEN                      (65)
+
 enum {
     COLINK_LAN_MSG_UDP_OPEN,
     COLINK_LAN_MSG_UDP_CLOSE,
+    COLINK_LAN_MSG_WIFI_CHANGE,
+    COLINK_LAN_MSG_PWD_CHANGE,
     COLINK_LAN_MSG_MAX
 };
 
@@ -32,6 +38,7 @@ typedef struct
     char *http_post_payload;
     uint16_t http_post_payload_len;
 
+#if 0
     OS_Thread_t     udp_thread;
     int udp_sock;
     int udp_port;
@@ -41,11 +48,17 @@ typedef struct
     uint8_t *udp_tx_buf;
     uint16_t udp_tx_buf_len;
 
-    int seq;
-    char remote_seq[40];
-    //char secret_buf[65];
     int rhythm_rid;
     uint16_t cd[4];
+#endif
+    int seq;
+    char remote_seq[40];
+
+    uint8_t change_wifi_sta;
+    char ssid[LAN_SSID_MAX_LEN];
+    char wifi_pwd[LAN_WIFI_PWD_MAX_LEN];
+
+    char usr_pwd[LAN_USR_PWD_MAX_LEN];
 
     COLINK_XCRYPT_DRIVER_ADAPTER *pXcrypt;
 

@@ -1,7 +1,11 @@
 #include "utils/debug/ln_assert.h"
-
 #include "freertos_common.h"
-#include "usr_app.h"
+#include "utils/reboot_trace/reboot_trace.h"
+
+#include "lwip/sys.h"
+#include "lwip/def.h"
+#include "lwip/apps/httpd.h"
+#include "lwip/apps/mdns.h"
 
 #include "dhcpd_api.h"
 #include "dhcpd.h"
@@ -9,18 +13,16 @@
 #include "dhcpd.h"
 #include "ln_at.h"
 
-#include "lwip/sys.h"
-#include "lwip/def.h"
-#include "lwip/apps/httpd.h"
-#include "lwip/apps/mdns.h"
-
 #include "wifi.h"
-#include "json/cJSON.h"
+//#include "json/cJSON.h"
+#include "usr_app.h"
 
 #include "colink_lan.h"
 #include "colink_json_parse.h"
-#include "colink_upgrade.h"
-#include "colink_light_control.h"
+//#include "colink_upgrade.h"
+//#include "colink_light_control.h"
+//#include "ln_encrypt.h"
+#include "colink_wifi_driver_port.h"
 
 #define MDNS_TXT_ITEM_LENGTH                128
 #define MDNS_XCRYPT_LEN                     64
@@ -280,8 +282,6 @@ mdns_example_report(struct netif* netif, u8_t result)
 }
 #endif
 
-#include "ln_encrypt.h"
-
 static int ln_mdns_txt_src_encrypt(void)
 {
     COLINK_LAN_DRIVER_ADAPTER *p = get_colink_lan_handle();
@@ -345,7 +345,7 @@ static void ln_mdns_encrypt_init(void)
     COLINK_LAN_DRIVER_ADAPTER *p = get_colink_lan_handle();
     p->pXcrypt = get_colink_xcrypt_handle();
     p->encrypt = true;
-    p->udp_sock = -1;
+    //p->udp_sock = -1;
 
     //LN_COLINK_MALLOC(p->pKeyMd5, AES_CBC_KEY_MD5_LENGTH, AES_CBC_ARRAY_DEFAULT_VALUE);
     LN_COLINK_MALLOC(p->src_code, AES_CBC_DST_BUF_LENGTH, AES_CBC_ARRAY_DEFAULT_VALUE);
@@ -434,9 +434,96 @@ void ln_mdns_init(void)
 #endif
 }
 
+static void colink_lan_task_entry(void *params)
+{
+    LN_UNUSED(params);
+    colink_lan_msg_t msg;
+
+    while(1)
+    {
+        if(OS_OK == OS_QueueReceive(&s_colinkLanDrvAdapter.lan_queue, (void *)&msg, OS_WAIT_FOREVER))
+        {
+            switch (msg.id)
+            {
+                case COLINK_LAN_MSG_UDP_OPEN:
+                    break;
+                case COLINK_LAN_MSG_UDP_CLOSE:
+                    break;
+
+                case COLINK_LAN_MSG_WIFI_CHANGE:
+                {
+                    COLINK_WIFI_DRIVER_ADAPTER *pWifi = get_colink_wifi_handle();
+                    int wait_count = 30;
+                    size_t r_len = 0;
+                    ColinkLinkInfo colinkInfo = {0};
+                    ln_kv_get((const char *)DEVICE_CONFIG_PARA, (void *)(&colinkInfo), sizeof(colinkInfo), &r_len);
+
+                    strcpy(pWifi->ssid_buf(), s_colinkLanDrvAdapter.ssid);
+                    strcpy(pWifi->pwd_buf(), s_colinkLanDrvAdapter.wifi_pwd);
+
+                    OS_MsDelay(100);
+                    wifi_sta_disconnect();
+                    OS_MsDelay(200);
+                    pWifi->sta_connect();
+
+                    while(wait_count > 0)
+                    {
+                        wait_count--;
+                        OS_Delay(1);
+                        if(pWifi->bGetIpSuc)
+                        {
+                            strcpy(colinkInfo.ssid, pWifi->ssid_buf());
+                            strcpy(colinkInfo.password, pWifi->pwd_buf());
+                            ln_kv_set((const char *)DEVICE_CONFIG_PARA, (void *)(&colinkInfo), sizeof(colinkInfo));
+                            break;
+                        }
+                        LOG(LOG_LVL_INFO, "wait_count %d, got ip %d\r\n", wait_count, pWifi->bGetIpSuc);
+                    }
+                    if(!pWifi->bGetIpSuc)
+                        ln_chip_reboot();
+                }
+                    break;
+
+                case COLINK_LAN_MSG_PWD_CHANGE:
+                    break;
+
+                default:
+                    break;
+            }
+            if(msg.msg)
+                OS_Free(msg.msg);
+        }
+    }
+}
+
 static int colink_lan_init(void)
 {
     colink_http_svr_init();
     ln_mdns_encrypt_init();
+
+    if(OS_OK != OS_ThreadCreate(&s_colinkLanDrvAdapter.lan_thread, "ColinkLanAPP", colink_lan_task_entry, NULL, OS_PRIORITY_BELOW_NORMAL, 4 * 1024))
+    {
+        LN_ASSERT(1);
+    }
+    if(OS_OK != OS_QueueCreate(&s_colinkLanDrvAdapter.lan_queue, 24, sizeof(colink_lan_msg_t)))
+    {
+        LN_ASSERT(1);
+    }
+}
+
+void colink_lan_msg_send(uint16_t msg_id, void *msg, uint16_t length)
+{
+    colink_lan_msg_t s_msg;
+    s_msg.id = msg_id;
+    s_msg.len = length;
+    if(length) {
+        s_msg.msg = OS_Malloc(length);
+        memcpy(s_msg.msg, msg, length);
+    } else {
+        s_msg.msg = NULL;
+    }
+    Log_i("msg send");
+
+    OS_QueueSend(&s_colinkLanDrvAdapter.lan_queue, &s_msg, OS_WAIT_FOREVER);
 }
 

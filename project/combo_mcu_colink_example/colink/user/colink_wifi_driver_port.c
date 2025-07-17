@@ -334,7 +334,7 @@ static void ln_connect_to_ap()
 	staCfg.pwd = pWifi->sta.pwd;
 	staCfg.bssid = pWifi->sta.bssid;
 	
-	Log_d("ssid: %s", staCfg.ssid);
+	Log_i("ssid: %s", staCfg.ssid);
 	Log_d("pwd: %s", staCfg.pwd);
 	
 	staCfg.psk_value = NULL;
