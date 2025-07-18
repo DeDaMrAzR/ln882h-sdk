@@ -479,14 +479,30 @@ EXIT_TRUE:
 
 static uint32_t ln_get_timep(void)
 {
-	return get_colink_mcu_handle()->timep;
+    uint32_t timep = 0;
+ #if 0
+    int time_zone_abs = get_colink_mcu_handle()->time_zone * 60 * 60;
+    if(time_zone_abs < 0)
+        time_zone_abs = -time_zone_abs;
+
+    Log_d("%f %d", get_colink_mcu_handle()->time_zone, time_zone_abs);
+    if(get_colink_mcu_handle()->timep)
+    {
+        if(get_colink_mcu_handle()->time_zone >= 0)
+            timep = get_colink_mcu_handle()->timep + time_zone_abs;
+        else
+            timep = get_colink_mcu_handle()->timep - time_zone_abs;
+    }
+#else
+    timep = get_colink_mcu_handle()->timep;
+#endif
+    return timep;
 }
 
 static void ln_update_timep(char* _time)
 {
     char * pch;
     struct tm p;
-    float time_zone = 0;
     size_t r_len;
 
     Log_i("UTC: %s", _time);
@@ -513,22 +529,12 @@ static void ln_update_timep(char* _time)
     //start timep scan
     ln_start_timep_scan();
 
-    if (ln_kv_has_key(DEVICE_COLINK_TIME_ZONE))
-    {
-        ln_kv_get((const char *)DEVICE_COLINK_TIME_ZONE, (void *)(&time_zone), sizeof(float), &r_len);
-    }
-    get_colink_mcu_handle()->time_zone = time_zone;
-
     //update timep
     get_colink_mcu_handle()->timep = (uint32_t)mktime(&p);
-    if(time_zone >= 0)
-        get_colink_mcu_handle()->timep += (uint32_t)(time_zone * 60 * 60);
-    else
-        get_colink_mcu_handle()->timep -= (uint32_t)(time_zone * 60 * 60);
 
     //extern uint32_t g_colink_tmr_tick;
     //g_colink_tmr_tick = get_colink_mcu_handle()->timep;
-    Log_i("update timep: %d,time_zone %d",get_colink_mcu_handle()->timep, time_zone);
+    Log_i("update timep: %d",get_colink_mcu_handle()->timep);
 }
 
 static void ln_mcu_init(void)
@@ -582,6 +588,15 @@ static void ln_mcu_init(void)
 #endif
 
     p_mcu_drv->check_reset_result = p_mcu_drv->check_reset(g_match_change_thed_times-1);
+
+    {
+        size_t r_len = 0;
+        if (ln_kv_has_key(DEVICE_COLINK_TIME_ZONE))
+        {
+            ln_kv_get((const char *)DEVICE_COLINK_TIME_ZONE, (void *)(&get_colink_mcu_handle()->time_zone), sizeof(float), &r_len);
+            Log_i("time_zone: %f",get_colink_mcu_handle()->time_zone);
+        }
+    }
 
     //set colink mode
     coLinkSetDeviceMode(DEVICE_MODE_START);

@@ -149,8 +149,8 @@ static int8_t colink_energy_store_record(void)
     s_energy_cache.day_work_time        = s_colinkEnergyEnv.day_work_time;
 
     //记录时间，掉电或者是断网时，根据这个更新每日电量历史记录
-    if(get_colink_mcu_handle()->timep)
-        s_energy_cache.net_timep = get_colink_mcu_handle()->timep;
+    if(get_colink_mcu_handle()->get_timep())
+        s_energy_cache.net_timep = get_colink_mcu_handle()->get_timep();
 
     //s_energy_cache.loc_timep            = s_energy_cache.net_timep ? s_energy_cache.net_timep : s_colinkEnergyEnv.tmr_tick;
 
@@ -203,7 +203,7 @@ static int8_t colink_energy_history_record_upd(void)
 
     //计算这次联网与上次记录的天数间隔，将历史记录往后偏移
     if(s_energy_cache.net_timep)
-        day_offset = (get_colink_mcu_handle()->timep - s_energy_cache.net_timep)/(60*60*24);
+        day_offset = (get_colink_mcu_handle()->get_timep() - s_energy_cache.net_timep)/(60*60*24);
 
     if(!day_offset)
         return -1;
@@ -219,7 +219,7 @@ static int8_t colink_energy_history_record_upd(void)
     memset(s_energy_cache.history_energy, 0, sizeof(float)*day_offset);
     s_energy_cache.history_energy[0]    = s_colinkEnergyEnv.day_energy;
 
-    s_energy_cache.net_timep = get_colink_mcu_handle()->timep;
+    s_energy_cache.net_timep = get_colink_mcu_handle()->get_timep();
     s_energy_cache.history_count += day_offset;
     if(s_energy_cache.history_count > COLINK_ENERGY_HOSTORY_H186DAYS)
         s_energy_cache.history_count = COLINK_ENERGY_HOSTORY_H186DAYS;
@@ -288,7 +288,7 @@ static int colink_energy_status_update(float pp, float pv, float pc, uint64_t pw
 
     //校验电量变化，大于0.01kWh需要上报
     delta_power =  (float)((pw - s_colinkEnergyEnv.accrue_power) / 1000.0);
-    if(delta_power > 0.01) {
+    if(delta_power >= 0.01) {
         s_colinkEnergyEnv.accrue_power = pw;
         s_colinkEnergyEnv.day_energy += delta_power;
         if(s_colinkEnergyEnv.record_en)
@@ -311,7 +311,7 @@ static int colink_energy_status_update(float pp, float pv, float pc, uint64_t pw
 static void colink_energy_tmr_cb(void *arg)
 {
     struct tm *p;
-    uint32_t net_timep = get_colink_mcu_handle()->timep;
+    uint32_t net_timep = get_colink_mcu_handle()->get_timep();
 
     s_colinkEnergyEnv.tmr_tick++;
     s_colinkEnergyEnv.flash_upd_tmr++;
@@ -377,6 +377,8 @@ static void colink_energy_task_entry(void *params)
                         colink_plug_msg_send(COLINK_PLUG_MSG_ALARM, NULL, 0);
 
                     if(colink_energy_status_update(power, voltage, current, energy) && DEVICE_ONLINE == colinkGetNetStatus())
+                    {
+                    }
                     {
                         char *ui_data = NULL;
                         colink_cmd_json_packet("uiActive" , &ui_data);
@@ -474,7 +476,7 @@ void colink_energy_init(void)
     bl0937_timestamp_us_init();
     bl0937_init(COLINK_ENERGY_CF_PIN, COLINK_ENERGY_CF1_PIN, COLINK_ENERGY_SEL_PIN, MODE_VOLTAGE);
 
-    if(OS_OK != OS_QueueCreate(&s_colinkEnergyEnv.queue, 64, sizeof(colink_energy_msg_t)))
+    if(OS_OK != OS_QueueCreate(&s_colinkEnergyEnv.queue, 16, sizeof(colink_energy_msg_t)))
     {
         LN_ASSERT(1);
     }
@@ -484,7 +486,7 @@ void colink_energy_init(void)
         Log_e("OS_TimerCreate fail!");
     }
 
-    if(OS_OK != OS_ThreadCreate(&s_colinkEnergyEnv.thread, "ColinkEnergy", colink_energy_task_entry, NULL, OS_PRIORITY_BELOW_NORMAL, 6 * 1024))
+    if(OS_OK != OS_ThreadCreate(&s_colinkEnergyEnv.thread, "ColinkEnergy", colink_energy_task_entry, NULL, OS_PRIORITY_BELOW_NORMAL, 4 * 1024))
     {
         LN_ASSERT(1);
     }

@@ -593,7 +593,7 @@ static int colink_plug_set_timeZone(cJSON *obj, char **rsp)
     }
     timeZone = cJSON_GetObjectItem(obj, "timeZone");
 
-    get_colink_mcu_handle()->time_zone = (float)timeZone->valuedouble;
+    get_colink_mcu_handle()->time_zone = timeZone->valuedouble;
     /*if(get_colink_mcu_handle()->timep)
     {
         if(get_colink_mcu_handle()->time_zone > 0)
@@ -603,7 +603,7 @@ static int colink_plug_set_timeZone(cJSON *obj, char **rsp)
     }*/
     ln_kv_set((const char *)DEVICE_COLINK_TIME_ZONE, (void *)&get_colink_mcu_handle()->time_zone, sizeof(float));
 
-    Log_i("time_zone %d", get_colink_mcu_handle()->time_zone);
+    Log_i("time_zone %f", get_colink_mcu_handle()->time_zone);
 
     colink_plug_pkt_common(rsp);
 
@@ -615,7 +615,6 @@ static int colink_plug_set_ssid(cJSON *obj, char **rsp)
     cJSON *ssid = NULL;
     cJSON *password = NULL;
     COLINK_LAN_DRIVER_ADAPTER* p_lan = get_colink_lan_handle();
-
 
     if (!obj)
     {
@@ -1167,12 +1166,13 @@ int colink_cmd_json_parse(char *data, char *seq, uint8_t type)
     if(rsp && COLINK_APP_CMD_NET_UPDATE == type)
     {
         colinkSendResponse(rsp);
-        OS_Free(rsp);
     }
     if(rsp && COLINK_APP_CMD_NET_PWR_GET == type) {
         colinkResponsePowerData(rsp, seq);
-        OS_Free(rsp);
     }
+
+    if(rsp)
+        OS_Free(rsp);
 
     return 0;
 }

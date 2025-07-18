@@ -258,7 +258,7 @@ srv_txt(struct mdns_service *service, void *txt_userdata)
         data_len += xcrypt_len;
         tmp_buf[data_len] = '\0';
 
-        LOG(LOG_LVL_INFO, "srv_txt txt:%s\r\n", tmp_buf);
+        LOG(LOG_LVL_DEBUG, "srv_txt txt:%s\r\n", tmp_buf);
         res = mdns_resp_add_service_txtitem(service, tmp_buf, data_len);
         LWIP_ERROR("mdns add service txt failed\n", (res == ERR_OK), return);
 
@@ -501,7 +501,7 @@ static int colink_lan_init(void)
     colink_http_svr_init();
     ln_mdns_encrypt_init();
 
-    if(OS_OK != OS_ThreadCreate(&s_colinkLanDrvAdapter.lan_thread, "ColinkLanAPP", colink_lan_task_entry, NULL, OS_PRIORITY_BELOW_NORMAL, 4 * 1024))
+    if(OS_OK != OS_ThreadCreate(&s_colinkLanDrvAdapter.lan_thread, "ColinkLanAPP", colink_lan_task_entry, NULL, OS_PRIORITY_BELOW_NORMAL, 2 * 1024))
     {
         LN_ASSERT(1);
     }

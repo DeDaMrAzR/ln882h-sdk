@@ -186,9 +186,13 @@ void colink_light_parse_time(char *time, colink_light_timer *state)
             if(pch)
                 period = atoi(pch);
             pch = strtok(NULL, " ");
-            if(pch)
+            if(pch) {
                 state->dur[0].dur = atoi(pch);
-            state->dur[1].dur = period - state->dur[0].dur;
+                state->dur[1].dur = period - state->dur[0].dur;
+            } else {
+                state->dur[0].dur = period;
+                state->dur[1].dur = 0;
+            }
             Log_i("period %d, duration1:%d,duration2 %d\r\n", period, state->dur[0].dur, state->dur[1].dur);
         }
         //update timep
@@ -219,7 +223,7 @@ void colink_light_parse_time(char *time, colink_light_timer *state)
 static void colink_light_tmr_cb(void *arg)
 {
     struct tm *p;
-    uint32_t local_timep = get_colink_mcu_handle()->timep;
+    uint32_t local_timep = get_colink_mcu_handle()->get_timep();
 
     p = localtime(&local_timep);
 
@@ -246,12 +250,12 @@ static void colink_light_tmr_cb(void *arg)
                 continue;
 
             if(COLINK_LIGHT_TIMER_ONCE == timer->type) {
-                Log_d("timep %d,time %d\r\n",local_timep, timer->time);
+                Log_i("timep %d,time %d\r\n",local_timep, timer->time);
                 if(local_timep == timer->time)
                 {
                     //colinkListDelNode(&light_tmr_list, node);
                     timer->enable = 0;
-                    Log_d("once timer arrived %s\r\n");
+                    Log_i("once timer arrived %s\r\n");
                     colink_plug_msg_send(COLINK_PLUG_MSG_ONOFF, timer->on_off, MAX_PLUG_OUTLET_NUM);
                     /*超时需要在一分钟以内，防止机器关机之后，重启直接超过定时时间执行*/
                     /*if((timer->time+60) > local_timep)
@@ -262,7 +266,7 @@ static void colink_light_tmr_cb(void *arg)
                     }*/
                 }
             } else if(COLINK_LIGHT_TIMER_REPEAT == timer->type) {
-                Log_d("period 0x%02x, hour %d,min %d\r\n",timer->period, (timer->time>>8&0xff), timer->time&0xff);
+                Log_i("period 0x%02x, hour %d,min %d\r\n",timer->period, (timer->time>>8&0xff), timer->time&0xff);
                 if(timer->period & (1ul << p->tm_wday)
                                 && p->tm_hour == (timer->time >> 8 & 0xff)
                                 && p->tm_min == (timer->time & 0xff)) {
@@ -284,8 +288,8 @@ static void colink_light_tmr_cb(void *arg)
                     delta_time = local_timep - timer->time;
                     period = (p_dur[0].dur + p_dur[1].dur)*60;
                     //colinkListDelNode(&light_tmr_list, node);
-                    Log_d("duration %d, %d\r\n",local_timep, timer->time);
-                    Log_d("duration %d, %d, %d, %d\r\n",timer->time, delta_time, p_dur[0].dur, p_dur[1].dur);
+                    Log_i("duration %d, %d, %d\r\n",local_timep, timer->time, delta_time);
+                    Log_d("duration %d, %d\r\n", p_dur[0].dur, p_dur[1].dur);
                     if(p_dur[0].dur*60 == (delta_time%period + 1)) {
                         colink_plug_msg_send(COLINK_PLUG_MSG_ONOFF, timer->dur[0].on_off, MAX_PLUG_OUTLET_NUM);
                         Log_i("duration1 on_off %d\r\n", timer->dur[0].on_off[0]);

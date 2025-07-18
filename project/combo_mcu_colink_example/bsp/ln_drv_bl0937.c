@@ -176,7 +176,7 @@ int bl0937_getVoltage(void)
 
 uint64_t bl0937_getEnergy(void)
 {
-    //_pulse_count += 352; //TODO:test code
+    //_pulse_count += 354000; //TODO:test code
     Log_i("e: %llu mw/h, _p_width: %llu", _pulse_count / BL_ENERGY_RATIO, _pulse_count);
     return _pulse_count > 0 ? _pulse_count / BL_ENERGY_RATIO : 0;
 }

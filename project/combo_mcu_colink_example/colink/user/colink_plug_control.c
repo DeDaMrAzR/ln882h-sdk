@@ -207,7 +207,7 @@ void colink_plug_control_init(void)
 
     colink_plug_pio_init();
 
-    if(OS_OK != OS_QueueCreate(&s_colinkPlugDrvAdapter.queue, 64, sizeof(colink_plug_msg_t)))
+    if(OS_OK != OS_QueueCreate(&s_colinkPlugDrvAdapter.queue, 16, sizeof(colink_plug_msg_t)))
     {
         LN_ASSERT(1);
     }
