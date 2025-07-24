@@ -101,20 +101,18 @@ static void ln_usr_indicate_led_off(void)
 
 static void ln_ap_indicate_led_on(void)
 {
-    if(s_colinkMcuDrvAdapter.net_led_en) {
+    /*if(s_colinkMcuDrvAdapter.net_led_en) {
         hal_gpio_pin_reset(COLINK_NET_LED_PORT, COLINK_NET_LED_PIN);
         s_colinkMcuDrvAdapter.net_led_sta = SWITCH_ON;
-    }
-
+    }*/
 }
 
 static void ln_ap_indicate_led_off(void)
 {
-    if(s_colinkMcuDrvAdapter.net_led_en) {
+    /*if(s_colinkMcuDrvAdapter.net_led_en) {
         hal_gpio_pin_set(COLINK_NET_LED_PORT, COLINK_NET_LED_PIN);
         s_colinkMcuDrvAdapter.net_led_sta = SWITCH_OFF;
-    }
-
+    }*/
 }
 
 
@@ -226,7 +224,13 @@ static void ln_scan_key_tmr_cb(void *arg)
     else if(count == 50)
     {
         Log_i("long press");
-        get_colink_mcu_handle()->reset_factory();
+        size_t r_len = 0;
+        uint8_t pair_state = 1;
+
+        ln_kv_set((const char *)DEVICE_POWERON_SWITCH_COUNT, (void *)(&pair_state), sizeof(pair_state));
+        OS_MsDelay(50);
+        ln_reset();
+        //get_colink_mcu_handle()->reset_factory();
     }
     else
     {
@@ -391,6 +395,21 @@ static void ln_start_poweron_switch_scan(void)
 
 static bool ln_is_poweron_reset_xtimes(const uint8_t _time)
 {
+#if 1
+    size_t r_len = 0;
+    uint8_t pair_state = 0;
+    uint8_t pair_state_clr = 0;
+
+    if (KV_ERR_NONE != ln_kv_get((const char *)DEVICE_POWERON_SWITCH_COUNT, (void *)(&pair_state), sizeof(pair_state), &r_len)) {
+        return false;
+    }
+    ln_kv_set((const char *)DEVICE_POWERON_SWITCH_COUNT, (void *)(&pair_state_clr), sizeof(pair_state_clr));
+
+    if(pair_state)
+        return true;
+    else
+        return false;
+#else
 	size_t r_len = 0;
 	uint8_t poweronCnt = 0;
 	uint8_t poweronResetFlag = POWERON_SWITCH_ON;
@@ -475,6 +494,7 @@ EXIT_TRUE:
 	//ln_kv_del(DEVICE_CONFIG_PARA);
 	ln_start_poweron_switch_scan();
 	return true;
+#endif
 }
 
 static uint32_t ln_get_timep(void)
@@ -564,21 +584,21 @@ static void ln_mcu_init(void)
     hal_gpio_init(COLINK_SWITCH_PORT,&OutputConfig);*/
 
     //B3 --> 0 
-    gpio_init_t_def B3Config;
+    /*gpio_init_t_def B3Config;
     B3Config.dir = GPIO_OUTPUT;
     B3Config.pin   = COLINK_NET_LED_PIN;
     B3Config.speed = GPIO_HIGH_SPEED;
     B3Config.mode  = GPIO_MODE_DIGITAL;
     B3Config.pull  = GPIO_PULL_DOWN;
     hal_gpio_init(COLINK_NET_LED_PORT,&B3Config);
-    hal_gpio_pin_set(COLINK_NET_LED_PORT, COLINK_NET_LED_PIN);
+    hal_gpio_pin_set(COLINK_NET_LED_PORT, COLINK_NET_LED_PIN);*/
 
     gpio_init_t_def B4Config;
-    B3Config.dir = GPIO_OUTPUT;
-    B3Config.pin   = COLINK_USR_LED_PIN;
-    B3Config.speed = GPIO_HIGH_SPEED;
-    B3Config.mode  = GPIO_MODE_DIGITAL;
-    B3Config.pull  = GPIO_PULL_UP;
+    B4Config.dir   = GPIO_OUTPUT;
+    B4Config.pin   = COLINK_USR_LED_PIN;
+    B4Config.speed = GPIO_HIGH_SPEED;
+    B4Config.mode  = GPIO_MODE_DIGITAL;
+    B4Config.pull  = GPIO_PULL_UP;
     hal_gpio_init(GPIOB_BASE,&B4Config);
     hal_gpio_pin_set(COLINK_USR_LED_PORT, COLINK_USR_LED_PIN);
 

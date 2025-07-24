@@ -1768,6 +1768,11 @@
           <GroupName>colink</GroupName>
           <Files>
             <File>
+              <FileName>colink_light_control.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\colink\user\colink_light_control.c</FilePath>
+            </File>
+            <File>
               <FileName>colink_global.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\colink\user\colink_global.c</FilePath>

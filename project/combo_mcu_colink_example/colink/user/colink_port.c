@@ -155,6 +155,7 @@ static void colink_match_tmr_cb(void *arg)
         else
         {
             //colink_light_msg_send(COLINK_LIGHT_MSG_PAIR_FAIL, NULL, 0);
+            colink_light_set_mode(COLINK_LIGHT_MODE_NO_WIFI);
         }
 
         Log_e("COLINK_PAIR_FAIL");
@@ -456,10 +457,12 @@ static void colink_match_mode(void *pDta)
     {
         case MATCH_SOFTAP:
             //colink_light_msg_send(COLINK_LIGHT_MSG_AP_PAIR, NULL, 0);
+            colink_light_set_mode(COLINK_LIGHT_MODE_AP_PAIR);
             colink_softap_match(pDta);
             break;
         case MATCH_BLE:
             //colink_light_msg_send(COLINK_LIGHT_MSG_BLE_PAIR, NULL, 0);
+            colink_light_set_mode(COLINK_LIGHT_MODE_BLE_PAIR);
             colink_ble_match(pDta);
             break;
         default:
@@ -498,6 +501,7 @@ static void colink_connect_ap(void *pDta)
 #endif
 
     colinkProcessStart();
+    colink_light_set_mode(COLINK_LIGHT_MODE_NO_SERVER);
     //colink_light_msg_send(COLINK_LIGHT_MSG_WIFI_CONN, NULL, 0);
 }
 

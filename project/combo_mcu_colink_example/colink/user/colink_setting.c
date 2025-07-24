@@ -156,6 +156,7 @@ void colinkSettingTask(void* pData)
                         Log_e("error ln_kv_set DEVICE_CONFIG_PARA with return %d\r\n", kvret);
                     }
                     //colink_light_msg_send(COLINK_LIGHT_MSG_PAIR_SUCCESS, NULL, 0);
+                    colink_light_set_mode(COLINK_LIGHT_MODE_UNREGISTER);
 
                     close(newconn);
 

@@ -435,6 +435,8 @@ static int colink_factory_test_init(void)
 #ifdef COLINK_LIGHT
     colink_light_msg_send(COLINK_LIGHT_MSG_FACTORY_ENTER, NULL, 0);
 #endif
+    colink_light_set_mode(COLINK_LIGHT_MODE_FACTORY);
+
     for(int i=0;i<3;i++) {
         ln_at_printf("factory mode\r\n");
         OS_MsDelay(20);

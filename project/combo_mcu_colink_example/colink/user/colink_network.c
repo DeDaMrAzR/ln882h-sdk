@@ -126,10 +126,12 @@ static void colinkNotifyDevStatus(int32_t status)
         }
 #endif
         colinkSendUTCRequest();
+        colink_light_set_mode(COLINK_LIGHT_MODE_NORMAL);
     }
     else if(status == DEVICE_OFFLINE)
     {
         //get_colink_mcu_handle()->cloud_indicate_led_off();
+        colink_light_set_mode(COLINK_LIGHT_MODE_NO_SERVER);
     }
 }
 

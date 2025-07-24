@@ -150,6 +150,8 @@ void colinkSetUpgradeState(int state)
     else if(COLINK_UPGRADE_FINISH == state)
         colink_light_msg_send(COLINK_LIGHT_MSG_UPDATE_FINISH, NULL, 0);
 #endif
+    colink_light_set_mode(COLINK_LIGHT_MODE_UPGRADE);
+
     colink_upgrade_state = state;
 }
 

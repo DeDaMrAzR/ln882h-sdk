@@ -609,6 +609,8 @@ static void colink_ble_server_info_response(void *pDta)
 #ifdef COLINK_LIGHT
     colink_light_msg_send(COLINK_LIGHT_MSG_PAIR_SUCCESS, NULL, 0);
 #endif
+    colink_light_set_mode(COLINK_LIGHT_MODE_UNREGISTER);
+
     p->send(COLINK_BLE_SERVER_INFO_RESPONSE, 0x01, NULL, 0);
     OS_SemaphoreRelease(&get_colink_wifi_handle()->GetIpSemaphore);
 }
