@@ -463,7 +463,7 @@ int colink_lan_json_packet(char **data)
     if(!root)
         return -1;
 
-    mbedtls_base64_encode(cipher, 64, &olen, p_lan->iv, AES_CBC_IV_LENGTH);
+    mbedtls_base64_encode((uint8_t *)cipher, 64, &olen, p_lan->pXcrypt->iv, AES_CBC_IV_LENGTH);
 
     cJSON_AddNumberToObject(root, "seq", p_lan->seq++);
     cJSON_AddStringToObject(root, "sequence", p_lan->remote_seq);
@@ -521,16 +521,10 @@ int colink_lan_json_parse(char *data)
     if(p_lan->encrypt)
     {
         size_t olen = 0;
-#if 0
+#if 1
         uint8_t iv_val[16];
-
-        mbedtls_base64_decode(iv_val, 16, &olen, iv->valuestring, strlen(iv->valuestring));
-        //p_lan->pXcrypt->md5(p_lan->pXcrypt->colinkApikey, key_val);
-        hexdump(LOG_LVL_INFO, "[iv]", (void *)iv_val, olen);
-        //hexdump(LOG_LVL_INFO, "[key]", (void *)key_val, 24);
-
-        //p_lan->pXcrypt->encrypt(data_payload->valuestring, iv_val, p_lan->pKeyMd5, fasgfgsg);
-        p_lan->pXcrypt->decrypt(data_payload->valuestring, iv_val, p_lan->pKeyMd5, data_payload_decrypt);
+        mbedtls_base64_decode(iv_val, 16, &olen, (uint8_t *)iv->valuestring, strlen(iv->valuestring));
+        p_lan->pXcrypt->decrypt((uint8_t *)data_payload->valuestring, iv_val, p_lan->pXcrypt->pKeyMd5, (uint8_t *)data_payload_decrypt);
 #else
         coolkitLightLanDecrypt(iv->valuestring, data_payload->valuestring, p_lan->pXcrypt->colinkApikey, data_payload_decrypt);
         olen = strlen(data_payload_decrypt);

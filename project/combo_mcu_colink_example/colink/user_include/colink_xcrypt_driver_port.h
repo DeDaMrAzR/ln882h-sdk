@@ -45,22 +45,23 @@ extern "C" {
 
 typedef struct
 {
-	uint8_t colinkId[COLINK_ID_LEN];
-	uint8_t colinkApikey[COLINK_APIKEY_LEN];
-	uint8_t colinkChipid[COLINK_CHIPID_LEN];
-	uint8_t colinkModel[COLINK_MODEL_LEN];
-	int  colinkUiid;
-	char colinkBleName[20];
-	char colinkSoftapName[20];
-	
-	char *iv;
-	
-	void (*init)(void);
-	void (*uuid)(char *pBuf);
-	void (*md5)(uint8_t *_src, uint8_t *_dst);
-	void (*sha256)(uint8_t *_src, uint8_t *_dst);
-	void (*encrypt)(uint8_t *_src, uint8_t *iv, uint8_t* _key, uint8_t *_dst);
-	void (*decrypt)(uint8_t *_src, uint8_t *iv, uint8_t* _key, uint8_t *_dst);
+    uint8_t colinkId[COLINK_ID_LEN];
+    uint8_t colinkApikey[COLINK_APIKEY_LEN];
+    uint8_t colinkChipid[COLINK_CHIPID_LEN];
+    uint8_t colinkModel[COLINK_MODEL_LEN];
+    int  colinkUiid;
+    char colinkBleName[20];
+    char colinkSoftapName[20];
+
+    uint8_t *iv;
+    uint8_t *pKeyMd5;
+
+    void (*init)(void);
+    void (*uuid)(char *pBuf);
+    void (*md5)(uint8_t *_src, uint8_t *_dst);
+    void (*sha256)(uint8_t *_src, uint8_t *_dst);
+    void (*encrypt)(uint8_t *_src, uint8_t *iv, uint8_t* _key, uint8_t *_dst);
+    void (*decrypt)(uint8_t *_src, uint8_t *iv, uint8_t* _key, uint8_t *_dst);
 }COLINK_XCRYPT_DRIVER_ADAPTER;
 
 extern COLINK_XCRYPT_DRIVER_ADAPTER* get_colink_xcrypt_handle(void);

@@ -321,6 +321,11 @@ static void colink_check_id(void *pDta)
     COLINK_FACTORY_TEST_DRIVER_ADAPTER *p_fact =  get_colink_factory_test_handle();
 
     p_fact->get_id_info = colink_get_id_info();
+    if(p_fact->get_id_info) {
+        COLINK_XCRYPT_DRIVER_ADAPTER *p_xcrypt = get_colink_xcrypt_handle();
+        memset(p_xcrypt->pKeyMd5, 0, AES_CBC_KEY_MD5_LENGTH);
+        p_xcrypt->md5(p_xcrypt->colinkApikey, p_xcrypt->pKeyMd5);
+    }
     colink_start_fsm(get_colink_fsm(), COLINK_EVENT_CHECK_FACTORY, NULL);
 }
 
