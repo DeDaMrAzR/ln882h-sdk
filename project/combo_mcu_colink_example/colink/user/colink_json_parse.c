@@ -48,6 +48,7 @@ static int colink_plug_set_hundredDaysKwh(cJSON *obj, char **rsp);
 static int colink_plug_set_h186DaysKwh(cJSON *obj, char **rsp);
 static int colink_plug_set_timeZone(cJSON *obj, char **rsp);
 static int colink_plug_set_ssid(cJSON *obj, char **rsp);
+static int colink_plug_set_TZ(cJSON *obj, char **rsp);
 
 
 static int colink_plug_pkt_switches(char **data);
@@ -81,6 +82,7 @@ colink_item_parse_entry_t colink_plug_cmd_map[] = {
     COLINK_LIGHT_SET_ENTRY(h186DaysKwh),
     COLINK_LIGHT_SET_ENTRY(timeZone),
     COLINK_LIGHT_SET_ENTRY(ssid),
+    COLINK_LIGHT_SET_ENTRY(TZ),
 };
 
 colink_item_pkt_entry_t colink_plug_pkt_map[] = {
@@ -393,14 +395,16 @@ static int colink_plug_set_sledOnline(cJSON *obj, char **rsp)
         return -1;
 
     if(!colinkStrcmp(sledOnline->valuestring, "off")) {
-        p_mcu_drv->net_led_en = 0;
+        p_mcu_drv->cfg.led_online = 0;
         p_mcu_drv->ap_indicate_led_off();
     } else if(!colinkStrcmp(sledOnline->valuestring, "on")) {
-        p_mcu_drv->net_led_en = 1;
+        p_mcu_drv->cfg.led_online = 1;
     }
+    ln_kv_set((const char *)DEVICE_COLINK_MCU_CFG, (void *)&p_mcu_drv->cfg, sizeof(mcu_usr_config_t));
 
     return 0;
 }
+
 static int colink_plug_set_uiActive(cJSON *obj, char **rsp)
 {
     cJSON *uiActive = NULL;
@@ -593,7 +597,7 @@ static int colink_plug_set_timeZone(cJSON *obj, char **rsp)
     }
     timeZone = cJSON_GetObjectItem(obj, "timeZone");
 
-    get_colink_mcu_handle()->time_zone = timeZone->valuedouble;
+    get_colink_mcu_handle()->cfg.time_zone = (int)(timeZone->valuedouble*60);
     /*if(get_colink_mcu_handle()->timep)
     {
         if(get_colink_mcu_handle()->time_zone > 0)
@@ -601,9 +605,9 @@ static int colink_plug_set_timeZone(cJSON *obj, char **rsp)
         else
             get_colink_mcu_handle()->timep -= (uint32_t)(get_colink_mcu_handle()->time_zone * 60 * 60);
     }*/
-    ln_kv_set((const char *)DEVICE_COLINK_TIME_ZONE, (void *)&get_colink_mcu_handle()->time_zone, sizeof(float));
+    ln_kv_set((const char *)DEVICE_COLINK_MCU_CFG, (void *)&get_colink_mcu_handle()->cfg, sizeof(mcu_usr_config_t));
 
-    Log_i("time_zone %f", get_colink_mcu_handle()->time_zone);
+    Log_i("time_zone %f", get_colink_mcu_handle()->cfg.time_zone);
 
     colink_plug_pkt_common(rsp);
 
@@ -633,6 +637,42 @@ static int colink_plug_set_ssid(cJSON *obj, char **rsp)
     Log_i("ssid=%s,pwd=%s\r\n",p_lan->ssid,p_lan->wifi_pwd);
 
     colink_plug_pkt_common(rsp);
+
+    return 0;
+}
+
+static int colink_plug_set_TZ(cJSON *obj, char **rsp)
+{
+    cJSON *tz = NULL;
+    cJSON *dst = NULL;
+    cJSON *offset = NULL;
+    cJSON *next_dst = NULL;
+    cJSON *next_offset = NULL;
+    COLINK_MCU_DRIVER_ADAPTER *mcu_drv =  get_colink_mcu_handle();
+
+    if (!obj)
+    {
+        Log_e("parse json failed\r\n");
+        return -1;
+    }
+    tz = cJSON_GetObjectItem(obj, "TZ");
+    if(!tz)
+        return -1;
+    dst = cJSON_GetObjectItem(tz, "dst");
+    offset = cJSON_GetObjectItem(tz, "offset");
+    next_dst = cJSON_GetObjectItem(tz, "nextDst");
+    next_offset = cJSON_GetObjectItem(tz, "nextOffset");
+
+    mcu_drv->cfg.dst_mode = dst->valueint;
+    mcu_drv->cfg.dst_offset = offset->valueint;
+    if(next_dst)
+        mcu_drv->cfg.dst_next = mcu_drv->utc_to_timep(next_dst->valuestring);
+    if(next_offset)
+        mcu_drv->cfg.dst_next_offset = next_offset->valueint;
+
+    Log_i("%d, %d, %d, %d\r\n", mcu_drv->cfg.dst_mode, mcu_drv->cfg.dst_offset, mcu_drv->cfg.dst_next, mcu_drv->cfg.dst_next_offset);
+
+    ln_kv_set((const char *)DEVICE_COLINK_MCU_CFG, (void *)&get_colink_mcu_handle()->cfg, sizeof(mcu_usr_config_t));
 
     return 0;
 }
@@ -1095,7 +1135,7 @@ static int colink_plug_pkt_mdns(char **data)
     cJSON_AddItemToObject(root, "pulses",  pulses);
     cJSON_AddItemToObject(root, "configure", configure);
 
-    cJSON_AddStringToObject(root, "sledOnline", pMcu->net_led_en ? "on" : "off");
+    cJSON_AddStringToObject(root, "sledOnline", pMcu->cfg.led_online ? "on" : "off");
     cJSON_AddStringToObject(root, "fwVersion", COLINK_FW_VERSION);
     wifi_sta_get_rssi(&rssi);
     cJSON_AddNumberToObject(root, "rssi", rssi);

@@ -126,6 +126,12 @@ static void colinkNotifyDevStatus(int32_t status)
         }
 #endif
         colinkSendUTCRequest();
+        {
+            //char query_time[] = "{\"action\":\"query\",\"params\":[\"TZ\", \"timers\"]}";
+            //char query_time[] = "[\"TZ\", \"timers\"]";
+            char query_time[] = "[\"TZ\"]";
+            colinkSendQuery(query_time);
+        }
         colink_light_set_mode(COLINK_LIGHT_MODE_NORMAL);
     }
     else if(status == DEVICE_OFFLINE)
@@ -155,7 +161,8 @@ static void colinkSendUTCRequestCB(int32_t error_code, char utc_str[])
 
 static void colinkSendQueryCB(int32_t error_code, char *params)
 {
-    os_printf("colinkSendQueryCB\r\n");
+    os_printf("colinkSendQueryCB \r\n");
+    colink_cmd_json_parse(params, NULL, COLINK_APP_CMD_NET_UPDATE);
 }
 
 static void colinkRecvResetDispatchRequest(char *dispatchUrl, uint16_t dispatchPort)

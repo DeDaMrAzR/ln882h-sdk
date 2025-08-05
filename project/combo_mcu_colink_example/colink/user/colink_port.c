@@ -73,9 +73,11 @@ static usr_fsm_t* get_colink_fsm()
 
 //colink adapter api
 static void colink_start(void);
+static void colink_stop_wifi_match(void);
 
 static COLINK_ADAPTER s_colinkAdapter = {
-	.start = colink_start
+	.start = colink_start,
+	.stop_wifi_match = colink_stop_wifi_match,
 };
 
 COLINK_ADAPTER* get_colink_handle()
@@ -92,6 +94,17 @@ static void print_software_ver()
 	Log_i("cJson Ver: %s", cJSON_Version());
 	Log_i("Free heap: %d",OS_GetFreeHeapSize());
 }
+
+static void colink_stop_wifi_match(void)
+{
+    get_colink_ble_handle()->stop();
+    if(get_colink_wifi_handle()->bWifiInited)
+        get_colink_wifi_handle()->stop();
+    OS_TimerStop(&g_colink_match_timer);
+    get_colink_mcu_handle()->wifi_match_en = 0;
+    colink_light_set_mode(COLINK_LIGHT_MODE_NO_SERVER);
+}
+
 
 static uint8_t colink_read_match_mode_para(void)
 {
@@ -150,13 +163,15 @@ static void colink_match_tmr_cb(void *arg)
             strcpy(get_colink_wifi_handle()->pwd_buf(), colinkInfoCopy.password);
             coLinkSetDeviceMode(DEVICE_MODE_START);
             OS_SemaphoreRelease(&get_colink_wifi_handle()->ConnectApSemaphore);
+            colink_light_set_mode(COLINK_LIGHT_MODE_NO_WIFI);
             //colink_light_msg_send(COLINK_LIGHT_MSG_UPDATE, NULL, 0);
         }
         else
         {
             //colink_light_msg_send(COLINK_LIGHT_MSG_PAIR_FAIL, NULL, 0);
-            colink_light_set_mode(COLINK_LIGHT_MODE_NO_WIFI);
+            colink_light_set_mode(COLINK_LIGHT_MODE_NO_SERVER);
         }
+        get_colink_mcu_handle()->wifi_match_en = 0;
 
         Log_e("COLINK_PAIR_FAIL");
     }
@@ -383,9 +398,7 @@ static void colink_check_para(void *pDta)
 
         if(COLINK_PAIR_EN == match_state && !ln_kv_has_key(DEVICE_CONFIG_PARA))
         {
-            //match_state = COLINK_PAIR_IDLE;
-            //ln_kv_set((const char *)DEVICE_MATCH_STATE, (void *)(&match_state), sizeof(match_state));
-            //colink_light_msg_send(COLINK_LIGHT_MSG_PAIR_FAIL, NULL, 0);
+            colink_light_set_mode(COLINK_LIGHT_MODE_NO_SERVER);
             while(1)
             {
                 OS_Delay(10);
@@ -452,6 +465,7 @@ static void colink_match_mode(void *pDta)
         ln_kv_del((const char *)DEVICE_MATCH_STATE);
     }
     OS_TimerStart(&g_colink_match_timer);
+    get_colink_mcu_handle()->wifi_match_en = 1;
 
     switch(matchMode)
     {
@@ -494,6 +508,7 @@ static void colink_connect_ap(void *pDta)
     {
         ln_kv_del((const char *)DEVICE_MATCH_STATE);
     }
+    get_colink_mcu_handle()->wifi_match_en = 0;
     OS_TimerStop(&g_colink_match_timer);
 
 #if COLINK_MDNS_SUPPORT

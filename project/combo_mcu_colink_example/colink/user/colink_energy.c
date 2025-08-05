@@ -20,7 +20,7 @@
 #include <time.h>
 
 #define COLINK_ENERGY_READ_PERIODIC             (5000)
-#define COLINK_ENERGY_FLASH_UPD_PERIODIC        (10*60/(COLINK_ENERGY_READ_PERIODIC/1000))
+#define COLINK_ENERGY_FLASH_UPD_PERIODIC        (30*60/(COLINK_ENERGY_READ_PERIODIC/1000))
 
 typedef struct
 {
@@ -311,14 +311,15 @@ static int colink_energy_status_update(float pp, float pv, float pc, uint64_t pw
 static void colink_energy_tmr_cb(void *arg)
 {
     struct tm *p;
-    uint32_t net_timep = get_colink_mcu_handle()->get_timep();
+    uint32_t utc_timep = get_colink_mcu_handle()->get_timep();
 
     s_colinkEnergyEnv.tmr_tick++;
     s_colinkEnergyEnv.flash_upd_tmr++;
 
-    if(net_timep) //联网时，每天凌晨更新历史电量
+    if(utc_timep) //联网时，每天凌晨更新历史电量
     {
-        p = localtime(&net_timep);
+        uint32_t loc_timep = utc_timep + get_colink_mcu_handle()->cfg.dst_offset *60;
+        p = localtime(&loc_timep);
 
         //首次获取时间戳之后，校准历史记录，防止中间断电很长时间，历史记录错误
         if(!s_colinkEnergyEnv.flash_history_check) {

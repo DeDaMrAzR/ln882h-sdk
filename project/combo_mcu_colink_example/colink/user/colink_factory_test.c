@@ -368,8 +368,8 @@ static int colink_factory_check_enter(void)
     }
 
     //OS_MsDelay(50);
-    if(colink_mdev_test_check())
-        p_fact->enable = 1;
+    //if(colink_mdev_test_check())
+        //p_fact->enable = 1;
 
     if(!p_fact->enable)
         p_fact->normal_mode = 1;

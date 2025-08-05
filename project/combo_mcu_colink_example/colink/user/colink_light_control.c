@@ -126,6 +126,7 @@ static led_action_config_t g_led_config[COLINK_LIGHT_MODE_MAX] = {
 static void colink_light_app_task_entry(void *params)
 {
     LN_UNUSED(params);
+    COLINK_MCU_DRIVER_ADAPTER *p_mcu_drv = get_colink_mcu_handle();
 
     while(1)
     {
@@ -138,6 +139,9 @@ static void colink_light_app_task_entry(void *params)
             else
                 hal_gpio_pin_set(COLINK_NET_LED_PORT, COLINK_NET_LED_PIN);
 
+            if(COLINK_LIGHT_MODE_NORMAL == g_led_mode_state && !p_mcu_drv->cfg.led_online) {
+                hal_gpio_pin_set(COLINK_NET_LED_PORT, COLINK_NET_LED_PIN);
+            }
             OS_MsDelay(config->act[i].delay);
         }
 

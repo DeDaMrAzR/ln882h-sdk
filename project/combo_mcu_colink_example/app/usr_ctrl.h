@@ -58,8 +58,7 @@ typedef struct{
 	
 extern void create_statistics_list_task(void);
 extern void colink_start_fsm(usr_fsm_t* pSM, int evt, void *pDta);
-	
-	
+
 #ifdef __cplusplus
 }
 #endif

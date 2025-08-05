@@ -25,6 +25,7 @@
 #include "colink_global.h"
 #include "colink_network.h"
 #include "colink_plug_control.h"
+#include "colink_port.h"
 
 #include "usr_ctrl.h"
 
@@ -41,6 +42,8 @@ static void ln_reset_factory(void);
 static void ln_reset(void);
 static void ln_update_timep(char* _time);
 static uint32_t ln_get_timep(void);
+static uint32_t ln_utc_to_timep(char *time);
+
 static bool ln_is_poweron_reset_xtimes(const uint8_t _time);
 
 static COLINK_MCU_DRIVER_ADAPTER s_colinkMcuDrvAdapter = {
@@ -56,6 +59,7 @@ static COLINK_MCU_DRIVER_ADAPTER s_colinkMcuDrvAdapter = {
     .reset = ln_reset,
     .reset_factory = ln_reset_factory,
     .updat_timep = ln_update_timep,
+    .utc_to_timep = ln_utc_to_timep,
     .get_timep = ln_get_timep,
 
     .check_reset = ln_is_poweron_reset_xtimes,
@@ -96,7 +100,6 @@ static void ln_usr_indicate_led_off(void)
         hal_gpio_pin_set(COLINK_USR_LED_PORT, COLINK_USR_LED_PIN);
         s_colinkMcuDrvAdapter.usr_led_sta = SWITCH_OFF;
     }
-
 }
 
 static void ln_ap_indicate_led_on(void)
@@ -193,7 +196,7 @@ static void ln_reset_factory(void)
 
     ln_kv_del((const char *)DEVICE_COLINK_PLUG_STATUS);
     ln_kv_del((const char *)DEVICE_COLINK_MENERGY_ALARM);
-    ln_kv_del((const char *)DEVICE_COLINK_TIME_ZONE);
+    ln_kv_del((const char *)DEVICE_COLINK_MCU_CFG);
 
     OS_MsDelay(300);
 
@@ -227,16 +230,19 @@ static void ln_scan_key_tmr_cb(void *arg)
         size_t r_len = 0;
         uint8_t pair_state = 1;
 
-        ln_kv_set((const char *)DEVICE_POWERON_SWITCH_COUNT, (void *)(&pair_state), sizeof(pair_state));
-        OS_MsDelay(50);
-        ln_reset();
+        if(!get_colink_mcu_handle()->wifi_match_en && !colinkGetUpgradeState())
+        {
+            ln_kv_set((const char *)DEVICE_POWERON_SWITCH_COUNT, (void *)(&pair_state), sizeof(pair_state));
+            OS_MsDelay(50);
+            ln_reset();
+        }
         //get_colink_mcu_handle()->reset_factory();
     }
     else
     {
         uint8_t on_off[MAX_PLUG_OUTLET_NUM] = {0};
         COLINK_PLUG_DRIVER_ADAPTER *plug_drv = colink_plug_get_info();
-        if (1 == key_state && 0 == _last_key_state) 
+        if (1 == key_state && 0 == _last_key_state && !colinkGetUpgradeState())
         {
             Log_i("short press up");
 
@@ -244,6 +250,9 @@ static void ln_scan_key_tmr_cb(void *arg)
                 on_off[i] = !plug_drv->state[i].on_off;
 
             colink_plug_msg_send(COLINK_PLUG_MSG_ONOFF, on_off, MAX_PLUG_OUTLET_NUM);
+            if(get_colink_mcu_handle()->wifi_match_en) {
+                get_colink_handle()->stop_wifi_match();
+            }
             /*if(SWITCH_ON == switch_state)
             {
                 Log_i("Switch OFF!");
@@ -313,13 +322,18 @@ static void ln_scan_led_tmr_cb(void *arg)
 
 static void ln_scan_timep_tmr_cb(void *arg)
 {
-	if (get_colink_mcu_handle()->timep == 0)
-	{
-		Log_i("wait for timestamp init ... ");
-		return;
-	}
-	
-	get_colink_mcu_handle()->timep++;
+    COLINK_MCU_DRIVER_ADAPTER *mcu_drv =  get_colink_mcu_handle();
+
+    if (mcu_drv->timep == 0)
+    {
+        Log_i("wait for timestamp init ... ");
+        return;
+    }
+
+    mcu_drv->timep++;
+    if(mcu_drv->cfg.dst_mode && mcu_drv->cfg.dst_next && mcu_drv->timep > mcu_drv->cfg.dst_next) {
+        colink_plug_msg_send(COLINK_PLUG_MSG_UPD_DST, NULL, 0);
+    }
 }
 
 static void ln_scan_poweron_switch_tmr_cb(void *arg)
@@ -519,6 +533,36 @@ static uint32_t ln_get_timep(void)
     return timep;
 }
 
+static uint32_t ln_utc_to_timep(char *time)
+{
+    char * pch;
+    struct tm p;
+    size_t r_len;
+
+    Log_i("UTC: %s", time);
+
+    //parse time
+    pch = strtok(time,"ZT.-:");
+    p.tm_year = atoi(pch) - 1900;
+
+    pch = strtok(NULL, "ZT.-:");
+    p.tm_mon = atoi(pch) - 1;
+
+    pch = strtok(NULL, "ZT.-:");
+    p.tm_mday = atoi(pch);
+
+    pch = strtok(NULL, "ZT.-:");
+    p.tm_hour = atoi(pch);
+
+    pch = strtok(NULL, "ZT.-:");
+    p.tm_min = atoi(pch);
+
+    pch = strtok(NULL, "ZT.-:");
+    p.tm_sec = atoi(pch);
+
+    return  (uint32_t)mktime(&p);
+}
+
 static void ln_update_timep(char* _time)
 {
     char * pch;
@@ -562,8 +606,10 @@ static void ln_mcu_init(void)
     COLINK_MCU_DRIVER_ADAPTER *p_mcu_drv = get_colink_mcu_handle();
     //init timep
     p_mcu_drv->timep = 0;
-    p_mcu_drv->net_led_en = 1;
-    p_mcu_drv->usr_led_en = 1;
+    p_mcu_drv->cfg.led_online = 1;
+    p_mcu_drv->cfg.dst_mode = 0;
+    p_mcu_drv->cfg.time_zone = 0;
+    //p_mcu_drv->usr_led_en = 1;
 #if 1
     //init key gpio
     gpio_init_t_def InputConfig;
@@ -598,9 +644,9 @@ static void ln_mcu_init(void)
     B4Config.pin   = COLINK_USR_LED_PIN;
     B4Config.speed = GPIO_HIGH_SPEED;
     B4Config.mode  = GPIO_MODE_DIGITAL;
-    B4Config.pull  = GPIO_PULL_UP;
-    hal_gpio_init(GPIOB_BASE,&B4Config);
-    hal_gpio_pin_set(COLINK_USR_LED_PORT, COLINK_USR_LED_PIN);
+    B4Config.pull  = GPIO_PULL_DOWN;
+    hal_gpio_init(COLINK_USR_LED_PORT,&B4Config);
+    hal_gpio_pin_reset(COLINK_USR_LED_PORT, COLINK_USR_LED_PIN);
 
     //init tmr
     ln_start_key_scan();
@@ -611,10 +657,11 @@ static void ln_mcu_init(void)
 
     {
         size_t r_len = 0;
-        if (ln_kv_has_key(DEVICE_COLINK_TIME_ZONE))
+        if (ln_kv_has_key(DEVICE_COLINK_MCU_CFG))
         {
-            ln_kv_get((const char *)DEVICE_COLINK_TIME_ZONE, (void *)(&get_colink_mcu_handle()->time_zone), sizeof(float), &r_len);
-            Log_i("time_zone: %f",get_colink_mcu_handle()->time_zone);
+            ln_kv_get((const char *)DEVICE_COLINK_MCU_CFG, (void *)(&get_colink_mcu_handle()->cfg), sizeof(mcu_usr_config_t), &r_len);
+            Log_i("time_zone: %f",get_colink_mcu_handle()->cfg.time_zone);
+            Log_i("time_zone: %f",get_colink_mcu_handle()->cfg.time_zone);
         }
     }
 
