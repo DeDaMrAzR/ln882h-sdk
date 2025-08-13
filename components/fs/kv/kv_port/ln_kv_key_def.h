@@ -30,7 +30,7 @@
 #endif
 
 #define KV_JOYLINK_INFO_CFG                 ((const char *)"24_joylink_cfg")
-
+#define KV_SYSPARAM_STA_IMG_CAL_DATA        ((const char *)"25_sta_img_cal_data")
 
 
 #endif /* __LN_KV_KEY_DEF_H__ */

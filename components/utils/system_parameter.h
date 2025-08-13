@@ -26,6 +26,11 @@ int sysparam_sta_conn_cfg_factory_reset(void);
 int sysparam_sta_conn_cfg_update(const wifi_sta_connect_t *cfg);
 int sysparam_sta_conn_cfg_get(wifi_sta_connect_t *cfg);
 
+// sta rf image calibration param
+int sysparam_sta_cal_comp_cfg_factory_reset(void);
+int sysparam_sta_cal_comp_cfg_update(const wifi_sta_img_cal_comp_t *img_cal);
+int sysparam_sta_cal_comp_cfg_get(wifi_sta_img_cal_comp_t *img_cal);
+
 // softap cfg param
 int sysparam_softap_ssidpwd_cfg_factory_reset(void);
 int sysparam_softap_ssidpwd_cfg_update(const char *ssid, const char *pwd);
@@ -105,6 +110,12 @@ typedef struct {
     char  bssid[BSSID_LEN];
     uint8_t psk[40];
 } sta_conn_param_t;
+
+typedef struct {
+    uint32_t                       iq_comp;            /**<  IQ IMAGE COMPEMSATION   */
+    uint32_t                       dc_comp;            /**<  DC OFFSET COMPEMSATION  */
+} sta_img_cal_param_t;
+
 #if 0
   // TODO: mDNS param
   int sysparam_mdns_en_factory_reset(void);

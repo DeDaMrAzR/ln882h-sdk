@@ -105,6 +105,12 @@ typedef struct {
 } wifi_sta_connect_t;
 
 typedef struct {
+    uint32_t                       iq_comp;            /**<  IQ IMAGE COMPEMSATION   */
+    uint32_t                       dc_comp;            /**<  DC OFFSET COMPEMSATION  */
+} wifi_sta_img_cal_comp_t;
+
+
+typedef struct {
     uint8_t                      channel;         /**<  Channel of softAP */
     wifi_auth_mode_t             authmode;        /**<  Auth mode of softAP. Do not support AUTH_WEP in softAP mode */
     uint8_t                      ssid_hidden;     /**<  Broadcast SSID or not, default 0, broadcast the SSID */
@@ -239,7 +245,11 @@ int     wifi_softap_deauth_all(void);
 int     wifi_softap_deauth(uint8_t * mac_addr);
 int     wifi_softap_set_max_supp_sta_num(uint8_t num);
 int     wifi_softap_get_max_supp_sta_num(uint8_t *num);
-
+void    wifi_rf_image_cal(void); 
+void    set_phy_b1_21(uint32_t val);
+void    set_phy_b1_24(uint32_t val);
+uint32_t    get_phy_b1_21(void);
+uint32_t    get_phy_b1_24(void);
 int     wifi_softap_scan(wifi_scan_cfg_t *cfg, void *buff, int items, void (*cb)(void *arg));
 void    wifi_softap_scan_results_get(ap_info_t **buff, int *items);
 

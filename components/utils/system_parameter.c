@@ -381,6 +381,12 @@ int sysparam_sta_conn_cfg_update(const wifi_sta_connect_t *cfg)
     return sysparam_store(KV_SYSPARAM_STA_CONN_CFG, (void *)&conn, sizeof(sta_conn_param_t));
 }
 
+int sysparam_sta_cal_comp_cfg_update(const wifi_sta_img_cal_comp_t *img_cal)
+{
+    return sysparam_store(KV_SYSPARAM_STA_IMG_CAL_DATA, (void *)img_cal, sizeof(sta_img_cal_param_t));
+}
+
+
 // softap cfg param
 int sysparam_softap_ssidpwd_cfg_update(const char *ssid, const char *pwd)
 {
@@ -534,6 +540,12 @@ int sysparam_sta_conn_cfg_get(wifi_sta_connect_t *cfg)
 
     return ret;
 }
+
+int sysparam_sta_cal_comp_cfg_get(wifi_sta_img_cal_comp_t *img_cal){
+    INPUT_PARAM_CHECK(!img_cal);
+    return sysparam_load(KV_SYSPARAM_STA_IMG_CAL_DATA, (void *)img_cal, sizeof(sta_img_cal_param_t));
+}
+
 
 // softap cfg param
 int sysparam_softap_ssidpwd_cfg_get(char *ssid, char *pwd)

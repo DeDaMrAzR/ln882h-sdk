@@ -254,7 +254,7 @@ int lwip_tcpip_init(void)
 int netdev_set_state(netif_idx_t nif_idx, netdev_state_t state)
 {
     struct netif *nif = NULL;
-    LOG(1,"use_last_ip_flag = %d",use_last_ip_flag);
+    LOG(1,"use_last_ip_flag = %d\r\n",use_last_ip_flag);
     if (nif_idx >= NETIF_IDX_MAX) {
         LOG(LOG_LVL_ERROR, "netif idx(%d) invalid!\r\n", nif_idx);
         return -1;

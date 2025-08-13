@@ -15,12 +15,11 @@
 #include "ln_utils.h"
 #include "flash_partition_table.h"
 
-
 int main (int argc, char* argv[])
 {
     LN_UNUSED(argc);
     LN_UNUSED(argv);
-
+    wifi_sta_img_cal_comp_t img_cal_val;
     //0. check reboot cause
     ln_chip_get_reboot_cause();
 
@@ -54,8 +53,19 @@ int main (int argc, char* argv[])
     sysparam_integrity_check_all();
 
     //3.rf preprocess,img cal
-    wifi_rf_calibration();
-
+    //wifi_rf_calibration();
+    extern void wifi_rf_preprocess(void);
+    wifi_rf_preprocess();    // time consuming 80ms
+    if(0 == sysparam_sta_cal_comp_cfg_get(&img_cal_val)){
+        set_phy_b1_21(img_cal_val.iq_comp);
+        set_phy_b1_24(img_cal_val.dc_comp);
+    }
+    else{
+        wifi_rf_image_cal(); 
+        img_cal_val.iq_comp = get_phy_b1_21();
+        img_cal_val.dc_comp = get_phy_b1_24();
+        sysparam_sta_cal_comp_cfg_update(&img_cal_val);
+    }
     //Init wifi stack.
     wifi_init();
     wlib_pvtcmd_output_cb_set(ln_at_vprintf);
