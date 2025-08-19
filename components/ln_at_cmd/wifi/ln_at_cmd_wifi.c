@@ -681,7 +681,7 @@ static ln_at_err_t _ln_at_parse_cwjap(uint8_t para_num, const char *name)
     conn.pwd = pwd_p;
     conn.bssid = ((bssid_p != NULL) ? bssid_hex : NULL);
     conn.psk_value = NULL;
-
+    sysparam_sta_scan_cfg_factory_reset(); 
     if (SYSPARAM_ERR_NONE != sysparam_sta_scan_cfg_get(&scan_cfg))
     {
         goto __exit;

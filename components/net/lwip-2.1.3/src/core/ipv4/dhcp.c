@@ -612,6 +612,7 @@ dhcp_handle_ack(struct netif *netif, struct dhcp_msg *msg_in)
 {
   struct dhcp *dhcp = netif_dhcp_data(netif);
   tcpip_ip_info_t ip_info; 
+  wifi_scan_cfg_t scan_cfg;  
 #if LWIP_DHCP_PROVIDE_DNS_SERVERS || LWIP_DHCP_GET_NTP_SRV
   u8_t n;
 #endif /* LWIP_DHCP_PROVIDE_DNS_SERVERS || LWIP_DHCP_GET_NTP_SRV */
@@ -674,7 +675,9 @@ dhcp_handle_ack(struct netif *netif, struct dhcp_msg *msg_in)
   ip_info.ip = dhcp->offered_ip_addr;
   ip_info.netmask.addr =  dhcp->offered_sn_mask.addr; 
   ip_info.gw.addr =  dhcp->offered_gw_addr.addr;
-  sysparam_sta_ip_info_update(&ip_info); 
+  sysparam_sta_ip_info_update(&ip_info);
+  wifi_get_sta_scan_cfg(&scan_cfg);
+  sysparam_sta_scan_cfg_update(&scan_cfg);  
   LOG(1, "update ip^^^^^^^^^\r\n");
 #if LWIP_DHCP_GET_NTP_SRV
   /* NTP servers */

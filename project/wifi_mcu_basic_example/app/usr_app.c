@@ -150,7 +150,7 @@ static void wifi_init_sta(void)
     cfg.pwd = sta_conn_param.pwd;
     cfg.psk_value = sta_conn_param.psk;
     sta_ps_mode_t ps_mode = PM_WIFI_DEFAULT_PS_MODE;
-
+    wifi_scan_cfg_t scan_cfg_flash;
     //1. generate mac
     //ln_generate_random_mac(mac_addr);
     chip_uuid_generate_mac(mac_addr);
@@ -209,8 +209,9 @@ static void wifi_init_sta(void)
             sysparam_sta_conn_cfg_update(&cfg);
         }
     }
-    if(use_last_ip_flag){
-        wifi_sta_connect_v2(&cfg, &scan_cfg, 30);
+
+    if(1 == use_last_ip_flag && SYSPARAM_ERR_NONE == sysparam_sta_scan_cfg_get(&scan_cfg_flash)){
+        wifi_sta_connect_v2(&cfg, &scan_cfg_flash, 30);
 	}
 	else{
         wifi_sta_connect_v2(&connect, &scan_cfg, 30);

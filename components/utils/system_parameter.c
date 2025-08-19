@@ -367,16 +367,16 @@ int sysparam_sta_conn_cfg_update(const wifi_sta_connect_t *cfg)
     }
 
     memset(&conn, 0, sizeof(sta_conn_param_t));
-    memcpy(&conn.ssid, cfg->ssid, strlen(cfg->ssid));
+    memcpy(conn.ssid, cfg->ssid, strlen(cfg->ssid));
 
     if (cfg->pwd) {
-        memcpy(&conn.pwd, cfg->pwd, strlen(cfg->pwd));
+        memcpy(conn.pwd, cfg->pwd, strlen(cfg->pwd));
     }
     if (cfg->bssid) {
-        memcpy(&conn.bssid, cfg->bssid, BSSID_LEN);
+        memcpy(conn.bssid, cfg->bssid, BSSID_LEN);
     }
     if (cfg->psk_value) {
-        memcpy(&conn.psk, cfg->psk_value, PSK_LEN);
+        memcpy(conn.psk, cfg->psk_value, PSK_LEN);
     }
     return sysparam_store(KV_SYSPARAM_STA_CONN_CFG, (void *)&conn, sizeof(sta_conn_param_t));
 }
