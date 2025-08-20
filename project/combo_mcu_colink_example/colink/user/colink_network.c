@@ -44,12 +44,12 @@ static void colinkRecvUpdate(char* data)
 
 static void colinkRecvUpdateWithSeq(char* data, char* sequence)
 {
-    os_printf("colinkRecvUpdateWithSeq\r\n");
+    os_printf("colinkRecvUpdateWithSeq %s\r\n", data);
 }
 
 static int32_t colinkRecvtypeWithSeq(char* data, char* sequence)
 {
-    os_printf("colinkRecvtypeWithSeq\r\n");
+    os_printf("colinkRecvtypeWithSeq %s\r\n", data);
 
     return 0;
 }
@@ -125,19 +125,23 @@ static void colinkNotifyDevStatus(int32_t status)
             OS_Free(info);
         }
 #endif
-        colinkSendUTCRequest();
         {
             //char query_time[] = "{\"action\":\"query\",\"params\":[\"TZ\", \"timers\"]}";
             //char query_time[] = "[\"TZ\", \"timers\"]";
             char query_time[] = "[\"TZ\"]";
             colinkSendQuery(query_time);
         }
+        colinkSendUTCRequest();
+
         colink_light_set_mode(COLINK_LIGHT_MODE_NORMAL);
     }
     else if(status == DEVICE_OFFLINE)
     {
         //get_colink_mcu_handle()->cloud_indicate_led_off();
-        colink_light_set_mode(COLINK_LIGHT_MODE_NO_SERVER);
+        if(get_colink_wifi_handle()->bGetIpSuc)
+            colink_light_set_mode(COLINK_LIGHT_MODE_NO_SERVER);
+        else
+            colink_light_set_mode(COLINK_LIGHT_MODE_NO_WIFI);
     }
 }
 
@@ -177,7 +181,6 @@ static void colinkNotifyDevEvent(int32_t event)
 {
     os_printf("colinkNotifyDevEvent\r\n");
 }
-
 
 static void colinkProcessTask(void* pData)
 {

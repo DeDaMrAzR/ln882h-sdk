@@ -50,7 +50,8 @@ typedef struct
 	
 	bool bWifiInited;
 	bool bGetIpSuc;
-	
+	bool switch_wifi;
+
 	OS_Semaphore_t ConnectApSemaphore;
 	OS_Semaphore_t GetIpSemaphore;
 	

@@ -235,6 +235,15 @@ static int8_t colink_energy_history_record_upd(void)
     return 0;
 }
 
+int colink_energy_history_reset(void)
+{
+    hal_flash_erase(LIIGHT_ENERGY_FLASH_SECT1, LIGHT_SECTOR_SIZE_4KB*LIIGHT_ENERGY_SECT_NUM);
+
+    Log_i("energy flash earse success");
+
+    return 0;
+}
+
 static int colink_energy_check_alarm(float pp, float pv, float pc)
 {
     if((s_colinkEnergyEnv.alarm.alarm_type & COLINK_ENERGY_ALARM_PV)
@@ -255,15 +264,17 @@ static int colink_energy_check_alarm(float pp, float pv, float pc)
 static int colink_energy_status_update(float pp, float pv, float pc, uint64_t pw)
 {
     bool status_change = false;
-    int delta = 0;
+    float delta = 0;
     float delta_power = 0;
 
+    if(pp <= 2.5)
+        pp = 0;
     //校验功率变化，大于1W需要上报
     if(s_colinkEnergyEnv.info.p_val >= pp)
         delta = s_colinkEnergyEnv.info.p_val - pp;
     else
         delta = pp - s_colinkEnergyEnv.info.p_val;
-    if(delta >= 1 || 0 == s_colinkEnergyEnv.info.p_val) {//1000 mW
+    if(delta >= 1) {//1000 mW
         status_change = true;
         s_colinkEnergyEnv.info.p_val = pp;
     }
@@ -296,7 +307,7 @@ static int colink_energy_status_update(float pp, float pv, float pc, uint64_t pw
     }
 
     //功率大于等于1w才被认为是有效工作
-    if(pp >= 1)
+    if(pp >= 2.5)
         s_colinkEnergyEnv.day_work_time += COLINK_ENERGY_READ_PERIODIC/1000;
 
     LOG(LOG_LVL_INFO, "detla energy=%f\r\n", delta_power);
@@ -318,7 +329,7 @@ static void colink_energy_tmr_cb(void *arg)
 
     if(utc_timep) //联网时，每天凌晨更新历史电量
     {
-        uint32_t loc_timep = utc_timep + get_colink_mcu_handle()->cfg.dst_offset *60;
+        uint32_t loc_timep = utc_timep;
         p = localtime(&loc_timep);
 
         //首次获取时间戳之后，校准历史记录，防止中间断电很长时间，历史记录错误
@@ -351,6 +362,11 @@ static void colink_energy_tmr_cb(void *arg)
 
     colink_energy_msg_send(COLINK_ENERGY_MSG_UPDATE, NULL, 0);
 
+    if(s_colinkEnergyEnv.ui_active \
+                && utc_timep \
+                && utc_timep-s_colinkEnergyEnv.ui_active_start > s_colinkEnergyEnv.ui_active)
+        s_colinkEnergyEnv.ui_active = 0;
+
     //LOG(LOG_LVL_INFO, "Total:%d; Free:%ld;\r\n", OS_HeapSizeGet(), OS_GetFreeHeapSize());
 }
 
@@ -377,10 +393,9 @@ static void colink_energy_task_entry(void *params)
                     if(colink_energy_check_alarm(power, current, voltage))
                         colink_plug_msg_send(COLINK_PLUG_MSG_ALARM, NULL, 0);
 
-                    if(colink_energy_status_update(power, voltage, current, energy) && DEVICE_ONLINE == colinkGetNetStatus())
-                    {
-                    }
-                    {
+                    if(colink_energy_status_update(power, voltage, current, energy) \
+                                        && DEVICE_ONLINE == colinkGetNetStatus() \
+                                        && s_colinkEnergyEnv.ui_active) {
                         char *ui_data = NULL;
                         colink_cmd_json_packet("uiActive" , &ui_data);
                         if(ui_data) {
@@ -389,7 +404,6 @@ static void colink_energy_task_entry(void *params)
                         }
                         ln_mdns_update_plug();
                     }
-
                     colink_energy_store_record();
                 }
                     break;
@@ -401,6 +415,10 @@ static void colink_energy_task_entry(void *params)
 
                 case COLINK_ENERGY_MSG_HISTORY_CHECK_UPD:
                     colink_energy_history_record_upd();
+                    break;
+
+                case COLINK_ENERGY_MSG_HISTORY_RESET:
+                    colink_energy_history_reset();
                     break;
 
                 default:

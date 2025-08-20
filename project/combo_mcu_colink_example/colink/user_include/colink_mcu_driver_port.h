@@ -62,6 +62,7 @@ typedef struct
     void (*ap_indicate_led_off)(void);
 
     void (*reset)(void);
+    void (*reset_usr_config)(void);
     void (*reset_factory)(void);
     void (*updat_timep)(char* _time);
     uint32_t (*utc_to_timep)(char* _time);

@@ -258,7 +258,7 @@ srv_txt(struct mdns_service *service, void *txt_userdata)
         data_len += xcrypt_len;
         tmp_buf[data_len] = '\0';
 
-        LOG(LOG_LVL_DEBUG, "srv_txt txt:%s\r\n", tmp_buf);
+        LOG(LOG_LVL_TRACE, "srv_txt txt:%s\r\n", tmp_buf);
         res = mdns_resp_add_service_txtitem(service, tmp_buf, data_len);
         LWIP_ERROR("mdns add service txt failed\n", (res == ERR_OK), return);
 
@@ -290,8 +290,7 @@ static int ln_mdns_txt_src_encrypt(void)
 
     memset(p->dst_code, 0, AES_CBC_DST_BUF_LENGTH);
 #if 1
-
-    LOG(LOG_LVL_DEBUG, "ln_mdns_txt_src_encrypt src: %d,%s\r\n", p->src_code_len, p->src_code);
+    LOG(LOG_LVL_TRACE, "ln_mdns_txt_src_encrypt src: %d,%s\r\n", p->src_code_len, p->src_code);
     //lnAes128CBCEncrypt(p->src_code, p->src_code_len, p->pXcrypt->colinkApikey, p->iv, p->dst_code, &p->dst_code_len);
     p->pXcrypt->encrypt(p->src_code, p->pXcrypt->iv, p->pXcrypt->pKeyMd5, p->dst_code);
     p->dst_code_len = strlen(p->dst_code);
@@ -335,7 +334,7 @@ static int ln_mdns_txt_src_encrypt(void)
     OS_Free(tmp_drt_buf);
 #endif
 
-    LOG(LOG_LVL_DEBUG, "dst_code:%d,%s\r\n", p->dst_code_len, p->dst_code);
+    LOG(LOG_LVL_TRACE, "dst_code:%d,%s\r\n", p->dst_code_len, p->dst_code);
 
     return 0;
 }
@@ -457,6 +456,7 @@ static void colink_lan_task_entry(void *params)
                     size_t r_len = 0;
                     ColinkLinkInfo colinkInfo = {0};
                     ln_kv_get((const char *)DEVICE_CONFIG_PARA, (void *)(&colinkInfo), sizeof(colinkInfo), &r_len);
+                    pWifi->switch_wifi = true;
 
                     strcpy(pWifi->ssid_buf(), s_colinkLanDrvAdapter.ssid);
                     strcpy(pWifi->pwd_buf(), s_colinkLanDrvAdapter.wifi_pwd);
@@ -475,6 +475,7 @@ static void colink_lan_task_entry(void *params)
                             strcpy(colinkInfo.ssid, pWifi->ssid_buf());
                             strcpy(colinkInfo.password, pWifi->pwd_buf());
                             ln_kv_set((const char *)DEVICE_CONFIG_PARA, (void *)(&colinkInfo), sizeof(colinkInfo));
+                            pWifi->switch_wifi = false;
                             break;
                         }
                         LOG(LOG_LVL_INFO, "wait_count %d, got ip %d\r\n", wait_count, pWifi->bGetIpSuc);

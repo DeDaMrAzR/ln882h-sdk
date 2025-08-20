@@ -52,9 +52,9 @@
  */
 typedef struct
 {
-    char ssid[32];              /**< 路由器ssid */
-    char password[64];          /**< 路由器密码 */
-    char distor_domain[32];     /**< 分配服务器域名 */
+    char ssid[33];              /**< 路由器ssid */
+    char password[65];          /**< 路由器密码 */
+    char distor_domain[33];     /**< 分配服务器域名 */
     uint16_t distor_port;       /**< 分配服务器端口 */
 }ColinkLinkInfo;
 

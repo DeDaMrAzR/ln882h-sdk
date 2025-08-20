@@ -396,14 +396,14 @@ static void colink_check_para(void *pDta)
             ln_kv_get((const char *)DEVICE_MATCH_STATE, (void *)(&match_state), sizeof(match_state), &r_len);
         }
 
-        if(COLINK_PAIR_EN == match_state && !ln_kv_has_key(DEVICE_CONFIG_PARA))
+        /*if(COLINK_PAIR_EN == match_state && !ln_kv_has_key(DEVICE_CONFIG_PARA))
         {
             colink_light_set_mode(COLINK_LIGHT_MODE_NO_SERVER);
             while(1)
             {
                 OS_Delay(10);
             }
-        }
+        }*/
 
         if (KV_ERR_NONE != ln_kv_get((const char *)DEVICE_CONFIG_PARA, (void *)(&colinkInfoCopy), sizeof(colinkInfoCopy), &r_len)) {
             Log_i("ln_kv_get DEVICE_CONFIG_PARA error, goto match mode");
@@ -508,6 +508,8 @@ static void colink_connect_ap(void *pDta)
     {
         ln_kv_del((const char *)DEVICE_MATCH_STATE);
     }
+    if(get_colink_mcu_handle()->wifi_match_en)
+        get_colink_mcu_handle()->reset_usr_config();
     get_colink_mcu_handle()->wifi_match_en = 0;
     OS_TimerStop(&g_colink_match_timer);
 

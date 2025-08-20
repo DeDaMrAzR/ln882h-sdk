@@ -26,6 +26,8 @@
 #include "colink_network.h"
 #include "colink_plug_control.h"
 #include "colink_port.h"
+#include "colink_wifi_driver_port.h"
+#include "colink_upgrade.h"
 
 #include "usr_ctrl.h"
 
@@ -39,6 +41,7 @@ static void ln_mcu_init(void);
 static void ln_switch_on(void);
 static void ln_switch_off(void);
 static void ln_reset_factory(void);
+static void ln_reset_usr_config(void);
 static void ln_reset(void);
 static void ln_update_timep(char* _time);
 static uint32_t ln_get_timep(void);
@@ -57,6 +60,7 @@ static COLINK_MCU_DRIVER_ADAPTER s_colinkMcuDrvAdapter = {
     .ap_indicate_led_off=ln_ap_indicate_led_off,
 
     .reset = ln_reset,
+    .reset_usr_config = ln_reset_usr_config,
     .reset_factory = ln_reset_factory,
     .updat_timep = ln_update_timep,
     .utc_to_timep = ln_utc_to_timep,
@@ -192,16 +196,29 @@ static void ln_reset_factory(void)
     Log_i("LN Reset factory!!");
     ln_kv_del(DEVICE_CONFIG_PARA);
 
+    /*colink_light_tmr_factory_reset();
+
+    ln_kv_del((const char *)DEVICE_COLINK_PLUG_STATUS);
+    ln_kv_del((const char *)DEVICE_COLINK_MENERGY_ALARM);
+    ln_kv_del((const char *)DEVICE_COLINK_MCU_CFG);
+    colink_energy_history_reset();*/
+
+    OS_MsDelay(50);
+
+    //reset 
+    ln_reset();
+}
+
+static void ln_reset_usr_config(void)
+{
+    //ln_kv_del(DEVICE_CONFIG_PARA);
+
     colink_light_tmr_factory_reset();
 
     ln_kv_del((const char *)DEVICE_COLINK_PLUG_STATUS);
     ln_kv_del((const char *)DEVICE_COLINK_MENERGY_ALARM);
     ln_kv_del((const char *)DEVICE_COLINK_MCU_CFG);
-
-    OS_MsDelay(300);
-
-    //reset 
-    ln_reset();
+    colink_energy_history_reset();
 }
 
 static void ln_scan_key_tmr_cb(void *arg)
@@ -230,7 +247,7 @@ static void ln_scan_key_tmr_cb(void *arg)
         size_t r_len = 0;
         uint8_t pair_state = 1;
 
-        if(!get_colink_mcu_handle()->wifi_match_en && !colinkGetUpgradeState())
+        if(!get_colink_mcu_handle()->wifi_match_en && !colinkGetUpgradeState() && !get_colink_wifi_handle()->switch_wifi)
         {
             ln_kv_set((const char *)DEVICE_POWERON_SWITCH_COUNT, (void *)(&pair_state), sizeof(pair_state));
             OS_MsDelay(50);
@@ -529,6 +546,8 @@ static uint32_t ln_get_timep(void)
     }
 #else
     timep = get_colink_mcu_handle()->timep;
+    if(timep)
+        timep += get_colink_mcu_handle()->cfg.dst_offset * 60;
 #endif
     return timep;
 }
@@ -596,8 +615,6 @@ static void ln_update_timep(char* _time)
     //update timep
     get_colink_mcu_handle()->timep = (uint32_t)mktime(&p);
 
-    //extern uint32_t g_colink_tmr_tick;
-    //g_colink_tmr_tick = get_colink_mcu_handle()->timep;
     Log_i("update timep: %d",get_colink_mcu_handle()->timep);
 }
 

@@ -317,7 +317,7 @@ static int colink_plug_set_timers(cJSON *obj, char **rsp)
                 Log_i("timer end do: switch %d\r\n", cfg_timer.dur[1].on_off[0]);
             }
         }
-        json_temp_p = cJSON_GetObjectItem(one_timer_p, "at");
+        json_temp_p = cJSON_GetObjectItem(one_timer_p, "atLocal");
         colink_light_parse_time(json_temp_p->valuestring, &cfg_timer);
         Log_i("timer at: %d\r\n", cfg_timer.time);
 
@@ -408,7 +408,6 @@ static int colink_plug_set_sledOnline(cJSON *obj, char **rsp)
 static int colink_plug_set_uiActive(cJSON *obj, char **rsp)
 {
     cJSON *uiActive = NULL;
-    int uiActive_val = 0;
     if (!obj)
     {
         Log_e("parse json failed\r\n");
@@ -418,8 +417,11 @@ static int colink_plug_set_uiActive(cJSON *obj, char **rsp)
     if(!uiActive)
         return -1;
 
-    uiActive_val = uiActive->valueint;
-    Log_i("uiActive_val %d", uiActive_val);
+    uiActive = cJSON_GetObjectItem(obj, "uiActive");
+
+    get_colink_energy_handle()->ui_active_start = get_colink_mcu_handle()->timep;
+    get_colink_energy_handle()->ui_active = uiActive->valueint;
+    Log_i("uiActive_val %d", get_colink_energy_handle()->ui_active);
 
     colink_plug_pkt_uiActive(rsp);
 

@@ -36,6 +36,7 @@ static gpio_config_t plug_outlet_config_arr[] = {
 };
 
 #define PLUG_OUTLET_NUM         (sizeof(plug_outlet_config_arr)/sizeof(plug_outlet_config_arr[0]))
+#define COLINK_PLUG_PLUSE_PERIODIC             (500)
 
 
 COLINK_PLUG_DRIVER_ADAPTER s_colinkPlugDrvAdapter = {0};
@@ -78,15 +79,28 @@ static void colink_plug_pio_init(void)
 static void colink_plug_pluse_tmr_cb(void *arg)
 {
     //struct tm *p;
-    uint32_t local_timep = OS_GetTicks();//get_colink_mcu_handle()->timep;
+    static uint32_t old_local_timep = 0;
+    uint32_t local_timep = get_colink_mcu_handle()->timep;
     COLINK_PLUG_DRIVER_ADAPTER *p_plug_drv = colink_plug_get_info();
     bool need_update = false;
+    uint8_t half_sec = 0;
     uint8_t on_off[MAX_PLUG_OUTLET_NUM] = {0};
     //LOG(LOG_LVL_INFO, "os ticks:%d;\r\n", local_timep);
 
+    if(!local_timep)
+        return;
+
+    if(old_local_timep == local_timep)
+        half_sec = 1;
     for(int i=0;i<PLUG_OUTLET_NUM;i++) {
-        uint32_t detal_time = local_timep- p_plug_drv->state[i].pluse_start;
-        if(p_plug_drv->state[i].pluse_start && (detal_time > p_plug_drv->state[i].pluse_width)) {
+        uint32_t detal_time = local_timep - p_plug_drv->state[i].pluse_start;
+        //LOG(LOG_LVL_INFO, "pluse_tmr_cb:%d,%d,%d\r\n", local_timep, p_plug_drv->state[i].pluse_start, detal_time);
+        if(p_plug_drv->state[i].pluse_start >= local_timep) {
+            on_off[i] = p_plug_drv->state[i].on_off;
+            continue;
+        }
+        //LOG(LOG_LVL_INFO, "pluse_tmr_cb:%d,%d,%d\r\n", local_timep, p_plug_drv->state[i].pluse_start, detal_time);
+        if(p_plug_drv->state[i].pluse_start && ((detal_time*1000+half_sec*500) > p_plug_drv->state[i].pluse_width)) {
             //p_plug_drv->state[i].on_off = p_plug_drv->state[i].pluse_switch;
             on_off[i] = p_plug_drv->state[i].pluse_switch;
             p_plug_drv->state[i].pluse_start = 0;
@@ -100,6 +114,7 @@ static void colink_plug_pluse_tmr_cb(void *arg)
         LOG(LOG_LVL_INFO, "os ticks:%d;\r\n", local_timep);
         colink_plug_msg_send(COLINK_PLUG_MSG_ONOFF, on_off, sizeof(on_off));
     }
+    old_local_timep = local_timep;
 
     //colink_plug_msg_send(COLINK_PLUG_MSG_ALARM, NULL, 0);
     //LOG(LOG_LVL_INFO, "Total:%d; Free:%ld;\r\n", OS_HeapSizeGet(), OS_GetFreeHeapSize());
@@ -142,8 +157,8 @@ static void colink_plug_ctl_task_entry(void *params)
                             //启动点动功能
                             if(p_plug_drv->state[i].pluse_en) {
                                 if(p_plug_drv->state[i].pluse_switch != on_off[i]) {
-                                    if(!p_plug_drv->state[i].pluse_start)
-                                        p_plug_drv->state[i].pluse_start = OS_GetTicks();
+                                    //if(!p_plug_drv->state[i].pluse_start)
+                                    p_plug_drv->state[i].pluse_start = get_colink_mcu_handle()->timep;
                                 } else {
                                     p_plug_drv->state[i].pluse_start = 0;
                                 }
@@ -223,7 +238,7 @@ void colink_plug_control_init(void)
         LN_ASSERT(1);
     }
 
-    if (OS_OK != OS_TimerCreate(&s_colinkPlugDrvAdapter.timer, OS_TIMER_PERIODIC, colink_plug_pluse_tmr_cb, NULL, 500))
+    if (OS_OK != OS_TimerCreate(&s_colinkPlugDrvAdapter.timer, OS_TIMER_PERIODIC, colink_plug_pluse_tmr_cb, NULL, COLINK_PLUG_PLUSE_PERIODIC))
     {
         Log_e("OS_TimerCreate fail!");
     }

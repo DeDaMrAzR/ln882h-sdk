@@ -74,12 +74,61 @@ ln_at_err_t colink_at_get_ver(const char *name)
 
     return LN_AT_ERR_NONE;
 }
+const static char *month_str[12] = {
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+
+    "May",
+    "Jun",
+    "Jul",
+    "Aug",
+
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dec",
+};
+int colink_at_convert_time(char *time)
+{
+    char tmp_d[32] = __DATE__;
+    char tmp_t[32] = __TIME__;
+    int y,m,d,h,min,s;
+    char *pch;
+    char *pch1;
+    pch = strtok(tmp_d," ");
+    for(int i=0;i<12;i++) {
+        if(!strcmp(month_str[i],pch)) {
+            m = i+1;
+            break;
+        }
+    }
+    pch = strtok(NULL," ");
+    d = atoi(pch);
+    pch = strtok(NULL," ");
+    y = atoi(pch);
+
+    pch1 = strtok(tmp_t,":");
+    h = atoi(pch1);
+    pch1 = strtok(NULL,":");
+    min = atoi(pch1);
+    pch1 = strtok(NULL,":");
+    s = atoi(pch1);
+    sprintf(time, "%04d%02d%02d.%02d%02d%02d.0", y,m,d,h,min,s);
+
+    return 0;
+}
 
 ln_at_err_t colink_at_get_build_time(const char *name)
 {
     LN_UNUSED(name);
+    char time[32] = {0};
 
-    ln_at_printf("AT+BUILD=%s%s\r\n", __DATE__, __TIME__);
+    colink_at_convert_time(time);
+
+    //ln_at_printf("AT+BUILD=%s%s\r\n", __DATE__, __TIME__);
+    ln_at_printf("AT+BUILD=%s\r\n", time);
 
     return LN_AT_ERR_NONE;
 }
@@ -417,7 +466,8 @@ ln_at_err_t colink_at_get_wifi(const char *name)
     char ip_str[16] = {0};
     tcpip_ip_info_t  ip_info = {0};
 
-    //p_fact->rssi = p_fact->get_rssi(p_fact->ssid);
+    p_fact->rssi = p_fact->get_rssi(p_fact->ssid);
+    //p_fact->rssi = wifi_sta_get_rssi(p_fact->ssid);
 
     if(0x7f == p_fact->rssi)
         goto __exit;
@@ -471,12 +521,10 @@ ln_at_err_t colink_at_set_water_lamp(uint8_t para_num, const char *name)
         goto __exit;
     }
 
-#ifdef COLINK_LIGHT
     if(mode)
-        colink_light_msg_send(COLINK_LIGHT_MSG_FACTORY_PROCESS2, NULL, 0);
+        colink_light_msg_send(COLINK_LIGHT_MODE_FACTORY, NULL, 0);
     else
-        colink_light_msg_send(COLINK_LIGHT_MSG_FACTORY_ENTER, NULL, 0);
-#endif
+        colink_light_msg_send(COLINK_LIGHT_MODE_NO_WIFI, NULL, 0);
 
     ln_at_printf("AT+WATER_LAMP=OK\r\n");
     return LN_AT_ERR_NONE;
