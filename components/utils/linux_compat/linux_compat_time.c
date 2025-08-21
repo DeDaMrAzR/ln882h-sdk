@@ -340,7 +340,7 @@ int settimeofday(const struct timeval *tv, const struct timezone *tz)
 
 /* timezone */
 #ifndef LINUX_COMPAT_DEFAULT_TIMEZONE
-#define LINUX_COMPAT_DEFAULT_TIMEZONE    0
+#define LINUX_COMPAT_DEFAULT_TIMEZONE    8
 #endif
 
 static volatile int8_t _current_timezone = LINUX_COMPAT_DEFAULT_TIMEZONE;

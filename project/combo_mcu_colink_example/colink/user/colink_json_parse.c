@@ -419,8 +419,9 @@ static int colink_plug_set_uiActive(cJSON *obj, char **rsp)
 
     uiActive = cJSON_GetObjectItem(obj, "uiActive");
 
-    get_colink_energy_handle()->ui_active_start = get_colink_mcu_handle()->timep;
-    get_colink_energy_handle()->ui_active = uiActive->valueint;
+    get_colink_energy_handle()->ui_active_start = get_colink_mcu_handle()->get_timep();
+    get_colink_energy_handle()->ui_active = uiActive->valueint+5;
+    get_colink_energy_handle()->ui_active_change = 1;
     Log_i("uiActive_val %d", get_colink_energy_handle()->ui_active);
 
     colink_plug_pkt_uiActive(rsp);

@@ -10,6 +10,7 @@
 
 #include "wifi_port.h"
 #include "wifi_manager.h"
+#include "ln_drv_bl0937.h"
 
 #include "colink_factory_test.h"
 #include "colink_light_control.h"
@@ -31,6 +32,7 @@ static void colink_factory_test_connect_failed_cb(void * arg);
 static int colink_factory_check_enter(void);
 static int colink_factory_test_init(void);
 static int colink_factory_test_deinit(void);
+static int colink_factory_bl0937_verify(void);
 
 
 static COLINK_FACTORY_TEST_DRIVER_ADAPTER s_colinkfactoryTestAdapter = {
@@ -128,8 +130,8 @@ static uint8_t colink_factory_test_get_mode(void)
     wifi_scan_cfg_t   scan_cfg   = {0, WIFI_SCAN_TYPE_ACTIVE, 50};
     COLINK_FACTORY_TEST_DRIVER_ADAPTER *p_fact = get_colink_factory_test_handle();
     wifi_mode_t mode = wifi_current_mode_get();
-    char *test_ssid1 = "tuya_mdev_test1";
-    char *test_ssid2 = "tuya_mdev_test2";
+    char *test_ssid1 = "8HB0839D";
+    char *test_ssid2 = "8IB0839D";
     uint8_t test_evt = COLINK_MDEV_TEST_NULL;
 
     if (mode != WIFI_MODE_STATION)
@@ -169,16 +171,14 @@ static uint8_t colink_factory_test_get_mode(void)
 
             if(!strncmp(info->ssid, test_ssid1, strlen(test_ssid1)))
             {
-                test_evt |= COLINK_MDEV_TEST1;
-                if(info->rssi < -75)
-                    test_evt |= COLINK_MDEV_TEST1_RSSI_LOW;
+                if(info->rssi >= -55)
+                    test_evt |= COLINK_MDEV_TEST1;
             }
 
             if(!strncmp(info->ssid, test_ssid2, strlen(test_ssid2)))
             {
-                test_evt |= COLINK_MDEV_TEST2;
-                if(info->rssi < -75)
-                    test_evt |= COLINK_MDEV_TEST2_RSSI_LOW;
+                if(info->rssi >= -55)
+                    test_evt |= COLINK_MDEV_TEST2;
             }
         }
         wifi_manager_ap_list_update_enable(LN_TRUE);
@@ -290,56 +290,16 @@ static int colink_mdev_test_check(void)
     if (ln_kv_has_key(DEVICE_CONFIG_PARA))
         return 0;
 
-    if (ln_kv_has_key(DEVICE_COLINK_MDEV_CONFIG))
-    {
-        ln_kv_get((const char *)DEVICE_COLINK_MDEV_CONFIG, (void *)(&g_mdev_cfg), sizeof(g_mdev_cfg), &r_len);
-    }
-
     mdev_mode = colink_factory_test_get_mode();
     if(mdev_mode)
     {
-        /*if(mdev_mode & COLINK_MDEV_TEST_RSSI_LOW) {
-            colink_light_msg_send(COLINK_LIGHT_MSG_FACTORY_RSSI_LOW, NULL, 0);
-            return 0;
-        }*/
-
-        if((mdev_mode & COLINK_MDEV_TEST1) && !g_mdev_cfg.process1_finished) {
+        if((mdev_mode & COLINK_MDEV_TEST1) ) {
             LOG(LOG_LVL_INFO, "COLINK_MDEV_TEST1...\r\n");
-            if(mdev_mode & COLINK_MDEV_TEST1_RSSI_LOW)
-            {
-#ifdef COLINK_LIGHT
-                colink_light_msg_send(COLINK_LIGHT_MSG_FACTORY_RSSI_LOW, NULL, 0);
-#endif
-            }
-            else
-            {
-                if (OS_OK != OS_TimerCreate(&g_colink_mdev_timer, OS_TIMER_PERIODIC, colink_mdev_tmr_cb, NULL, 1000)) {
-                    //Log_e("OS_TimerCreate fail!");
-                    while(1);
-                }
-                #ifdef COLINK_LIGHT
-                if(g_mdev_cfg.age_test_en) {
-                    LOG(LOG_LVL_INFO, "age_test_en...\r\n");
-                    colink_light_msg_send(COLINK_LIGHT_MSG_FACTORY_AGE_CONTINUE, NULL, 0);
-                } else {
-                    g_mdev_cfg.age_test_timer = 0;
-                    colink_light_msg_send(COLINK_LIGHT_MSG_FACTORY_PROCESS1_AND_AGE, NULL, 0);
-                }
-                #endif
-                OS_TimerStart(&g_colink_mdev_timer);
-            }
-        } else if((mdev_mode & COLINK_MDEV_TEST2) && g_mdev_cfg.process1_finished) {
-            LOG(LOG_LVL_INFO, "COLINK_MDEV_TEST2...\r\n");
-            #ifdef COLINK_LIGHT
-            if(mdev_mode & COLINK_MDEV_TEST2_RSSI_LOW)
-                colink_light_msg_send(COLINK_LIGHT_MSG_FACTORY_RSSI_LOW, NULL, 0);
-            else
-                colink_light_msg_send(COLINK_LIGHT_MSG_FACTORY_PROCESS2, NULL, 0);
-            #endif
-        } else {
-            return 0;
-        }
 
+        } else if((mdev_mode & COLINK_MDEV_TEST2)) {
+            LOG(LOG_LVL_INFO, "COLINK_MDEV_TEST2...\r\n");
+        }
+        colink_factory_bl0937_verify();
         return 1;
     }
     return 0;
@@ -367,10 +327,10 @@ static int colink_factory_check_enter(void)
             return 0;
     }
 
-    //OS_MsDelay(50);
-    //if(colink_mdev_test_check())
-        //p_fact->enable = 1;
-
+    OS_MsDelay(50);
+    if(!p_fact->enable && colink_mdev_test_check()) {
+        p_fact->enable = 1;
+    }
     if(!p_fact->enable)
         p_fact->normal_mode = 1;
     return 0;
@@ -432,9 +392,7 @@ static int colink_factory_test_init(void)
     p_fact->enable = 1;
 
     p_fact->thread = ln_at_task_create("colinkFactTst", colink_factory_test_task,  NULL, OS_PRIORITY_BELOW_NORMAL, 1024*3);
-#ifdef COLINK_LIGHT
-    colink_light_msg_send(COLINK_LIGHT_MSG_FACTORY_ENTER, NULL, 0);
-#endif
+
     colink_light_set_mode(COLINK_LIGHT_MODE_FACTORY);
 
     for(int i=0;i<3;i++) {
@@ -444,6 +402,65 @@ static int colink_factory_test_init(void)
 
     return 0;
 }
+
+static int colink_factory_bl0937_verify(void)
+{
+    bool result = true;
+
+#if 1
+    for(int i=0;i< 3;i++) {
+        if(bl0937_ratio_check()) {
+            LOG(LOG_LVL_INFO, "bl0937 verify retry...\r\n");
+            OS_Delay(1);
+            continue;
+        }
+        result = true;
+        for(int j=0;j< 3;j++) {
+            float current = bl0937_getCurrent(); //(ma)
+            float voltage = bl0937_getVoltage() / 1000.0; //(V)
+            float power   = bl0937_getActivePower() / 1000.0; //(W)
+
+            if(current > 510 || current < 274)
+                result = false;
+            if(voltage > 286 || voltage < 154)
+                result = false;
+            if(current > 510 || current < 274)
+                result = false;
+
+            if(j < 2)
+                OS_Delay(1);
+        }
+        LOG(LOG_LVL_INFO, "bl0937 verify result=%d\r\n", result);
+        if(result) {
+            bl0937_ratio_t ratio;
+            bl0937_ratio_get(&ratio);
+            ln_kv_set((const char *)DEVICE_COLINK_BL_RATIO, (void *)&ratio, sizeof(ratio));
+            return 0;
+        }
+    }
+#else
+    for(int j=0;j< 3;j++) {
+        float current = bl0937_getCurrent(); //(ma)
+        float voltage = bl0937_getVoltage() / 1000.0; //(V)
+        float power   = bl0937_getActivePower() / 1000.0; //(W)
+
+        if(current > 510 || current < 274)
+            result = false;
+        if(voltage > 286 || voltage < 154)
+            result = false;
+        if(current > 510 || current < 274)
+            result = false;
+
+        if(j < 2)
+            OS_Delay(1);
+    }
+    if(result)
+        return 0;
+#endif
+
+    return -1;
+}
+
 
 static int colink_factory_test_deinit(void)
 {

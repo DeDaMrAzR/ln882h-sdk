@@ -53,6 +53,7 @@ typedef struct {
     uint32_t tmr_tick;
     uint32_t ui_active_start;
     int      ui_active;
+    int      ui_active_change;
 
     colink_energy_alarm_t alarm;
     colink_energy_info_t  info;
@@ -67,9 +68,7 @@ typedef struct {
     float    record_energy;//单位Wh
 
     uint64_t accrue_power;
-
     uint32_t day_work_time;//单位s
-    //float change_consum;//单位Wh
     float    day_energy;//单位Wh
 } colink_energy_env_t;
 

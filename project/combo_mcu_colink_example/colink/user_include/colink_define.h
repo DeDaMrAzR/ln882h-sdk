@@ -81,6 +81,8 @@ typedef enum
 #define DEVICE_COLINK_TIMR_NUM  		("kv_device_colink_timer_num")
 #define DEVICE_COLINK_PLUG_STATUS  	    ("kv_device_colink_plug_status")
 #define DEVICE_COLINK_MENERGY_ALARM     ("kv_device_colink_energy_alarm")
+#define DEVICE_COLINK_BL_RATIO          ("kv_device_colink_bl_ratio")
+
 //#define DEVICE_COLINK_TIME_ZONE         ("kv_device_colink_time_zone")
 //#define DEVICE_COLINK_LED_ONLINE        ("kv_device_colink_led_Online")
 #define DEVICE_COLINK_MCU_CFG           ("kv_device_colink_mcu_cfg")

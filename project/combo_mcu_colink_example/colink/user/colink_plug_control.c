@@ -3,6 +3,7 @@
 #include "colink_lan.h"
 #include "colink_network.h"
 #include "colink_profile.h"
+#include "colink_energy.h"
 
 #include "osal/osal.h"
 #include "utils/debug/log.h"
@@ -80,7 +81,7 @@ static void colink_plug_pluse_tmr_cb(void *arg)
 {
     //struct tm *p;
     static uint32_t old_local_timep = 0;
-    uint32_t local_timep = get_colink_mcu_handle()->timep;
+    uint32_t local_timep = get_colink_mcu_handle()->get_timep();
     COLINK_PLUG_DRIVER_ADAPTER *p_plug_drv = colink_plug_get_info();
     bool need_update = false;
     uint8_t half_sec = 0;
@@ -158,7 +159,7 @@ static void colink_plug_ctl_task_entry(void *params)
                             if(p_plug_drv->state[i].pluse_en) {
                                 if(p_plug_drv->state[i].pluse_switch != on_off[i]) {
                                     //if(!p_plug_drv->state[i].pluse_start)
-                                    p_plug_drv->state[i].pluse_start = get_colink_mcu_handle()->timep;
+                                    p_plug_drv->state[i].pluse_start = get_colink_mcu_handle()->get_timep();
                                 } else {
                                     p_plug_drv->state[i].pluse_start = 0;
                                 }

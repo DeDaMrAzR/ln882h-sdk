@@ -19,10 +19,17 @@
 #include "hal/hal_adv_timer.h"
 #include "usr_ctrl.h"
 
-#define BL_VOLTAGE_RATIO    (118189800)
-#define BL_CURRENT_RATIO    (11004960)
+#define BL_VOLTAGE_RATIO    (127254400)
+#define BL_CURRENT_RATIO    (3476000)
 #define BL_POWER_RATIO      (1289224560)
 #define BL_ENERGY_RATIO     (2800)
+
+static uint64_t _bl_voltage_ratio   = BL_VOLTAGE_RATIO;
+static uint64_t _bl_current_ratio   = BL_CURRENT_RATIO;
+static uint64_t _bl_power_ratio     = BL_POWER_RATIO;
+static uint64_t _bl_engery_ratio    = BL_ENERGY_RATIO;
+
+
 
 uint8_t _cf_pin;
 uint8_t _cf1_pin;
@@ -160,7 +167,7 @@ int bl0937_getCurrent(void)
         _current_pulse_width = 0;
     }
 
-    _current = (_current_pulse_width > 0) ? (BL_CURRENT_RATIO / _current_pulse_width)  : 0;
+    _current = (_current_pulse_width > 0) ? (_bl_current_ratio / _current_pulse_width)  : 0;
     //_current = 385;//TODO:test code//mA
     Log_i("c: %d ma, _c_width: %llu", _current, _current_pulse_width);
     return _current;
@@ -168,7 +175,7 @@ int bl0937_getCurrent(void)
 
 int bl0937_getVoltage(void)
 {
-    _voltage = (_voltage_pulse_width > 0) ? (BL_VOLTAGE_RATIO / _voltage_pulse_width) : 0;
+    _voltage = (_voltage_pulse_width > 0) ? (_bl_voltage_ratio / _voltage_pulse_width) : 0;
     //_voltage = 221160;//TODO:test code//220V unit:0.1V
     Log_i("v: %d mv, _v_width: %llu", _voltage, _voltage_pulse_width);
     return _voltage;
@@ -177,8 +184,8 @@ int bl0937_getVoltage(void)
 uint64_t bl0937_getEnergy(void)
 {
     //_pulse_count += 354000; //TODO:test code
-    Log_i("e: %llu mw/h, _p_width: %llu", _pulse_count / BL_ENERGY_RATIO, _pulse_count);
-    return _pulse_count > 0 ? _pulse_count / BL_ENERGY_RATIO : 0;
+    Log_i("e: %llu mw/h, _p_width: %llu", _pulse_count / _bl_engery_ratio, _pulse_count);
+    return _pulse_count > 0 ? _pulse_count / _bl_engery_ratio : 0;
 }
 
 static void bubble_sort(uint32_t arr[], uint32_t n)
@@ -203,7 +210,7 @@ int bl0937_getActivePower(void)
     static uint32_t p_out[5] = {0};
 
     bl0937_checkCFSignal();
-    _power = (_power_pulse_width > 0) ? (BL_POWER_RATIO / _power_pulse_width) : 0;
+    _power = (_power_pulse_width > 0) ? (_bl_power_ratio / _power_pulse_width) : 0;
 
     p_in[0] = p_in[1];
     p_in[1] = p_in[2];
@@ -222,7 +229,36 @@ int bl0937_getActivePower(void)
 
 void bl0937_resetEnergy(unsigned int energy)
 {
-    _pulse_count = energy > 0 ? energy * BL_ENERGY_RATIO : 0;
+    _pulse_count = energy > 0 ? energy * _bl_engery_ratio : 0;
+}
+
+void bl0937_ratio_set(bl0937_ratio_t ratio)
+{
+    _bl_voltage_ratio   = ratio._v_ratio;
+    _bl_current_ratio   = ratio._c_ratio;
+    _bl_power_ratio     = ratio._p_ratio;
+    _bl_engery_ratio    = ratio._e_ratio;
+}
+
+void bl0937_ratio_get(bl0937_ratio_t *ratio)
+{
+    ratio->_v_ratio = _bl_voltage_ratio;
+    ratio->_c_ratio = _bl_current_ratio;
+    ratio->_p_ratio = _bl_power_ratio;
+    ratio->_e_ratio = _bl_engery_ratio;
+}
+
+//电量校准过程中，稳压源参数： 220V±3V 392mA±15mA 87W±2W
+int bl0937_ratio_check(void)
+{
+    if(!_pulse_count || !_current_pulse_width || !_voltage_pulse_width || !_power_pulse_width)
+        return -1;
+
+    _bl_voltage_ratio = 392*_current_pulse_width;
+    _bl_current_ratio = 220*1000*_voltage_pulse_width;
+    _bl_power_ratio   = 87*1000*_power_pulse_width;
+
+    return 0;
 }
 
 #endif

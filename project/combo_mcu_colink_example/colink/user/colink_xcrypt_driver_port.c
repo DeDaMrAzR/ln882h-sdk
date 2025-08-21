@@ -122,16 +122,16 @@ static void ln_aes_cbc_pkcs7_128_encrypt(uint8_t *_src, uint8_t *iv, uint8_t* _k
 
     char *pSrc = (char *)_src;
     Log_t("src:%s", _src);
-    Log_i("Src len  = %d ",strlen(pSrc));
+    Log_d("Src len  = %d ",strlen(pSrc));
     mbedtls_cipher_update(&ctx, _src, strlen(pSrc), cipher, &olen);
-    Log_i("first olen = %d", olen);
+    Log_d("first olen = %d", olen);
 
     int inlen = olen;
     mbedtls_cipher_finish(&ctx, cipher + olen, &olen);
     inlen += olen;
 
-    Log_i("second olen = %d", olen);
-    Log_i("inlen = %d", inlen);
+    Log_d("second olen = %d", olen);
+    Log_d("inlen = %d", inlen);
     hexdump(LOG_LVL_TRACE, "[CBC_ENCRYPT]", (void *)cipher, inlen);
     mbedtls_cipher_free(&ctx);
 
@@ -162,10 +162,10 @@ static void ln_aes_cbc_pkcs7_128_decrypt(uint8_t *_src, uint8_t *iv, uint8_t* _k
 
     int cipherLen = olen;
     mbedtls_cipher_update(&ctx, cipher, cipherLen, _dst, &olen);
-    Log_i("total_len:%d",olen);
+    Log_d("total_len:%d",olen);
     size_t total_len = olen;
     mbedtls_cipher_finish(&ctx, _dst + olen, &olen);
-    Log_i("total_len:%d",olen);
+    Log_d("total_len:%d",olen);
     total_len += olen;
     _dst[total_len] = 0;
     Log_d("total_len:%d,%d,%d", cipherLen, olen, total_len);

@@ -19,6 +19,15 @@ typedef enum {
     MODE_VOLTAGE
 } bl0937_mode_t;
 
+// CF1 mode
+typedef struct {
+    uint64_t _v_ratio;
+    uint64_t _c_ratio;
+    uint64_t _p_ratio;
+    uint64_t _e_ratio;
+} bl0937_ratio_t;
+
+
 int bl0937_getCurrent(void);
 int bl0937_getVoltage(void);
 int bl0937_getActivePower(void);
@@ -26,4 +35,8 @@ uint64_t bl0937_getEnergy(void);
 void bl0937_resetEnergy(unsigned int energy);
 void bl0937_init(uint8_t cf_pin, uint8_t cf1_pin, uint8_t sel_pin, uint8_t mode);
 void bl0937_timestamp_us_init(void);
+void bl0937_ratio_set(bl0937_ratio_t ratio);
+void bl0937_ratio_get(bl0937_ratio_t *ratio);
+int bl0937_ratio_check(void);
+
 #endif

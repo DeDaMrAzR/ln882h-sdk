@@ -19,7 +19,7 @@
 #include "usr_ctrl.h"
 #include <time.h>
 
-#define COLINK_ENERGY_READ_PERIODIC             (5000)
+#define COLINK_ENERGY_READ_PERIODIC             (3000)
 #define COLINK_ENERGY_FLASH_UPD_PERIODIC        (30*60/(COLINK_ENERGY_READ_PERIODIC/1000))
 
 typedef struct
@@ -131,6 +131,18 @@ static uint8_t colink_check_store(void)
     return type;
 }
 
+static void colink_energy_reset_today(void)
+{
+    s_energy_cache.history_energy[0] = 0;
+    s_energy_cache.day_energy = 0;
+    s_energy_cache.day_work_time = 0;
+
+    s_colinkEnergyEnv.day_energy = 0;
+    s_colinkEnergyEnv.day_work_time = 0;
+    s_colinkEnergyEnv.accrue_power   = 0;
+    bl0937_resetEnergy(0);
+}
+
 static int8_t colink_energy_store_record(void)
 {
     uint32_t offset = 0;
@@ -149,10 +161,7 @@ static int8_t colink_energy_store_record(void)
     s_energy_cache.day_work_time        = s_colinkEnergyEnv.day_work_time;
 
     //记录时间，掉电或者是断网时，根据这个更新每日电量历史记录
-    if(get_colink_mcu_handle()->get_timep())
-        s_energy_cache.net_timep = get_colink_mcu_handle()->get_timep();
-
-    //s_energy_cache.loc_timep            = s_energy_cache.net_timep ? s_energy_cache.net_timep : s_colinkEnergyEnv.tmr_tick;
+    s_energy_cache.net_timep = get_colink_mcu_handle()->get_timep();
 
     offset = LIIGHT_ENERGY_FLASH_SECT1 + flash_energy_sector_index*LIGHT_SECTOR_SIZE_4KB;
 
@@ -177,14 +186,14 @@ static int8_t colink_energy_store_record(void)
         //将今天的历史数据放到数组最前面
         for(int i=1;i<COLINK_ENERGY_HOSTORY_H186DAYS;i++)
             s_energy_cache.history_energy[COLINK_ENERGY_HOSTORY_H186DAYS-i] = s_energy_cache.history_energy[COLINK_ENERGY_HOSTORY_H186DAYS-i-1];
-        s_energy_cache.history_energy[0] = 0;
-        s_energy_cache.day_energy = 0;
         if(s_energy_cache.history_count < COLINK_ENERGY_HOSTORY_H186DAYS)
             s_energy_cache.history_count ++;
 
+        colink_energy_reset_today();
+
         Log_i("sector idx %d, history num %d", flash_energy_sector_index, s_energy_cache.history_count);
 
-        s_energy_cache.magic            = FLASH_MAGIC_NOW;
+        s_energy_cache.magic = FLASH_MAGIC_NOW;
         hal_flash_erase(offset, LIGHT_SECTOR_SIZE_4KB);
         hal_flash_program(offset, FLASH_ENERGY_DATA_LEN, (uint8_t *)&s_energy_cache);
     }
@@ -198,12 +207,16 @@ static int8_t colink_energy_history_record_upd(void)
 {
     uint32_t day_offset = 0;
     uint32_t addr_offset = 0;
+    uint32_t utc_timep = get_colink_mcu_handle()->get_timep();
 
     Log_i("sector idx %d",flash_energy_sector_index);
 
+    if(!utc_timep || utc_timep < s_energy_cache.net_timep)
+        return -1;
+
     //计算这次联网与上次记录的天数间隔，将历史记录往后偏移
     if(s_energy_cache.net_timep)
-        day_offset = (get_colink_mcu_handle()->get_timep() - s_energy_cache.net_timep)/(60*60*24);
+        day_offset = (utc_timep - s_energy_cache.net_timep)/(60*60*24);
 
     if(!day_offset)
         return -1;
@@ -217,12 +230,14 @@ static int8_t colink_energy_history_record_upd(void)
     for(int i=day_offset;i<COLINK_ENERGY_HOSTORY_H186DAYS;i++)
         s_energy_cache.history_energy[COLINK_ENERGY_HOSTORY_H186DAYS-i] = s_energy_cache.history_energy[COLINK_ENERGY_HOSTORY_H186DAYS-i-1];
     memset(s_energy_cache.history_energy, 0, sizeof(float)*day_offset);
-    s_energy_cache.history_energy[0]    = s_colinkEnergyEnv.day_energy;
+    //s_energy_cache.history_energy[0]    = s_colinkEnergyEnv.day_energy;
 
     s_energy_cache.net_timep = get_colink_mcu_handle()->get_timep();
     s_energy_cache.history_count += day_offset;
     if(s_energy_cache.history_count > COLINK_ENERGY_HOSTORY_H186DAYS)
         s_energy_cache.history_count = COLINK_ENERGY_HOSTORY_H186DAYS;
+
+    colink_energy_reset_today();
 
     Log_i("sector idx %d, history num %d", flash_energy_sector_index, s_energy_cache.history_count);
 
@@ -310,6 +325,11 @@ static int colink_energy_status_update(float pp, float pv, float pc, uint64_t pw
     if(pp >= 2.5)
         s_colinkEnergyEnv.day_work_time += COLINK_ENERGY_READ_PERIODIC/1000;
 
+    if(s_colinkEnergyEnv.ui_active_change) {
+        s_colinkEnergyEnv.ui_active_change = 0;
+        status_change  = true;
+    }
+
     LOG(LOG_LVL_INFO, "detla energy=%f\r\n", delta_power);
     LOG(LOG_LVL_INFO, "day_work_time=%d,day_consum=%.2f\r\n", s_colinkEnergyEnv.day_work_time, s_colinkEnergyEnv.day_energy);
     LOG(LOG_LVL_INFO, "record_en=%d,record_energy=%.2f\r\n", s_colinkEnergyEnv.record_en, s_colinkEnergyEnv.record_energy);
@@ -317,7 +337,6 @@ static int colink_energy_status_update(float pp, float pv, float pc, uint64_t pw
 
     return status_change;
 }
-
 
 static void colink_energy_tmr_cb(void *arg)
 {
@@ -331,6 +350,7 @@ static void colink_energy_tmr_cb(void *arg)
     {
         uint32_t loc_timep = utc_timep;
         p = localtime(&loc_timep);
+        Log_i("energy_tmr_cb: %d-%d-%d/%d:%d:%d",p->tm_year,p->tm_mon,p->tm_mday,p->tm_hour,p->tm_min,p->tm_sec);
 
         //首次获取时间戳之后，校准历史记录，防止中间断电很长时间，历史记录错误
         if(!s_colinkEnergyEnv.flash_history_check) {
@@ -349,6 +369,18 @@ static void colink_energy_tmr_cb(void *arg)
             if(COLINK_HISTORY_UPD_FINISH == s_colinkEnergyEnv.flash_history_upd_state)
                 s_colinkEnergyEnv.flash_history_upd_state = COLINK_HISTORY_UPD_IDLE;
         }
+
+        Log_i("energy_tmr_cb: %d-%d-%d",utc_timep, s_colinkEnergyEnv.ui_active, s_colinkEnergyEnv.ui_active_start);
+
+        //联网之后初始化一次值
+        if(!s_colinkEnergyEnv.ui_active && !s_colinkEnergyEnv.ui_active_start) {
+            s_colinkEnergyEnv.ui_active = 65;
+            s_colinkEnergyEnv.ui_active_start = utc_timep;
+        }
+
+        if(s_colinkEnergyEnv.ui_active \
+                    && utc_timep-s_colinkEnergyEnv.ui_active_start > s_colinkEnergyEnv.ui_active)
+            s_colinkEnergyEnv.ui_active = 0;
     }
     else //未联网时，每24小时更新历史电量
     {
@@ -361,11 +393,6 @@ static void colink_energy_tmr_cb(void *arg)
     }
 
     colink_energy_msg_send(COLINK_ENERGY_MSG_UPDATE, NULL, 0);
-
-    if(s_colinkEnergyEnv.ui_active \
-                && utc_timep \
-                && utc_timep-s_colinkEnergyEnv.ui_active_start > s_colinkEnergyEnv.ui_active)
-        s_colinkEnergyEnv.ui_active = 0;
 
     //LOG(LOG_LVL_INFO, "Total:%d; Free:%ld;\r\n", OS_HeapSizeGet(), OS_GetFreeHeapSize());
 }
@@ -490,6 +517,13 @@ void colink_energy_init(void)
     else
     {
         memcpy(&s_colinkEnergyEnv.alarm, &s_default_alarm, sizeof(colink_energy_alarm_t));
+    }
+
+    if (ln_kv_has_key(DEVICE_COLINK_BL_RATIO))
+    {
+        bl0937_ratio_t bl_ratio;
+        ln_kv_get((const char *)DEVICE_COLINK_BL_RATIO, (void *)(&bl_ratio), sizeof(bl_ratio), &r_len);
+        bl0937_ratio_set(bl_ratio);
     }
 
     bl0937_timestamp_us_init();
