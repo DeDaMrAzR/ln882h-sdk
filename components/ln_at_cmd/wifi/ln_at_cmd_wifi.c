@@ -692,7 +692,7 @@ static ln_at_err_t _ln_at_parse_cwjap(uint8_t para_num, const char *name)
     cfg.pwd = sta_conn_param.pwd;
     cfg.psk_value = sta_conn_param.psk;
     sysparam_sta_conn_cfg_get(&cfg);
-    if(( memcmp(cfg.ssid ,&conn.ssid[0],strlen(conn.ssid)) == 0) && (memcmp(cfg.pwd, &conn.pwd[0],strlen(conn.pwd)) == 0)){
+    if(( strcmp(cfg.ssid ,&conn.ssid[0]) == 0) && (strcmp(cfg.pwd, &conn.pwd[0]) == 0)){
             use_last_ip_flag = 1;
             conn.psk_value = cfg.psk_value;
     }

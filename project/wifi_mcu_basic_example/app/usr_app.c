@@ -39,7 +39,8 @@ static OS_Thread_t g_temp_cal_thread;
 #endif
 
 static OS_Thread_t g_usr_app_thread;
-
+extern uint32_t use_last_ip_flag;
+sta_conn_param_t  sta_conn_param;
 /* declaration */
 static void wifi_init_ap(void);
 static void wifi_init_sta(void);
@@ -52,7 +53,7 @@ static uint8_t psk_value[40]      = {0x0};
 #define DEFAULT_SSID_PREFIX   "LN_WiFi-"
 char g_softap_ssid[SSID_MAX_LEN]    = DEFAULT_SSID_PREFIX;
 char g_softap_pwd[PASSWORD_MAX_LEN] = "12345678";
-
+void ln_chip_reboot(void);
 wifi_sta_connect_t connect = {
     .ssid    = "TP-LINK_C0DE",
     .pwd     = "12345678",
@@ -106,7 +107,7 @@ static void chip_uuid_generate_mac(uint8_t mac[6])
     mac[4] = (uint8_t)((hash >> 16) & 0xFF);
     mac[5] = (uint8_t)((hash >> 24) & 0xFF);
 }
-
+uint32_t  ssid_no_match_cnt = 0;
 static void wifi_scan_complete_cb(void * arg)
 {
     LN_UNUSED(arg);
@@ -114,7 +115,8 @@ static void wifi_scan_complete_cb(void * arg)
     ln_list_t *list;
     uint8_t node_count = 0;
     ap_info_node_t *pnode;
-
+    wifi_sta_connect_t cfg ={0};
+    uint8_t  ssid_match = 0;
     wifi_manager_ap_list_update_enable(LN_FALSE);
 
     // 1.get ap info list.
@@ -129,8 +131,27 @@ static void wifi_scan_complete_cb(void * arg)
         LOG(LOG_LVL_INFO, "\tCH=%2d,RSSI= %3d,", ap_info->channel, ap_info->rssi);
         LOG(LOG_LVL_INFO, "BSSID:[%02X:%02X:%02X:%02X:%02X:%02X],SSID:\"%s\"\r\n", \
                            mac[0], mac[1], mac[2], mac[3], mac[4], mac[5], ap_info->ssid);
+        cfg.ssid = sta_conn_param.ssid;
+        cfg.pwd = sta_conn_param.pwd;
+        cfg.psk_value = sta_conn_param.psk;        
+        if(0 == sysparam_sta_conn_cfg_get(&cfg)){
+                if(0 == strcmp(cfg.ssid, ap_info->ssid)){
+                    LOG(LOG_LVL_INFO, "match,SSID:\"%s\"\r\n",ap_info->ssid);
+                    ssid_match = 1;
+                    wifi_get_sta_scan_cfg(&scan_cfg);
+                    sysparam_sta_scan_cfg_update(&scan_cfg);
+                    ssid_no_match_cnt = 0;                    
+                }
+        }
     }
-
+    if(ssid_match ==0){
+        LOG(LOG_LVL_INFO, "no macth %d times\r\n",ssid_no_match_cnt+1);
+        ssid_no_match_cnt ++;
+    }
+    if(ssid_no_match_cnt > 10){
+        sysparam_sta_scan_cfg_factory_reset();
+        ln_chip_reboot();
+    }
     wifi_manager_ap_list_update_enable(LN_TRUE);
 }
 
@@ -138,11 +159,13 @@ static void wifi_connect_failed_cb(void * arg)
 {
     wifi_sta_connect_failed_reason_t reason = *(wifi_sta_connect_failed_reason_t*)arg;
     LOG(LOG_LVL_INFO, "############ wifi_connect_failed!, reason = %d, please retry. ############\r\n", reason);
+    use_last_ip_flag = 0;
+    sysparam_sta_scan_cfg_factory_reset(); 
 }
-extern uint32_t use_last_ip_flag;
+
 __STATIC_INLINE__ int sysparam_load(const char *key, void *value_buf, size_t value_buf_size);
 #define KV_SYSPARAM_STA_CONN_CFG            ((const char *)"1_sta_conn_cfg")
-sta_conn_param_t  sta_conn_param;
+
 static void wifi_init_sta(void)
 {
     wifi_sta_connect_t cfg ={0};
