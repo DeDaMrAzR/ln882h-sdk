@@ -110,6 +110,11 @@ led_action_t g_led_mode_factory[] =
     LED_STATE(0, 1100),
 };
 
+led_action_t g_led_mode_verify_fail[] =
+{
+    LED_STATE(0, 2000),
+};
+
 static uint8_t g_led_mode_state = COLINK_LIGHT_MODE_NO_WIFI;
 
 static led_action_config_t g_led_config[COLINK_LIGHT_MODE_MAX] = {
@@ -121,6 +126,7 @@ static led_action_config_t g_led_config[COLINK_LIGHT_MODE_MAX] = {
     {sizeof(g_led_mode_ble_pair)/sizeof(led_action_t), g_led_mode_ble_pair},
     {sizeof(g_led_mode_ap_pair)/sizeof(led_action_t), g_led_mode_ap_pair},
     {sizeof(g_led_mode_factory)/sizeof(led_action_t), g_led_mode_factory},
+    {sizeof(g_led_mode_verify_fail)/sizeof(led_action_t), g_led_mode_verify_fail},
 };
 
 static void colink_light_app_task_entry(void *params)

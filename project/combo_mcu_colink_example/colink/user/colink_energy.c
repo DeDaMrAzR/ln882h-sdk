@@ -259,71 +259,74 @@ int colink_energy_history_reset(void)
     return 0;
 }
 
-static int colink_energy_check_alarm(float pp, float pv, float pc)
+static int colink_energy_check_alarm(float pv, float vv, float cv)
 {
+    uint8_t type = 0;
     if((s_colinkEnergyEnv.alarm.alarm_type & COLINK_ENERGY_ALARM_PV)
-            && (s_colinkEnergyEnv.alarm.alarm_pv[0] > (pp) || s_colinkEnergyEnv.alarm.alarm_pv[1] < pp))
-        return -1;
+            && (s_colinkEnergyEnv.alarm.alarm_pv[0] > (pv) || s_colinkEnergyEnv.alarm.alarm_pv[1] < pv))
+        type |= COLINK_ENERGY_ALARM_PV;
 
     if((s_colinkEnergyEnv.alarm.alarm_type & COLINK_ENERGY_ALARM_VV)
-            && (s_colinkEnergyEnv.alarm.alarm_vv[0] > (pv) || s_colinkEnergyEnv.alarm.alarm_vv[1] < (pv)))
-        return -1;
+            && (s_colinkEnergyEnv.alarm.alarm_vv[0] > (vv) || s_colinkEnergyEnv.alarm.alarm_vv[1] < (vv)))
+        type |= COLINK_ENERGY_ALARM_VV;
 
     if((s_colinkEnergyEnv.alarm.alarm_type & COLINK_ENERGY_ALARM_CV)
-            && (s_colinkEnergyEnv.alarm.alarm_cv[0] > (pc) || s_colinkEnergyEnv.alarm.alarm_cv[1] < (pc)))
-        return -1;
+            && (s_colinkEnergyEnv.alarm.alarm_cv[0] > (cv) || s_colinkEnergyEnv.alarm.alarm_cv[1] < (cv)))
+        type |= COLINK_ENERGY_ALARM_CV;
 
-    return 0;
+    s_colinkEnergyEnv.alarm_trigger = type;
+    return type;
 }
 
-static int colink_energy_status_update(float pp, float pv, float pc, uint64_t pw)
+static int colink_energy_status_update(float pv, float vv, float cv, uint64_t ev)
 {
     bool status_change = false;
     float delta = 0;
     float delta_power = 0;
 
-    if(pp <= 2.5)
-        pp = 0;
+    if(pv <= 2.5)
+        pv = 0;
     //校验功率变化，大于1W需要上报
-    if(s_colinkEnergyEnv.info.p_val >= pp)
-        delta = s_colinkEnergyEnv.info.p_val - pp;
+    if(s_colinkEnergyEnv.info.p_val >= pv)
+        delta = s_colinkEnergyEnv.info.p_val - pv;
     else
-        delta = pp - s_colinkEnergyEnv.info.p_val;
+        delta = pv - s_colinkEnergyEnv.info.p_val;
     if(delta >= 1) {//1000 mW
         status_change = true;
-        s_colinkEnergyEnv.info.p_val = pp;
+        s_colinkEnergyEnv.info.p_val = pv;
     }
+    //功率大于等于1w才被认为是有效工作
+    if(pv >= 2.5)
+        s_colinkEnergyEnv.day_work_time += COLINK_ENERGY_READ_PERIODIC/1000;
+
     //校验电压变化，大于5V需要上报
-    if(s_colinkEnergyEnv.info.v_val >= pv)
-        delta = s_colinkEnergyEnv.info.v_val - pv;
+    if(s_colinkEnergyEnv.info.v_val >= vv)
+        delta = s_colinkEnergyEnv.info.v_val - vv;
     else
-        delta = pv - s_colinkEnergyEnv.info.v_val;
+        delta = vv - s_colinkEnergyEnv.info.v_val;
     if(delta >= 5 || 0 == s_colinkEnergyEnv.info.v_val) {//5000 mV
         status_change = true;
-        s_colinkEnergyEnv.info.v_val = pv;
+        s_colinkEnergyEnv.info.v_val = vv;
     }
+
     //校验电流变化，大于0.03A需要上报
-    if(s_colinkEnergyEnv.info.c_val >= pc)
-        delta = s_colinkEnergyEnv.info.c_val - pc;
+    if(s_colinkEnergyEnv.info.c_val >= cv)
+        delta = s_colinkEnergyEnv.info.c_val - cv;
     else
-        delta = pc - s_colinkEnergyEnv.info.c_val;
+        delta = cv - s_colinkEnergyEnv.info.c_val;
     if(delta >= 0.03 || 0 == s_colinkEnergyEnv.info.c_val) { //30 mA
         status_change = true;
-        s_colinkEnergyEnv.info.c_val = pc;
+        s_colinkEnergyEnv.info.c_val = cv;
     }
 
     //校验电量变化，大于0.01kWh需要上报
-    delta_power =  (float)((pw - s_colinkEnergyEnv.accrue_power) / 1000.0);
+    delta_power =  (float)((ev - s_colinkEnergyEnv.accrue_power) / 1000.0);
     if(delta_power >= 0.01) {
-        s_colinkEnergyEnv.accrue_power = pw;
+        s_colinkEnergyEnv.accrue_power = ev;
         s_colinkEnergyEnv.day_energy += delta_power;
         if(s_colinkEnergyEnv.record_en)
             s_colinkEnergyEnv.record_energy += delta_power;
     }
-
-    //功率大于等于1w才被认为是有效工作
-    if(pp >= 2.5)
-        s_colinkEnergyEnv.day_work_time += COLINK_ENERGY_READ_PERIODIC/1000;
 
     if(s_colinkEnergyEnv.ui_active_change) {
         s_colinkEnergyEnv.ui_active_change = 0;
@@ -392,7 +395,8 @@ static void colink_energy_tmr_cb(void *arg)
             s_colinkEnergyEnv.flash_history_upd_state = COLINK_HISTORY_UPD_IDLE;
     }
 
-    colink_energy_msg_send(COLINK_ENERGY_MSG_UPDATE, NULL, 0);
+    if(!colinkGetUpgradeState())
+        colink_energy_msg_send(COLINK_ENERGY_MSG_UPDATE, NULL, 0);
 
     //LOG(LOG_LVL_INFO, "Total:%d; Free:%ld;\r\n", OS_HeapSizeGet(), OS_GetFreeHeapSize());
 }

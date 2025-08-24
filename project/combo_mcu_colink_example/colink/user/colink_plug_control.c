@@ -76,7 +76,6 @@ static void colink_plug_pio_init(void)
     }
 }
 
-
 static void colink_plug_pluse_tmr_cb(void *arg)
 {
     //struct tm *p;
@@ -85,7 +84,7 @@ static void colink_plug_pluse_tmr_cb(void *arg)
     COLINK_PLUG_DRIVER_ADAPTER *p_plug_drv = colink_plug_get_info();
     bool need_update = false;
     uint8_t half_sec = 0;
-    uint8_t on_off[MAX_PLUG_OUTLET_NUM] = {0};
+    uint8_t on_off_val[MAX_PLUG_OUTLET_NUM+2] = {0};
     //LOG(LOG_LVL_INFO, "os ticks:%d;\r\n", local_timep);
 
     if(!local_timep)
@@ -97,23 +96,23 @@ static void colink_plug_pluse_tmr_cb(void *arg)
         uint32_t detal_time = local_timep - p_plug_drv->state[i].pluse_start;
         //LOG(LOG_LVL_INFO, "pluse_tmr_cb:%d,%d,%d\r\n", local_timep, p_plug_drv->state[i].pluse_start, detal_time);
         if(p_plug_drv->state[i].pluse_start >= local_timep) {
-            on_off[i] = p_plug_drv->state[i].on_off;
+            on_off_val[i+2] = p_plug_drv->state[i].on_off;
             continue;
         }
         //LOG(LOG_LVL_INFO, "pluse_tmr_cb:%d,%d,%d\r\n", local_timep, p_plug_drv->state[i].pluse_start, detal_time);
         if(p_plug_drv->state[i].pluse_start && ((detal_time*1000+half_sec*500) > p_plug_drv->state[i].pluse_width)) {
             //p_plug_drv->state[i].on_off = p_plug_drv->state[i].pluse_switch;
-            on_off[i] = p_plug_drv->state[i].pluse_switch;
+            on_off_val[i+2] = p_plug_drv->state[i].pluse_switch;
             p_plug_drv->state[i].pluse_start = 0;
             need_update = true;
         } else {
-            on_off[i] = p_plug_drv->state[i].on_off;
+            on_off_val[i+2] = p_plug_drv->state[i].on_off;
         }
     }
 
     if(need_update) {
         LOG(LOG_LVL_INFO, "os ticks:%d;\r\n", local_timep);
-        colink_plug_msg_send(COLINK_PLUG_MSG_ONOFF, on_off, sizeof(on_off));
+        colink_plug_msg_send(COLINK_PLUG_MSG_ONOFF, on_off_val, sizeof(on_off_val));
     }
     old_local_timep = local_timep;
 
@@ -141,6 +140,8 @@ static void colink_plug_ctl_task_entry(void *params)
         }
     }
 
+    //colink_plug_on_off(1, 0);
+
     while(1)
     {
         if(OS_OK == OS_QueueReceive(&s_colinkPlugDrvAdapter.queue, (void *)&msg, OS_WAIT_FOREVER))
@@ -152,7 +153,8 @@ static void colink_plug_ctl_task_entry(void *params)
                 {
                     if(!colinkGetUpgradeState())
                     {
-                        uint8_t *on_off = msg.msg;
+                        uint16_t type = *((uint16_t *)msg.msg);
+                        uint8_t *on_off = &msg.msg[2];
                         for(int i=0;i<PLUG_OUTLET_NUM;i++) {
                             colink_plug_on_off(on_off[i], i);
                             //启动点动功能
@@ -172,11 +174,13 @@ static void colink_plug_ctl_task_entry(void *params)
                         if(DEVICE_ONLINE == colinkGetNetStatus())
                         {
                             char *switches = NULL;
+                            p_plug_drv->plug_trg_type =  type;
                             colink_cmd_json_packet("switches", &switches);
                             if(switches) {
                                 colinkSendUpdate(switches);
                                 OS_Free(switches);
                             }
+                            p_plug_drv->plug_trg_type =  0;
                             ln_mdns_update_plug();
                         }
                     }

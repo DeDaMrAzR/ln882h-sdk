@@ -21,6 +21,26 @@ enum {
     COLINK_PLUG_STARTUP_UNKOWN,
 };
 
+enum {
+    COLINK_PLUG_TRIGGER_NULL = 0,
+
+    COLINK_PLUG_TRIGGER_KEY = 2,
+
+    COLINK_PLUG_TRIGGER_STARTUP = 6,
+    COLINK_PLUG_TRIGGER_PLUSES,
+
+    COLINK_PLUG_TRIGGER_TIMER = 9,
+    COLINK_PLUG_TRIGGER_NET,
+    COLINK_PLUG_TRIGGER_LAN,
+
+    COLINK_PLUG_TRIGGER_ALARM_THD_H = 24,
+    COLINK_PLUG_TRIGGER_ALARM_THD_L,
+    COLINK_PLUG_TRIGGER_ALARM_MAX,
+    COLINK_PLUG_TRIGGER_ALARM_MIN,
+
+    COLINK_PLUG_TRIGGER_TYPE_MAX,
+};
+
 typedef struct {
     uint8_t on_off;
     uint8_t startup;
@@ -41,6 +61,7 @@ typedef struct {
     OS_Queue_t queue;
     OS_Timer_t timer;
     uint8_t max_outlet;
+    uint16_t plug_trg_type;
     usrPlugState state[MAX_PLUG_OUTLET_NUM];
 } COLINK_PLUG_DRIVER_ADAPTER;
 

@@ -160,7 +160,7 @@ static void colinkSendUTCRequestCB(int32_t error_code, char utc_str[])
 	}
 	
 	Log_i("UTC: %s", utc_str);
-	get_colink_mcu_handle()->updat_timep(utc_str);
+	//get_colink_mcu_handle()->updat_timep(utc_str);
 }
 
 static void colinkSendQueryCB(int32_t error_code, char *params)

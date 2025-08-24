@@ -20,8 +20,8 @@
 #include "usr_ctrl.h"
 
 #define BL_VOLTAGE_RATIO    (127254400)
-#define BL_CURRENT_RATIO    (3476000)
-#define BL_POWER_RATIO      (1289224560)
+#define BL_CURRENT_RATIO    (11642025)
+#define BL_POWER_RATIO      (1394088000)
 #define BL_ENERGY_RATIO     (2800)
 
 static uint64_t _bl_voltage_ratio   = BL_VOLTAGE_RATIO;
@@ -254,7 +254,7 @@ int bl0937_ratio_check(void)
     if(!_pulse_count || !_current_pulse_width || !_voltage_pulse_width || !_power_pulse_width)
         return -1;
 
-    _bl_voltage_ratio = 392*_current_pulse_width;
+    _bl_voltage_ratio = 395*_current_pulse_width;
     _bl_current_ratio = 220*1000*_voltage_pulse_width;
     _bl_power_ratio   = 87*1000*_power_pulse_width;
 

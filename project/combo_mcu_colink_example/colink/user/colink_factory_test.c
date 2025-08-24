@@ -16,6 +16,7 @@
 #include "colink_light_control.h"
 #include "colink_define.h"
 #include "colink_wifi_driver_port.h"
+#include "colink_plug_control.h"
 
 
 #define DEFAULT_SCAN_TIMES       (3)
@@ -294,13 +295,17 @@ static int colink_mdev_test_check(void)
     if(mdev_mode)
     {
         if((mdev_mode & COLINK_MDEV_TEST1) ) {
-            LOG(LOG_LVL_INFO, "COLINK_MDEV_TEST1...\r\n");
-
-        } else if((mdev_mode & COLINK_MDEV_TEST2)) {
-            LOG(LOG_LVL_INFO, "COLINK_MDEV_TEST2...\r\n");
+            if (!ln_kv_has_key(DEVICE_COLINK_BL_RATIO)) {
+                LOG(LOG_LVL_INFO, "COLINK_MDEV_TEST1...\r\n");
+                colink_factory_bl0937_verify();
+                return 1;
+            }
         }
-        colink_factory_bl0937_verify();
-        return 1;
+        if((mdev_mode & COLINK_MDEV_TEST2)) {
+            LOG(LOG_LVL_INFO, "COLINK_MDEV_TEST2...\r\n");
+            colink_factory_bl0937_verify();
+            return 1;
+        }
     }
     return 0;
 }
@@ -403,42 +408,10 @@ static int colink_factory_test_init(void)
     return 0;
 }
 
-static int colink_factory_bl0937_verify(void)
+static int colink_factory_bl0937_check_val(void)
 {
     bool result = true;
 
-#if 1
-    for(int i=0;i< 3;i++) {
-        if(bl0937_ratio_check()) {
-            LOG(LOG_LVL_INFO, "bl0937 verify retry...\r\n");
-            OS_Delay(1);
-            continue;
-        }
-        result = true;
-        for(int j=0;j< 3;j++) {
-            float current = bl0937_getCurrent(); //(ma)
-            float voltage = bl0937_getVoltage() / 1000.0; //(V)
-            float power   = bl0937_getActivePower() / 1000.0; //(W)
-
-            if(current > 510 || current < 274)
-                result = false;
-            if(voltage > 286 || voltage < 154)
-                result = false;
-            if(current > 510 || current < 274)
-                result = false;
-
-            if(j < 2)
-                OS_Delay(1);
-        }
-        LOG(LOG_LVL_INFO, "bl0937 verify result=%d\r\n", result);
-        if(result) {
-            bl0937_ratio_t ratio;
-            bl0937_ratio_get(&ratio);
-            ln_kv_set((const char *)DEVICE_COLINK_BL_RATIO, (void *)&ratio, sizeof(ratio));
-            return 0;
-        }
-    }
-#else
     for(int j=0;j< 3;j++) {
         float current = bl0937_getCurrent(); //(ma)
         float voltage = bl0937_getVoltage() / 1000.0; //(V)
@@ -448,17 +421,61 @@ static int colink_factory_bl0937_verify(void)
             result = false;
         if(voltage > 286 || voltage < 154)
             result = false;
-        if(current > 510 || current < 274)
+        if(power > 102 || power < 72)
             result = false;
 
         if(j < 2)
-            OS_Delay(1);
+            OS_MsDelay(500);
     }
-    if(result)
-        return 0;
+    return result;
+}
+static int colink_factory_bl0937_verify(void)
+{
+    bool result = true;
+    uint8_t on[6]={0,0,1,1,1,1};
+    uint8_t off[6]={0,0,0,0,0,0};
+
+    colink_plug_msg_send(COLINK_PLUG_MSG_ONOFF, on, MAX_PLUG_OUTLET_NUM+2);
+    colink_light_set_mode(COLINK_LIGHT_MODE_NO_SERVER);
+
+    OS_MsDelay(3000);
+    result = colink_factory_bl0937_check_val();
+    LOG(LOG_LVL_INFO, "bl0937 verify result=%d\r\n", result);
+    if(result) {
+        goto __exit;
+    }
+
+#if 0
+    for(int i=0;i< 3;i++) {
+        if(bl0937_ratio_check()) {
+            LOG(LOG_LVL_INFO, "bl0937 verify retry...\r\n");
+            OS_Delay(1);
+            continue;
+        }
+        result = colink_factory_bl0937_check_val();
+
+        LOG(LOG_LVL_INFO, "bl0937 verify result=%d\r\n", result);
+        if(result) {
+            goto __exit;
+        }
+    }
 #endif
 
-    return -1;
+__exit:
+    colink_plug_msg_send(COLINK_PLUG_MSG_ONOFF, off, MAX_PLUG_OUTLET_NUM+2);
+
+    if(result) {
+        bl0937_ratio_t ratio;
+        bl0937_ratio_get(&ratio);
+        ln_kv_set((const char *)DEVICE_COLINK_BL_RATIO, (void *)&ratio, sizeof(ratio));
+        colink_light_set_mode(COLINK_LIGHT_MODE_POWER_VERIFY_OK);
+
+        return 0;
+    } else {
+        colink_light_set_mode(COLINK_LIGHT_MODE_NORMAL);
+
+        return -1;
+    }
 }
 
 

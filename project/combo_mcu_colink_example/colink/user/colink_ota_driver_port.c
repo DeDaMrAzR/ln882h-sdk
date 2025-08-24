@@ -24,7 +24,7 @@
 #include "colink_xcrypt_driver_port.h"
 #include "colink_error.h"
 
-#define HTTP_OTA_DEMO_STACK_SIZE   (1024 * 16)
+#define HTTP_OTA_DEMO_STACK_SIZE   (1024 * 4)
 #define SECTOR_SIZE_4KB            (1024 * 4)
 
 static char g_http_uri_buff[256] = "";

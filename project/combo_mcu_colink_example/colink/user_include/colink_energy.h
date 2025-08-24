@@ -55,6 +55,7 @@ typedef struct {
     int      ui_active;
     int      ui_active_change;
 
+    uint8_t alarm_trigger;
     colink_energy_alarm_t alarm;
     colink_energy_info_t  info;
 

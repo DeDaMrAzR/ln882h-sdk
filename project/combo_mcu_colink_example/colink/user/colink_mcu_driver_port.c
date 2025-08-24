@@ -257,16 +257,16 @@ static void ln_scan_key_tmr_cb(void *arg)
     }
     else
     {
-        uint8_t on_off[MAX_PLUG_OUTLET_NUM] = {0};
+        uint8_t on_off_val[MAX_PLUG_OUTLET_NUM+2] = {0};
         COLINK_PLUG_DRIVER_ADAPTER *plug_drv = colink_plug_get_info();
         if (1 == key_state && 0 == _last_key_state && !colinkGetUpgradeState())
         {
             Log_i("short press up");
 
             for(int i=0;i<MAX_PLUG_OUTLET_NUM;i++)
-                on_off[i] = !plug_drv->state[i].on_off;
+                on_off_val[i+2] = !plug_drv->state[i].on_off;
 
-            colink_plug_msg_send(COLINK_PLUG_MSG_ONOFF, on_off, MAX_PLUG_OUTLET_NUM);
+            colink_plug_msg_send(COLINK_PLUG_MSG_ONOFF, on_off_val, sizeof(on_off_val));
             if(get_colink_mcu_handle()->wifi_match_en) {
                 get_colink_handle()->stop_wifi_match();
             }

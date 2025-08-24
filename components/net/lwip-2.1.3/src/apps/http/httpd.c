@@ -227,7 +227,7 @@ struct http_ssi_state {
   u8_t tag_type; /* index into http_ssi_tag_desc array */
   u8_t tag_name_len; /* Length of the tag name in string tag_name */
   char tag_name[LWIP_HTTPD_MAX_TAG_NAME_LEN + 1]; /* Last tag name extracted */
-  char tag_insert[LWIP_HTTPD_MAX_TAG_INSERT_LEN + 1]; /* Insert string for tag_name */
+  char *tag_insert;//[LWIP_HTTPD_MAX_TAG_INSERT_LEN + 1]; /* Insert string for tag_name */
   enum tag_check_state tag_state; /* State of the tag processor */
 };
 
@@ -379,6 +379,8 @@ http_ssi_state_alloc(void)
   if (ret != NULL) {
     memset(ret, 0, sizeof(struct http_ssi_state));
   }
+  ret->tag_insert = OS_Malloc(LWIP_HTTPD_MAX_TAG_INSERT_LEN + 1);
+  memset(ret->tag_insert, 0, LWIP_HTTPD_MAX_TAG_INSERT_LEN + 1);
   return ret;
 }
 
@@ -387,6 +389,7 @@ static void
 http_ssi_state_free(struct http_ssi_state *ssi)
 {
   if (ssi != NULL) {
+    OS_Free(ssi->tag_insert);
     HTTP_FREE_SSI_STATE(ssi);
   }
 }
