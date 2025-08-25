@@ -31,6 +31,14 @@ enum {
     COLINK_ENERGY_ALARM_VV = 1ul << 2,
 };
 
+enum {
+    COLINK_ENERGY_ALARM_THD_H = 0,
+    COLINK_ENERGY_ALARM_THD_L,
+    COLINK_ENERGY_ALARM_MAX,
+    COLINK_ENERGY_ALARM_MIN,
+};
+
+
 typedef struct {
     uint8_t alarm_type;
     float alarm_pv[2];
@@ -55,7 +63,7 @@ typedef struct {
     int      ui_active;
     int      ui_active_change;
 
-    uint8_t alarm_trigger;
+    uint16_t alarm_trigger;
     colink_energy_alarm_t alarm;
     colink_energy_info_t  info;
 

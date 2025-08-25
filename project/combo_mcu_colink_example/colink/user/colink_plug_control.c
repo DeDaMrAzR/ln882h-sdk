@@ -171,6 +171,7 @@ static void colink_plug_ctl_task_entry(void *params)
                             p_plug_drv->state[i].on_off = on_off[i];
                         }
                         ln_kv_set((const char *)DEVICE_COLINK_PLUG_STATUS, (void *)p_plug_drv->state, sizeof(usrPlugState)*MAX_PLUG_OUTLET_NUM);
+                        //get_colink_energy_handle()->alarm_trigger = 0;
                         if(DEVICE_ONLINE == colinkGetNetStatus())
                         {
                             char *switches = NULL;
@@ -189,9 +190,22 @@ static void colink_plug_ctl_task_entry(void *params)
 
                 case COLINK_PLUG_MSG_ALARM:
                 {
+                    uint16_t type = *((uint16_t *)msg.msg);
                     for(int i=0;i<PLUG_OUTLET_NUM;i++) {
+                        p_plug_drv->state[i].on_off = 0;
                         colink_plug_on_off(0, i);
                         p_plug_drv->state[i].pluse_start = 0;
+                    }
+                    if(DEVICE_ONLINE == colinkGetNetStatus()) {
+                        char *switches = NULL;
+                        p_plug_drv->plug_trg_type =  type;
+                        colink_cmd_json_packet("switches", &switches);
+                        if(switches) {
+                            colinkSendUpdate(switches);
+                            OS_Free(switches);
+                        }
+                        p_plug_drv->plug_trg_type =  0;
+                        ln_mdns_update_plug();
                     }
                 }
                     break;

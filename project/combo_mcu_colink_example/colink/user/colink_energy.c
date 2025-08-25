@@ -252,6 +252,7 @@ static int8_t colink_energy_history_record_upd(void)
 
 int colink_energy_history_reset(void)
 {
+    memset(&s_energy_cache, 0, sizeof(s_energy_cache));
     hal_flash_erase(LIIGHT_ENERGY_FLASH_SECT1, LIGHT_SECTOR_SIZE_4KB*LIIGHT_ENERGY_SECT_NUM);
 
     Log_i("energy flash earse success");
@@ -261,20 +262,43 @@ int colink_energy_history_reset(void)
 
 static int colink_energy_check_alarm(float pv, float vv, float cv)
 {
-    uint8_t type = 0;
-    if((s_colinkEnergyEnv.alarm.alarm_type & COLINK_ENERGY_ALARM_PV)
-            && (s_colinkEnergyEnv.alarm.alarm_pv[0] > (pv) || s_colinkEnergyEnv.alarm.alarm_pv[1] < pv))
-        type |= COLINK_ENERGY_ALARM_PV;
+    uint16_t type = 0;
+    if(s_colinkEnergyEnv.alarm.alarm_type & COLINK_ENERGY_ALARM_PV) {
+        if(s_colinkEnergyEnv.alarm.alarm_pv[0] > pv  && pv >= 2.5) {
+            type = COLINK_PLUG_TRIGGER_ALARM_THD_L;
+        } else if(s_colinkEnergyEnv.alarm.alarm_pv[1] < pv) {
+            type = COLINK_PLUG_TRIGGER_ALARM_THD_H;
+        }
+        LOG(LOG_LVL_INFO, "colink_energy_check_alarm pv type=%d\r\n", type);
+    }
 
-    if((s_colinkEnergyEnv.alarm.alarm_type & COLINK_ENERGY_ALARM_VV)
-            && (s_colinkEnergyEnv.alarm.alarm_vv[0] > (vv) || s_colinkEnergyEnv.alarm.alarm_vv[1] < (vv)))
-        type |= COLINK_ENERGY_ALARM_VV;
+    if(!type && s_colinkEnergyEnv.alarm.alarm_type & COLINK_ENERGY_ALARM_VV) {
+        if(s_colinkEnergyEnv.alarm.alarm_vv[0] > vv) {
+            type = COLINK_PLUG_TRIGGER_ALARM_THD_L;
+        } else if(s_colinkEnergyEnv.alarm.alarm_vv[1] < vv) {
+            type = COLINK_PLUG_TRIGGER_ALARM_THD_H;
+        }
+        LOG(LOG_LVL_INFO, "colink_energy_check_alarm vv type=%d\r\n", type);
+    }
 
-    if((s_colinkEnergyEnv.alarm.alarm_type & COLINK_ENERGY_ALARM_CV)
-            && (s_colinkEnergyEnv.alarm.alarm_cv[0] > (cv) || s_colinkEnergyEnv.alarm.alarm_cv[1] < (cv)))
-        type |= COLINK_ENERGY_ALARM_CV;
+    if(!type && s_colinkEnergyEnv.alarm.alarm_type & COLINK_ENERGY_ALARM_CV) {
+        if(s_colinkEnergyEnv.alarm.alarm_cv[0] > cv) {
+            type = COLINK_PLUG_TRIGGER_ALARM_THD_L;
+        } else if(s_colinkEnergyEnv.alarm.alarm_cv[1] < cv) {
+            type = COLINK_PLUG_TRIGGER_ALARM_THD_H;
+        }
+        LOG(LOG_LVL_INFO, "colink_energy_check_alarm cv type=%d\r\n", type);
+    }
 
-    s_colinkEnergyEnv.alarm_trigger = type;
+    if(type) {
+        if(!s_colinkEnergyEnv.alarm_trigger) {
+            s_colinkEnergyEnv.alarm_trigger = type;
+            colink_plug_msg_send(COLINK_PLUG_MSG_ALARM, &type, sizeof(type));
+        }
+    } else {
+        s_colinkEnergyEnv.alarm_trigger = 0;
+    }
+
     return type;
 }
 
@@ -304,7 +328,7 @@ static int colink_energy_status_update(float pv, float vv, float cv, uint64_t ev
         delta = s_colinkEnergyEnv.info.v_val - vv;
     else
         delta = vv - s_colinkEnergyEnv.info.v_val;
-    if(delta >= 5 || 0 == s_colinkEnergyEnv.info.v_val) {//5000 mV
+    if(delta >= 5) {//5000 mV
         status_change = true;
         s_colinkEnergyEnv.info.v_val = vv;
     }
@@ -314,7 +338,7 @@ static int colink_energy_status_update(float pv, float vv, float cv, uint64_t ev
         delta = s_colinkEnergyEnv.info.c_val - cv;
     else
         delta = cv - s_colinkEnergyEnv.info.c_val;
-    if(delta >= 0.03 || 0 == s_colinkEnergyEnv.info.c_val) { //30 mA
+    if(delta >= 0.03) { //30 mA
         status_change = true;
         s_colinkEnergyEnv.info.c_val = cv;
     }
@@ -326,6 +350,7 @@ static int colink_energy_status_update(float pv, float vv, float cv, uint64_t ev
         s_colinkEnergyEnv.day_energy += delta_power;
         if(s_colinkEnergyEnv.record_en)
             s_colinkEnergyEnv.record_energy += delta_power;
+        status_change  = true;
     }
 
     if(s_colinkEnergyEnv.ui_active_change) {
@@ -364,8 +389,9 @@ static void colink_energy_tmr_cb(void *arg)
         // 零点 零分，保存一次历史电量
         if(!p->tm_hour && !p->tm_min)
         {
-            if(!s_colinkEnergyEnv.flash_history_upd_state)
+            if(!s_colinkEnergyEnv.flash_history_upd_state) {
                 s_colinkEnergyEnv.flash_history_upd_state = COLINK_HISTORY_UPD_WAIT;
+            }
         }
         else
         {
@@ -419,10 +445,9 @@ static void colink_energy_task_entry(void *params)
                     float current = bl0937_getCurrent() / 1000.0; //(V)
                     float voltage = bl0937_getVoltage() / 1000.0; //(A)
                     float power   = bl0937_getActivePower() / 1000.0; //(W)
-                    uint64_t energy  = bl0937_getEnergy() / 1000.0;  //(W/h)
+                    uint64_t energy  = bl0937_getEnergy();  //(W/h)
 
-                    if(colink_energy_check_alarm(power, current, voltage))
-                        colink_plug_msg_send(COLINK_PLUG_MSG_ALARM, NULL, 0);
+                    colink_energy_check_alarm(power, current, voltage);
 
                     if(colink_energy_status_update(power, voltage, current, energy) \
                                         && DEVICE_ONLINE == colinkGetNetStatus() \

@@ -22,13 +22,12 @@
 #define BL_VOLTAGE_RATIO    (127254400)
 #define BL_CURRENT_RATIO    (11642025)
 #define BL_POWER_RATIO      (1394088000)
-#define BL_ENERGY_RATIO     (2800)
+#define BL_ENERGY_RATIO     (2600)
 
 static uint64_t _bl_voltage_ratio   = BL_VOLTAGE_RATIO;
 static uint64_t _bl_current_ratio   = BL_CURRENT_RATIO;
 static uint64_t _bl_power_ratio     = BL_POWER_RATIO;
 static uint64_t _bl_engery_ratio    = BL_ENERGY_RATIO;
-
 
 
 uint8_t _cf_pin;
@@ -184,7 +183,7 @@ int bl0937_getVoltage(void)
 uint64_t bl0937_getEnergy(void)
 {
     //_pulse_count += 354000; //TODO:test code
-    Log_i("e: %llu mw/h, _p_width: %llu", _pulse_count / _bl_engery_ratio, _pulse_count);
+    Log_i("e: %llu w/h, _p_width: %llu", _pulse_count / _bl_engery_ratio, _pulse_count);
     return _pulse_count > 0 ? _pulse_count / _bl_engery_ratio : 0;
 }
 

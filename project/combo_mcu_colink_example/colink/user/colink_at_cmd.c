@@ -522,9 +522,9 @@ ln_at_err_t colink_at_set_water_lamp(uint8_t para_num, const char *name)
     }
 
     if(mode)
-        colink_light_msg_send(COLINK_LIGHT_MODE_FACTORY, NULL, 0);
+        colink_light_set_mode(COLINK_LIGHT_MODE_FACTORY);
     else
-        colink_light_msg_send(COLINK_LIGHT_MODE_NO_WIFI, NULL, 0);
+        colink_light_set_mode(COLINK_LIGHT_MODE_NO_WIFI);
 
     ln_at_printf("AT+WATER_LAMP=OK\r\n");
     return LN_AT_ERR_NONE;

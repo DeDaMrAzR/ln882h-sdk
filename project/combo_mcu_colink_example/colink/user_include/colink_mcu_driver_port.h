@@ -46,6 +46,7 @@ typedef struct
     int check_reset_result;
     int wifi_match_en;
     mcu_usr_config_t cfg;
+    uint32_t dst_delay_query; //查询下一次夏令时的时间
 
     //int net_led_sta;
 

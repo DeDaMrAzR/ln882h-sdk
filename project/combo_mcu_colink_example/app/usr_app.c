@@ -157,7 +157,7 @@ static void temp_cal_app_task_entry(void *params)
         //test_lan_crypt();
 
         cnt++;
-        LOG(LOG_LVL_INFO, "Total:%d; Free:%ld;\r\n", OS_HeapSizeGet(), OS_GetFreeHeapSize());
+        //LOG(LOG_LVL_INFO, "Total:%d; Free:%ld;\r\n", OS_HeapSizeGet(), OS_GetFreeHeapSize());
 
         if ((cnt % 60) == 0) {
             LOG(LOG_LVL_INFO, "adc raw: %4d, temp_IC: %4d\r\n",

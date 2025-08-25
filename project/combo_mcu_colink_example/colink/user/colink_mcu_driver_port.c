@@ -196,12 +196,12 @@ static void ln_reset_factory(void)
     Log_i("LN Reset factory!!");
     ln_kv_del(DEVICE_CONFIG_PARA);
 
-    /*colink_light_tmr_factory_reset();
+    colink_light_tmr_factory_reset();
 
     ln_kv_del((const char *)DEVICE_COLINK_PLUG_STATUS);
     ln_kv_del((const char *)DEVICE_COLINK_MENERGY_ALARM);
     ln_kv_del((const char *)DEVICE_COLINK_MCU_CFG);
-    colink_energy_history_reset();*/
+    colink_energy_history_reset();
 
     OS_MsDelay(50);
 
@@ -212,6 +212,7 @@ static void ln_reset_factory(void)
 static void ln_reset_usr_config(void)
 {
     //ln_kv_del(DEVICE_CONFIG_PARA);
+    Log_i("ln_reset_usr_config");
 
     colink_light_tmr_factory_reset();
 
@@ -249,9 +250,10 @@ static void ln_scan_key_tmr_cb(void *arg)
 
         if(!get_colink_mcu_handle()->wifi_match_en && !colinkGetUpgradeState() && !get_colink_wifi_handle()->switch_wifi)
         {
-            ln_kv_set((const char *)DEVICE_POWERON_SWITCH_COUNT, (void *)(&pair_state), sizeof(pair_state));
-            OS_MsDelay(50);
-            ln_reset();
+            //ln_kv_set((const char *)DEVICE_POWERON_SWITCH_COUNT, (void *)(&pair_state), sizeof(pair_state));
+            get_colink_mcu_handle()->reset_factory();
+            //OS_MsDelay(50);
+            //ln_reset();
         }
         //get_colink_mcu_handle()->reset_factory();
     }
@@ -349,7 +351,20 @@ static void ln_scan_timep_tmr_cb(void *arg)
 
     mcu_drv->timep++;
     if(mcu_drv->cfg.dst_mode && mcu_drv->cfg.dst_next && mcu_drv->timep > mcu_drv->cfg.dst_next) {
+        //colink_plug_msg_send(COLINK_PLUG_MSG_UPD_DST, NULL, 0);
+        if(1==mcu_drv->cfg.dst_mode)
+            mcu_drv->cfg.dst_mode = 2;
+        else
+            mcu_drv->cfg.dst_mode = 1;
+        get_colink_mcu_handle()->cfg.dst_offset = mcu_drv->cfg.dst_next_offset;
+        mcu_drv->cfg.dst_next = 0;
+        mcu_drv->cfg.dst_next_offset = 0;
+        mcu_drv->dst_delay_query = mcu_drv->timep + 10*24*60*60 + (OS_GetTicks() % 10000);
+    }
+
+    if(mcu_drv->cfg.dst_mode && mcu_drv->dst_delay_query && mcu_drv->timep > mcu_drv->dst_delay_query ) {
         colink_plug_msg_send(COLINK_PLUG_MSG_UPD_DST, NULL, 0);
+        mcu_drv->dst_delay_query = 0;
     }
 }
 

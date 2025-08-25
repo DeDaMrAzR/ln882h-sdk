@@ -466,8 +466,8 @@ static void colink_connect_ap(void *pDta)
     {
         ln_kv_del((const char *)DEVICE_MATCH_STATE);
     }
-    if(get_colink_mcu_handle()->wifi_match_en)
-        get_colink_mcu_handle()->reset_usr_config();
+    //if(get_colink_mcu_handle()->wifi_match_en)
+        //get_colink_mcu_handle()->reset_usr_config();
     get_colink_mcu_handle()->wifi_match_en = 0;
     OS_TimerStop(&g_colink_match_timer);
 

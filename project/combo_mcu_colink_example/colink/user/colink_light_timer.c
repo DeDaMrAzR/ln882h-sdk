@@ -48,6 +48,10 @@ int colink_light_tmr_save(void)
         hal_flash_program(LIIGHT_TIMER_FLASH_ADDRESS, sizeof(colink_light_timer)*num, (uint8_t *)timer);
 
         colinkFree(timer);
+    } else {
+        num = 0;
+        ln_kv_set(DEVICE_COLINK_TIMR_NUM, &num, sizeof(num));
+        hal_flash_erase(LIIGHT_TIMER_FLASH_ADDRESS, LIGHT_SECTOR_SIZE_4KB);
     }
     return 0;
 }
@@ -175,13 +179,13 @@ void colink_light_parse_time(char *time, colink_light_timer *state)
         pch = strtok(NULL, "ZT.-:");
         p.tm_min = atoi(pch);
 
-        pch = strtok(NULL, "ZT.-:");
+        pch = strtok(NULL, "ZT.-: ");
         p.tm_sec = atoi(pch);
         Log_i("tm:%d,%d,%d,%d,%d,%d\r\n",p.tm_year, p.tm_mon, p.tm_mday, p.tm_hour ,p.tm_min, p.tm_sec);
 
         if(COLINK_LIGHT_TIMER_DURATION == state->type) {
             uint16_t period = 0;
-            pch = strtok(NULL, " ");
+            //pch = strtok(NULL, " ");
             pch = strtok(NULL, " ");
             if(pch)
                 period = atoi(pch);
@@ -291,17 +295,19 @@ static void colink_light_tmr_cb(void *arg)
                 if(local_timep >= timer->time) {
                     delta_time = local_timep - timer->time;
                     period = (p_dur[0].dur + p_dur[1].dur)*60;
+                    if(!period)
+                        continue;
                     //colinkListDelNode(&light_tmr_list, node);
                     Log_i("duration %d, %d, %d\r\n",local_timep, timer->time, delta_time);
                     Log_d("duration %d, %d\r\n", p_dur[0].dur, p_dur[1].dur);
                     if(p_dur[0].dur*60 == (delta_time%period + 1)) {
+                        Log_i("duration1 on_off %d\r\n", p_dur[0].on_off[0]);
                         memcpy(&on_off_val[2], timer->dur[0].on_off, MAX_PLUG_OUTLET_NUM);
                         colink_plug_msg_send(COLINK_PLUG_MSG_ONOFF, on_off_val, sizeof(on_off_val));
-                        Log_i("duration1 on_off %d\r\n", timer->dur[0].on_off[0]);
                     } else if(p_dur[1].dur && (period == (delta_time%period + 1))) {
+                        Log_i("duration2 on_off %d\r\n", p_dur[1].on_off[0]);
                         memcpy(&on_off_val[2], timer->dur[1].on_off, MAX_PLUG_OUTLET_NUM);
                         colink_plug_msg_send(COLINK_PLUG_MSG_ONOFF, on_off_val, sizeof(on_off_val));
-                        Log_i("duration2 on_off %d\r\n", timer->dur[1].on_off[0]);
                     }
                 }
             }
@@ -328,5 +334,3 @@ void colink_light_timer_init(void)
         Log_e("OS_TimerStart fail!");
     }
 }
-
-

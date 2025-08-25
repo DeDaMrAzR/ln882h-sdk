@@ -187,7 +187,7 @@ static int colink_light_pio_init(void)
 
 int colink_light_set_mode(uint8_t mode)
 {
-    if(mode > COLINK_LIGHT_MODE_FACTORY)
+    if(mode >= COLINK_LIGHT_MODE_MAX)
         return -1;
     Log_i("led mode: %d", mode);
 
