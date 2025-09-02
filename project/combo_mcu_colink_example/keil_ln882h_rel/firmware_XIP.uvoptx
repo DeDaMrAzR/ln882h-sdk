@@ -117,6 +117,7 @@
         <SetRegEntry>
           <Number>0</Number>
           <Key>DLGUARM</Key>
+          <Name></Name>
         </SetRegEntry>
         <SetRegEntry>
           <Number>0</Number>
@@ -150,7 +151,7 @@
           <Type>0</Type>
           <LineNumber>297</LineNumber>
           <EnabledFlag>1</EnabledFlag>
-          <Address>268585770</Address>
+          <Address>268585648</Address>
           <ByteObject>0</ByteObject>
           <HtxType>0</HtxType>
           <ManyObjects>0</ManyObjects>
@@ -159,23 +160,7 @@
           <BreakIfRCount>1</BreakIfRCount>
           <Filename>..\colink\user\colink_light_timer.c</Filename>
           <ExecCommand></ExecCommand>
-          <Expression>\\firmware_XIP\../colink/user/colink_light_timer.c\297</Expression>
-        </Bp>
-        <Bp>
-          <Number>1</Number>
-          <Type>0</Type>
-          <LineNumber>298</LineNumber>
-          <EnabledFlag>1</EnabledFlag>
-          <Address>268585792</Address>
-          <ByteObject>0</ByteObject>
-          <HtxType>0</HtxType>
-          <ManyObjects>0</ManyObjects>
-          <SizeOfObject>0</SizeOfObject>
-          <BreakByAccess>0</BreakByAccess>
-          <BreakIfRCount>1</BreakIfRCount>
-          <Filename>..\colink\user\colink_light_timer.c</Filename>
-          <ExecCommand></ExecCommand>
-          <Expression>\\\../colink/user/colink_light_timer.c\298</Expression>
+          <Expression>\\\../colink/user/colink_light_timer.c\297</Expression>
         </Bp>
       </Breakpoint>
       <WatchWindow1>
@@ -3418,7 +3403,7 @@
 
   <Group>
     <GroupName>colink</GroupName>
-    <tvExp>1</tvExp>
+    <tvExp>0</tvExp>
     <tvExpOptDlg>0</tvExpOptDlg>
     <cbSel>0</cbSel>
     <RteFlg>0</RteFlg>

@@ -39,6 +39,8 @@ static gpio_config_t plug_outlet_config_arr[] = {
 #define PLUG_OUTLET_NUM         (sizeof(plug_outlet_config_arr)/sizeof(plug_outlet_config_arr[0]))
 #define COLINK_PLUG_PLUSE_PERIODIC             (500)
 
+int colink_plug_has_open(void);
+
 
 COLINK_PLUG_DRIVER_ADAPTER s_colinkPlugDrvAdapter = {0};
 
@@ -76,45 +78,53 @@ static void colink_plug_pio_init(void)
     }
 }
 
+int colink_plug_has_open(void)
+{
+    int has_open = 0;
+    COLINK_PLUG_DRIVER_ADAPTER *p_plug_drv = colink_plug_get_info();
+
+    for(int i=0;i<PLUG_OUTLET_NUM;i++) {
+        if(p_plug_drv->state[i].on_off) {
+            has_open = 1;
+            break;
+        }
+    }
+
+    return has_open;
+}
+
+
 static void colink_plug_pluse_tmr_cb(void *arg)
 {
-    //struct tm *p;
-    static uint32_t old_local_timep = 0;
-    uint32_t local_timep = get_colink_mcu_handle()->get_timep();
     COLINK_PLUG_DRIVER_ADAPTER *p_plug_drv = colink_plug_get_info();
     bool need_update = false;
-    uint8_t half_sec = 0;
     uint8_t on_off_val[MAX_PLUG_OUTLET_NUM+2] = {0};
-    //LOG(LOG_LVL_INFO, "os ticks:%d;\r\n", local_timep);
 
-    if(!local_timep)
-        return;
+    p_plug_drv->timer_count++;
 
-    if(old_local_timep == local_timep)
-        half_sec = 1;
-    for(int i=0;i<PLUG_OUTLET_NUM;i++) {
-        uint32_t detal_time = local_timep - p_plug_drv->state[i].pluse_start;
-        //LOG(LOG_LVL_INFO, "pluse_tmr_cb:%d,%d,%d\r\n", local_timep, p_plug_drv->state[i].pluse_start, detal_time);
-        if(p_plug_drv->state[i].pluse_start >= local_timep) {
-            on_off_val[i+2] = p_plug_drv->state[i].on_off;
-            continue;
+    //上电之后，检测点动功能
+    if(1 == p_plug_drv->timer_count) {
+        for(int j=0;j<PLUG_OUTLET_NUM;j++) {
+            if(p_plug_drv->state[j].pluse_en)
+                p_plug_drv->state[j].pluse_start = p_plug_drv->timer_count;
         }
+    }
+
+    for(int i=0;i<PLUG_OUTLET_NUM;i++) {
+        uint32_t detal_time = p_plug_drv->timer_count - p_plug_drv->state[i].pluse_start;
         //LOG(LOG_LVL_INFO, "pluse_tmr_cb:%d,%d,%d\r\n", local_timep, p_plug_drv->state[i].pluse_start, detal_time);
-        if(p_plug_drv->state[i].pluse_start && ((detal_time*1000+half_sec*500) > p_plug_drv->state[i].pluse_width)) {
-            //p_plug_drv->state[i].on_off = p_plug_drv->state[i].pluse_switch;
+        if(p_plug_drv->state[i].pluse_start && ((detal_time*500) > p_plug_drv->state[i].pluse_width)) {
             on_off_val[i+2] = p_plug_drv->state[i].pluse_switch;
             p_plug_drv->state[i].pluse_start = 0;
             need_update = true;
-        } else {
-            on_off_val[i+2] = p_plug_drv->state[i].on_off;
         }
     }
 
     if(need_update) {
-        LOG(LOG_LVL_INFO, "os ticks:%d;\r\n", local_timep);
+        LOG(LOG_LVL_INFO, "os half ticks:%d;\r\n", p_plug_drv->timer_count);
         colink_plug_msg_send(COLINK_PLUG_MSG_ONOFF, on_off_val, sizeof(on_off_val));
     }
-    old_local_timep = local_timep;
+    //old_local_timep = local_timep;
 
     //colink_plug_msg_send(COLINK_PLUG_MSG_ALARM, NULL, 0);
     //LOG(LOG_LVL_INFO, "Total:%d; Free:%ld;\r\n", OS_HeapSizeGet(), OS_GetFreeHeapSize());
@@ -161,7 +171,7 @@ static void colink_plug_ctl_task_entry(void *params)
                             if(p_plug_drv->state[i].pluse_en) {
                                 if(p_plug_drv->state[i].pluse_switch != on_off[i]) {
                                     //if(!p_plug_drv->state[i].pluse_start)
-                                    p_plug_drv->state[i].pluse_start = get_colink_mcu_handle()->get_timep();
+                                    p_plug_drv->state[i].pluse_start = p_plug_drv->timer_count;
                                 } else {
                                     p_plug_drv->state[i].pluse_start = 0;
                                 }
@@ -249,6 +259,7 @@ void colink_plug_control_init(void)
     memset(&s_colinkPlugDrvAdapter, 0, sizeof(COLINK_PLUG_DRIVER_ADAPTER));
 
     s_colinkPlugDrvAdapter.max_outlet = PLUG_OUTLET_NUM;
+    s_colinkPlugDrvAdapter.plug_has_open = colink_plug_has_open;
 
     colink_plug_pio_init();
 

@@ -26,9 +26,12 @@ enum {
 };
 
 enum {
-    COLINK_ENERGY_ALARM_PV = 1ul << 0,
-    COLINK_ENERGY_ALARM_CV = 1ul << 1,
-    COLINK_ENERGY_ALARM_VV = 1ul << 2,
+    COLINK_ENERGY_ALARM_PV_MIN = 1ul << 0,
+    COLINK_ENERGY_ALARM_PV_MAX = 1ul << 1,
+    COLINK_ENERGY_ALARM_CV_MIN = 1ul << 2,
+    COLINK_ENERGY_ALARM_CV_MAX = 1ul << 3,
+    COLINK_ENERGY_ALARM_VV_MIN = 1ul << 4,
+    COLINK_ENERGY_ALARM_VV_MAX = 1ul << 5,
 };
 
 enum {
@@ -86,6 +89,7 @@ colink_energy_env_t* get_colink_energy_handle(void);
 void colink_energy_msg_send(uint16_t msg_id, void *msg, uint16_t length);
 int colink_energy_get_history_Kwh(uint8_t type, char **data);
 int colink_energy_history_reset(void);
+void colink_energy_reset_alarm(void);
 void colink_energy_init(void);
 
 #endif

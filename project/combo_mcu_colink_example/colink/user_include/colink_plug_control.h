@@ -60,9 +60,13 @@ typedef struct {
     OS_Thread_t thread;
     OS_Queue_t queue;
     OS_Timer_t timer;
+    uint32_t timer_count;
+
     uint8_t max_outlet;
     uint16_t plug_trg_type;
     usrPlugState state[MAX_PLUG_OUTLET_NUM];
+
+    int (*plug_has_open)(void);
 } COLINK_PLUG_DRIVER_ADAPTER;
 
 

@@ -344,6 +344,7 @@ static int colink_plug_set_alarmType(cJSON *obj, char **rsp)
         Log_e("parse json failed\r\n");
         return -1;
     }
+    colink_energy_reset_alarm();
 
     alarmType = cJSON_GetObjectItem(obj, "alarmType");
     //Log_i("%s", alarmType->valuestring);
@@ -351,9 +352,12 @@ static int colink_plug_set_alarmType(cJSON *obj, char **rsp)
         alarmItem = cJSON_GetObjectItem(obj, "alarmPValue");
         t_min = cJSON_GetArrayItem(alarmItem, 0);
         t_max = cJSON_GetArrayItem(alarmItem, 1);
-        plug_alarm->alarm_type |= COLINK_ENERGY_ALARM_PV;
         plug_alarm->alarm_pv[0] = t_min->valuedouble;
         plug_alarm->alarm_pv[1] = t_max->valuedouble;
+        if(plug_alarm->alarm_pv[0] >= 2.5) //2.5一下被认为是无效功率
+            plug_alarm->alarm_type |= COLINK_ENERGY_ALARM_PV_MIN;
+        if(plug_alarm->alarm_pv[1] > 0)
+            plug_alarm->alarm_type |= COLINK_ENERGY_ALARM_PV_MAX;
         Log_i("pv min %02f, max %02f", plug_alarm->alarm_pv[0], plug_alarm->alarm_pv[1]);
     }
 
@@ -361,9 +365,12 @@ static int colink_plug_set_alarmType(cJSON *obj, char **rsp)
         alarmItem = cJSON_GetObjectItem(obj, "alarmCValue");
         t_min = cJSON_GetArrayItem(alarmItem, 0);
         t_max = cJSON_GetArrayItem(alarmItem, 1);
-        plug_alarm->alarm_type |= COLINK_ENERGY_ALARM_CV;
         plug_alarm->alarm_cv[0] = t_min->valuedouble;
         plug_alarm->alarm_cv[1] = t_max->valuedouble;
+        if(plug_alarm->alarm_cv[0] > 0)
+            plug_alarm->alarm_type |= COLINK_ENERGY_ALARM_CV_MIN;
+        if(plug_alarm->alarm_cv[1] > 0)
+            plug_alarm->alarm_type |= COLINK_ENERGY_ALARM_CV_MAX;
         Log_i("cv min %02f, max %02f", plug_alarm->alarm_cv[0], plug_alarm->alarm_cv[1]);
     }
 
@@ -371,9 +378,12 @@ static int colink_plug_set_alarmType(cJSON *obj, char **rsp)
         alarmItem = cJSON_GetObjectItem(obj, "alarmVValue");
         t_min = cJSON_GetArrayItem(alarmItem, 0);
         t_max = cJSON_GetArrayItem(alarmItem, 1);
-        plug_alarm->alarm_type |= COLINK_ENERGY_ALARM_VV;
         plug_alarm->alarm_vv[0] = t_min->valuedouble;
         plug_alarm->alarm_vv[1] = t_max->valuedouble;
+        if(plug_alarm->alarm_vv[0] > 0)
+            plug_alarm->alarm_type |= COLINK_ENERGY_ALARM_VV_MIN;
+        if(plug_alarm->alarm_vv[1] > 0)
+            plug_alarm->alarm_type |= COLINK_ENERGY_ALARM_VV_MAX;
         Log_i("vv min %02f, max %02f", plug_alarm->alarm_vv[0], plug_alarm->alarm_vv[1]);
     }
 
@@ -482,6 +492,7 @@ static int colink_plug_set_pulses(cJSON *obj, char **rsp)
 
                 sta[outlet_idx].pluse_width = width->valueint;
             }
+            sta[outlet_idx].pluse_start = colink_plug_get_info()->timer_count;
         }
         ln_kv_set((const char *)DEVICE_COLINK_PLUG_STATUS, (void *)sta, sizeof(usrPlugState)*MAX_PLUG_OUTLET_NUM);
     }
