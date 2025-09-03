@@ -27,19 +27,40 @@ static char g_fac_tst_pwd[] = "094FAFE8";
 static OS_Timer_t g_colink_mdev_timer;
 static struct mdev_config_t g_mdev_cfg = {0};
 
-static int8_t colink_factory_test_get_ap_rssi(char *ssid);
+typedef struct {
+    uint32_t    port;
+    gpio_pin_t  pin;
+} gpio_config_t;
+
+static gpio_config_t waterlamp_config_arr[] = {
+    {GPIOA_BASE,    GPIO_PIN_6},        //led
+    {GPIOA_BASE,    GPIO_PIN_7},        //key
+
+    {GPIOB_BASE,    GPIO_PIN_3},        //switch
+
+    {GPIOB_BASE,    GPIO_PIN_4},        //CF
+    {GPIOB_BASE,    GPIO_PIN_5},        //CF1
+    {GPIOB_BASE,    GPIO_PIN_6},        //SEL
+};
+
+
 static void  colink_factory_test_scan_complete_cb(void * arg);
 static void colink_factory_test_connect_failed_cb(void * arg);
 static int colink_factory_check_enter(void);
 static int colink_factory_test_init(void);
 static int colink_factory_test_deinit(void);
+static int colink_factory_waterlamp_init(void);
+static int colink_factory_waterlamp_deinit(void);
+
 static int colink_factory_bl0937_verify(void);
 
 
 static COLINK_FACTORY_TEST_DRIVER_ADAPTER s_colinkfactoryTestAdapter = {
     .init = colink_factory_test_init,
     .deinit = colink_factory_test_deinit,
-    .get_rssi = colink_factory_test_get_ap_rssi,
+    .waterlamp_init = colink_factory_waterlamp_init,
+    .waterlamp_deinit = colink_factory_waterlamp_deinit,
+
     .check_factory_enter = colink_factory_check_enter,
     .ssid = g_fac_tst_ssid,
     .pwd = g_fac_tst_pwd,
@@ -62,66 +83,6 @@ static void  colink_factory_test_scan_complete_cb(void * arg)
     if (p_fact->scan_sem) {
         ln_at_sem_release(p_fact->scan_sem);
     }
-}
-
-static int8_t colink_factory_test_get_ap_rssi(char *ssid)
-{
-    int8_t scan_cnt = DEFAULT_SCAN_TIMES;
-    int8_t rssi = 0x7f;
-    //wifi_sta_status_t sta_status = WIFI_STA_STATUS_STARTUP;
-    wifi_scan_cfg_t   scan_cfg   = {0, WIFI_SCAN_TYPE_ACTIVE, 50};
-    COLINK_FACTORY_TEST_DRIVER_ADAPTER *p_fact = get_colink_factory_test_handle();
-    wifi_mode_t mode = wifi_current_mode_get();
-
-    if (mode != WIFI_MODE_STATION || !ssid || !strlen(ssid))
-    {
-        return rssi;
-    }
-
-    sysparam_sta_scan_cfg_get(&scan_cfg);
-
-    //1. creat sem, reg scan complete callback.
-    p_fact->scan_sem = ln_at_sem_create(0, 1);
-    wifi_manager_reg_event_callback(WIFI_MGR_EVENT_STA_SCAN_COMPLETE, &colink_factory_test_scan_complete_cb);
-
-    LOG(LOG_LVL_INFO, "Scan cnt:%d; scan timeout:%d\r\n", scan_cnt, SCAN_TIMEOUT);
-    wifi_manager_cleanup_scan_results();
-
-    for (; scan_cnt > 0; scan_cnt--)
-    {
-        wifi_sta_scan(&scan_cfg);
-        ln_at_sem_wait(p_fact->scan_sem, SCAN_TIMEOUT);
-    }
-
-    //3. scan complete,output ap list.
-    {
-        ln_list_t *list;
-        uint8_t node_count = 0;
-        ap_info_node_t *pnode;
-        //uint8_t test_result = 0;
-
-        wifi_manager_ap_list_update_enable(LN_FALSE);
-        wifi_manager_get_ap_list(&list, &node_count);
-
-        LN_LIST_FOR_EACH_ENTRY(pnode, ap_info_node_t, list,list)
-        {
-            ap_info_t *info = &pnode->info;
-            LOG(LOG_LVL_INFO, "Scan ssid:%s\r\n", info->ssid);
-
-            if(!strncmp(info->ssid, ssid, strlen(ssid))) {
-                rssi = info->rssi;
-                break;
-            }
-        }
-        wifi_manager_ap_list_update_enable(LN_TRUE);
-    }
-
-    //4. delete sem, callback
-    wifi_manager_reg_event_callback(WIFI_MGR_EVENT_STA_SCAN_COMPLETE, NULL);
-    ln_at_sem_delete(p_fact->scan_sem);
-    wifi_manager_cleanup_scan_results();
-
-    return rssi;
 }
 
 static uint8_t colink_factory_test_get_mode(void)
@@ -261,27 +222,6 @@ __exit:
     return 0;
 }
 
-static void colink_mdev_tmr_cb(void *arg)
-{
-    //static uint32_t timer_count = 0;
-    g_mdev_cfg.age_test_timer++;
-    LOG(LOG_LVL_INFO, "age_test_timer %d...\r\n", g_mdev_cfg.age_test_timer);
-
-    if(g_mdev_cfg.age_test_timer == 2*60) {
-        g_mdev_cfg.age_test_en = 1;
-    } else if(g_mdev_cfg.age_test_timer > (51*60)) {
-        g_mdev_cfg.process1_finished = 1;
-        g_mdev_cfg.age_test_en = 0;
-        g_mdev_cfg.age_test_timer = 0;
-        OS_TimerStop(&g_colink_mdev_timer);
-    }
-    if(!(g_mdev_cfg.age_test_timer % 10)) {
-        LOG(LOG_LVL_INFO, "save age_test_timer\r\n");
-        ln_kv_set((const char *)DEVICE_COLINK_MDEV_CONFIG, (void *)(&g_mdev_cfg), sizeof(g_mdev_cfg));
-    }
-    //Log_e("colink_mdev_tmr_cb");
-}
-
 static int colink_mdev_test_check(void)
 {
     uint8_t mdev_mode = 0;
@@ -343,27 +283,14 @@ static int colink_factory_check_enter(void)
 
 static void colink_factory_test_task(void *params)
 {
-    //int timeout = 0;
-    //int ret = 0;
     COLINK_FACTORY_TEST_DRIVER_ADAPTER *p_fact = get_colink_factory_test_handle();
 
     p_fact->ip_got = 0;
 
-    get_colink_wifi_handle()->init_sta();
-
-    while(1)
-    {
-        p_fact->rssi = colink_factory_test_get_ap_rssi(p_fact->ssid);
-        //ln_at_printf("scan rssi %d\r\n", p_fact->rssi);
-        if(0x7f != p_fact->rssi && p_fact->rssi >= p_fact->rssi_thd)
-            break;
-    }
-    LOG(LOG_LVL_INFO, "connected test ap rssi %d\r\n", p_fact->rssi);
-    get_colink_wifi_handle()->stop();
-
     while(1)
     {
         colink_factory_test_wifi_conn(p_fact->ssid, p_fact->pwd);
+        wifi_sta_get_rssi(&p_fact->rssi);
         LOG(LOG_LVL_INFO, "factory test wait ip...\r\n");
         for(int i=0;i<40;i++) {
             p_fact->ip_got = netdev_got_ip();
@@ -376,15 +303,18 @@ static void colink_factory_test_task(void *params)
     }
     //ln_at_printf("ap connected\r\n");
     LOG(LOG_LVL_INFO, "connected test ap\r\n");
-
+    wifi_sta_get_rssi(&p_fact->rssi);
     p_fact->conn_time_count = 0;
 
     while(1)
     {
         OS_Delay(1);
         p_fact->ip_got = netdev_got_ip();
-        p_fact->conn_time_count++;
-        LOG(LOG_LVL_INFO, "factory test mode...\r\n");
+        if(p_fact->ip_got) {
+            wifi_sta_get_rssi(&p_fact->rssi);
+            p_fact->conn_time_count++;
+        }
+        LOG(LOG_LVL_INFO, "ip_got %d,rssi %d, conn count%d...\r\n", p_fact->ip_got, p_fact->rssi, p_fact->conn_time_count);
     }
 }
 
@@ -407,6 +337,85 @@ static int colink_factory_test_init(void)
 
     return 0;
 }
+
+static int colink_factory_test_deinit(void)
+{
+    COLINK_FACTORY_TEST_DRIVER_ADAPTER *p_fact = get_colink_factory_test_handle();
+
+    if(!p_fact->enable)
+        return -1;
+
+    p_fact->enable = 0;
+    ln_at_task_delete(p_fact->thread);
+
+    return 0;
+}
+
+
+#define WATER_LAMP_IO_NUM         (sizeof(waterlamp_config_arr)/sizeof(waterlamp_config_arr[0]))
+
+static void colink_factory_waterlamp_task(void *params)
+{
+    COLINK_FACTORY_TEST_DRIVER_ADAPTER *p_fact = get_colink_factory_test_handle();
+    LOG(LOG_LVL_INFO, "colink_factory_test_task...\r\n");
+
+    gpio_init_t_def gpio_init;
+    for(int i=0;i<WATER_LAMP_IO_NUM;i++) {
+        memset(&gpio_init, 0, sizeof(gpio_init));
+        gpio_init.dir   = GPIO_OUTPUT;
+        gpio_init.pin   = waterlamp_config_arr[i].pin;
+        gpio_init.speed = GPIO_NORMAL_SPEED;
+        gpio_init.mode  = GPIO_MODE_DIGITAL;
+        gpio_init.pull  = GPIO_PULL_DOWN;
+        hal_gpio_init(waterlamp_config_arr[i].port, &gpio_init);
+        //hal_gpio_pin_set(plug_outlet_config_arr[i].port,plug_outlet_config_arr[i].pin);
+    }
+
+    while(1)
+    {
+        for(int i=0;i<WATER_LAMP_IO_NUM;i++) {
+            hal_gpio_pin_set(waterlamp_config_arr[i].port, waterlamp_config_arr[i].pin);
+            OS_MsDelay(50);
+            hal_gpio_pin_reset(waterlamp_config_arr[i].port,waterlamp_config_arr[i].pin);
+            OS_MsDelay(51);
+        }
+    }
+}
+
+static int colink_factory_waterlamp_init(void)
+{
+    COLINK_FACTORY_TEST_DRIVER_ADAPTER *p_fact = get_colink_factory_test_handle();
+
+    if(p_fact->waterlamp_enable)
+        return -1;
+
+    p_fact->waterlamp_thread = ln_at_task_create("colinkwaterlamp", colink_factory_waterlamp_task,  NULL, OS_PRIORITY_BELOW_NORMAL, 512);
+    p_fact->waterlamp_enable = 1;
+
+
+    return 0;
+}
+
+static int colink_factory_waterlamp_deinit(void)
+{
+    COLINK_FACTORY_TEST_DRIVER_ADAPTER *p_fact = get_colink_factory_test_handle();
+    if(!p_fact->waterlamp_enable)
+        return -1;
+
+    ln_at_task_delete(p_fact->waterlamp_thread);
+
+    gpio_init_t_def InputConfig;
+    InputConfig.dir      = GPIO_INPUT;
+    InputConfig.pin   = GPIO_PIN_7;
+    InputConfig.speed = GPIO_HIGH_SPEED;
+    InputConfig.mode  = GPIO_MODE_DIGITAL;
+    InputConfig.pull  = GPIO_PULL_UP;
+    hal_gpio_init(GPIOA_BASE,&InputConfig);
+    p_fact->waterlamp_enable = 0;
+
+    return 0;
+}
+
 
 static int colink_factory_bl0937_check_val(void)
 {
@@ -434,6 +443,8 @@ static int colink_factory_bl0937_verify(void)
     bool result = true;
     uint8_t on[6]={0,0,1,1,1,1};
     uint8_t off[6]={0,0,0,0,0,0};
+
+    get_colink_factory_test_handle()->bl0937_verify = 1;
 
     colink_plug_msg_send(COLINK_PLUG_MSG_ONOFF, on, MAX_PLUG_OUTLET_NUM+2);
     colink_light_set_mode(COLINK_LIGHT_MODE_NO_SERVER);
@@ -463,6 +474,7 @@ static int colink_factory_bl0937_verify(void)
 
 __exit:
     colink_plug_msg_send(COLINK_PLUG_MSG_ONOFF, off, MAX_PLUG_OUTLET_NUM+2);
+    get_colink_factory_test_handle()->bl0937_verify = 0;
 
     if(result) {
         bl0937_ratio_t ratio;
@@ -478,16 +490,3 @@ __exit:
     }
 }
 
-
-static int colink_factory_test_deinit(void)
-{
-    COLINK_FACTORY_TEST_DRIVER_ADAPTER *p_fact = get_colink_factory_test_handle();
-
-    if(!p_fact->enable)
-        return -1;
-
-    p_fact->enable = 0;
-    ln_at_task_delete(p_fact->scan_sem);
-
-    return 0;
-}

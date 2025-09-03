@@ -7,12 +7,13 @@
 #include "hal/hal_flash.h"
 #include "flash_partition_table.h"
 #include "ln_pwm.h"
+#include "hal/hal_gpio.h"
 
 #include "colink_light_control.h"
 #include "colink_network.h"
 #include "colink_profile.h"
 #include "colink_json_parse.h"
-#include "hal/hal_gpio.h"
+#include "colink_factory_test.h"
 
 static OS_Thread_t g_light_ctl_thread;
 static OS_Queue_t g_light_ctl_queue;
@@ -150,6 +151,8 @@ static void colink_light_app_task_entry(void *params)
             }
             OS_MsDelay(config->act[i].delay);
         }
+        while(get_colink_factory_test_handle()->waterlamp_enable)
+            OS_MsDelay(100);
 
         /*if(OS_OK == OS_QueueReceive(&g_light_ctl_queue, (void *)&msg, OS_WAIT_FOREVER))
         {

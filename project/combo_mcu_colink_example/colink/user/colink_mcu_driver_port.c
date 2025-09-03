@@ -28,6 +28,7 @@
 #include "colink_port.h"
 #include "colink_wifi_driver_port.h"
 #include "colink_upgrade.h"
+#include "colink_factory_test.h"
 
 #include "usr_ctrl.h"
 
@@ -228,6 +229,14 @@ static void ln_scan_key_tmr_cb(void *arg)
     static uint32_t count = 0;
     uint32_t key_state = 0;
 
+    if(get_colink_factory_test_handle()->bl0937_verify || get_colink_factory_test_handle()->waterlamp_enable)
+    {
+        key_state = 0;
+        count = 0;
+        _last_key_state = -1;
+        return ;
+    }
+
     key_state = hal_gpio_pin_read(COLINK_KEY_PORT, COLINK_KEY_PIN); /**< Get the level of the button*/
 
     if(-1 == _last_key_state && 0 == key_state)
@@ -248,7 +257,9 @@ static void ln_scan_key_tmr_cb(void *arg)
         size_t r_len = 0;
         uint8_t pair_state = 1;
 
-        if(!get_colink_mcu_handle()->wifi_match_en && !colinkGetUpgradeState() && !get_colink_wifi_handle()->switch_wifi)
+        if(!get_colink_mcu_handle()->wifi_match_en \
+                    && !colinkGetUpgradeState() \
+                    && !get_colink_wifi_handle()->switch_wifi)
         {
             //ln_kv_set((const char *)DEVICE_POWERON_SWITCH_COUNT, (void *)(&pair_state), sizeof(pair_state));
             get_colink_mcu_handle()->reset_factory();
@@ -261,7 +272,9 @@ static void ln_scan_key_tmr_cb(void *arg)
     {
         uint8_t on_off_val[MAX_PLUG_OUTLET_NUM+2] = {0};
         COLINK_PLUG_DRIVER_ADAPTER *plug_drv = colink_plug_get_info();
-        if (1 == key_state && 0 == _last_key_state && !colinkGetUpgradeState())
+        if (1 == key_state \
+                    && 0 == _last_key_state \
+                    && !colinkGetUpgradeState())
         {
             Log_i("short press up");
 

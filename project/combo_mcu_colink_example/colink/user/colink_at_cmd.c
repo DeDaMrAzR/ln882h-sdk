@@ -465,24 +465,22 @@ ln_at_err_t colink_at_get_wifi(const char *name)
     COLINK_FACTORY_TEST_DRIVER_ADAPTER *p_fact = get_colink_factory_test_handle();
     char ip_str[16] = {0};
     tcpip_ip_info_t  ip_info = {0};
-
-    p_fact->rssi = p_fact->get_rssi(p_fact->ssid);
-    //p_fact->rssi = wifi_sta_get_rssi(p_fact->ssid);
-
-    if(0x7f == p_fact->rssi)
-        goto __exit;
+    int8_t rssi = 127;
+    int state = 1;
 
     if(p_fact->ip_got)
     {
         netdev_get_ip_info(netdev_get_active(), &ip_info);
         inet_ntop(AF_INET, &ip_info.ip, ip_str, sizeof(ip_str));
+        rssi = p_fact->rssi;
+        state = 3;
     }
     else
     {
-        strcpy(ip_str, "192.168.1.1");
+        strcpy(ip_str, "0.0.0.0");
     }
 
-    ln_at_printf("AT+WIFI=3,%s,%d,%d\r\n", ip_str, p_fact->rssi, p_fact->conn_time_count);
+    ln_at_printf("AT+WIFI=%d,%s,%d,%d\r\n", state, ip_str, rssi, p_fact->conn_time_count);
 
     return LN_AT_ERR_NONE;
 
@@ -515,6 +513,7 @@ ln_at_err_t colink_at_set_water_lamp(uint8_t para_num, const char *name)
     bool is_default = false;
     uint8_t para_index = 1;
     int mode = 0;
+    int ret = 0;
 
     if(LN_AT_PSR_ERR_NONE != ln_at_parser_get_int_param(para_index++, &is_default, &mode))
     {
@@ -522,9 +521,12 @@ ln_at_err_t colink_at_set_water_lamp(uint8_t para_num, const char *name)
     }
 
     if(mode)
-        colink_light_set_mode(COLINK_LIGHT_MODE_FACTORY);
+        ret = get_colink_factory_test_handle()->waterlamp_init();
     else
-        colink_light_set_mode(COLINK_LIGHT_MODE_NO_WIFI);
+        ret = get_colink_factory_test_handle()->waterlamp_deinit();
+
+    if(ret)
+        goto __exit;
 
     ln_at_printf("AT+WATER_LAMP=OK\r\n");
     return LN_AT_ERR_NONE;
