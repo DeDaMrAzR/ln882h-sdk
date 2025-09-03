@@ -684,14 +684,14 @@ static void ln_mcu_init(void)
     hal_gpio_init(COLINK_NET_LED_PORT,&B3Config);
     hal_gpio_pin_set(COLINK_NET_LED_PORT, COLINK_NET_LED_PIN);*/
 
-    gpio_init_t_def B4Config;
+    /*gpio_init_t_def B4Config;
     B4Config.dir   = GPIO_OUTPUT;
     B4Config.pin   = COLINK_USR_LED_PIN;
     B4Config.speed = GPIO_HIGH_SPEED;
     B4Config.mode  = GPIO_MODE_DIGITAL;
     B4Config.pull  = GPIO_PULL_DOWN;
     hal_gpio_init(COLINK_USR_LED_PORT,&B4Config);
-    hal_gpio_pin_reset(COLINK_USR_LED_PORT, COLINK_USR_LED_PIN);
+    hal_gpio_pin_reset(COLINK_USR_LED_PORT, COLINK_USR_LED_PIN);*/
 
     //init tmr
     ln_start_key_scan();
@@ -711,5 +711,5 @@ static void ln_mcu_init(void)
     }
 
     //set colink mode
-    coLinkSetDeviceMode(DEVICE_MODE_START);
+    //coLinkSetDeviceMode(DEVICE_MODE_START);
 } 

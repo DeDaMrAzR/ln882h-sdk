@@ -52,7 +52,8 @@ static int colink_factory_test_deinit(void);
 static int colink_factory_waterlamp_init(void);
 static int colink_factory_waterlamp_deinit(void);
 
-static int colink_factory_bl0937_verify(void);
+static int colink_mdev_test_check(void);
+static int colink_mdev_bl0937_verify(void);
 
 
 static COLINK_FACTORY_TEST_DRIVER_ADAPTER s_colinkfactoryTestAdapter = {
@@ -60,8 +61,9 @@ static COLINK_FACTORY_TEST_DRIVER_ADAPTER s_colinkfactoryTestAdapter = {
     .deinit = colink_factory_test_deinit,
     .waterlamp_init = colink_factory_waterlamp_init,
     .waterlamp_deinit = colink_factory_waterlamp_deinit,
-
     .check_factory_enter = colink_factory_check_enter,
+    .check_mdev_enter = colink_mdev_test_check,
+
     .ssid = g_fac_tst_ssid,
     .pwd = g_fac_tst_pwd,
     .rssi_thd = -55,
@@ -83,76 +85,6 @@ static void  colink_factory_test_scan_complete_cb(void * arg)
     if (p_fact->scan_sem) {
         ln_at_sem_release(p_fact->scan_sem);
     }
-}
-
-static uint8_t colink_factory_test_get_mode(void)
-{
-    int8_t scan_cnt = 4;
-    //wifi_sta_status_t sta_status = WIFI_STA_STATUS_STARTUP;
-    wifi_scan_cfg_t   scan_cfg   = {0, WIFI_SCAN_TYPE_ACTIVE, 50};
-    COLINK_FACTORY_TEST_DRIVER_ADAPTER *p_fact = get_colink_factory_test_handle();
-    wifi_mode_t mode = wifi_current_mode_get();
-    char *test_ssid1 = "8HB0839D";
-    char *test_ssid2 = "8IB0839D";
-    uint8_t test_evt = COLINK_MDEV_TEST_NULL;
-
-    if (mode != WIFI_MODE_STATION)
-    {
-        return 0;
-    }
-
-    get_colink_wifi_handle()->init_sta();
-    sysparam_sta_scan_cfg_get(&scan_cfg);
-
-    //1. creat sem, reg scan complete callback.
-    p_fact->scan_sem = ln_at_sem_create(0, 1);
-    wifi_manager_reg_event_callback(WIFI_MGR_EVENT_STA_SCAN_COMPLETE, &colink_factory_test_scan_complete_cb);
-
-    LOG(LOG_LVL_INFO, "Scan cnt:%d; scan timeout:%d\r\n", scan_cnt, SCAN_TIMEOUT);
-    wifi_manager_cleanup_scan_results();
-
-    for (; scan_cnt > 0; scan_cnt--)
-    {
-        wifi_sta_scan(&scan_cfg);
-        ln_at_sem_wait(p_fact->scan_sem, SCAN_TIMEOUT);
-    }
-
-    //3. scan complete,output ap list.
-    {
-        ln_list_t *list;
-        uint8_t node_count = 0;
-        ap_info_node_t *pnode;
-
-        wifi_manager_ap_list_update_enable(LN_FALSE);
-        wifi_manager_get_ap_list(&list, &node_count);
-
-        LN_LIST_FOR_EACH_ENTRY(pnode, ap_info_node_t, list,list)
-        {
-            ap_info_t *info = &pnode->info;
-            LOG(LOG_LVL_INFO, "Scan ssid:%s,rssi:%d\r\n", info->ssid, info->rssi);
-
-            if(!strncmp(info->ssid, test_ssid1, strlen(test_ssid1)))
-            {
-                if(info->rssi >= -55)
-                    test_evt |= COLINK_MDEV_TEST1;
-            }
-
-            if(!strncmp(info->ssid, test_ssid2, strlen(test_ssid2)))
-            {
-                if(info->rssi >= -55)
-                    test_evt |= COLINK_MDEV_TEST2;
-            }
-        }
-        wifi_manager_ap_list_update_enable(LN_TRUE);
-    }
-
-    //4. delete sem, callback
-    wifi_manager_reg_event_callback(WIFI_MGR_EVENT_STA_SCAN_COMPLETE, NULL);
-    ln_at_sem_delete(p_fact->scan_sem);
-    wifi_manager_cleanup_scan_results();
-    get_colink_wifi_handle()->stop();
-
-    return test_evt;
 }
 
 static void colink_factory_test_connect_failed_cb(void * arg)
@@ -222,62 +154,44 @@ __exit:
     return 0;
 }
 
-static int colink_mdev_test_check(void)
-{
-    uint8_t mdev_mode = 0;
-    //struct mdev_config_t mdev_cfg;
-    size_t r_len = 0;
-
-    if (ln_kv_has_key(DEVICE_CONFIG_PARA))
-        return 0;
-
-    mdev_mode = colink_factory_test_get_mode();
-    if(mdev_mode)
-    {
-        if((mdev_mode & COLINK_MDEV_TEST1) ) {
-            if (!ln_kv_has_key(DEVICE_COLINK_BL_RATIO)) {
-                LOG(LOG_LVL_INFO, "COLINK_MDEV_TEST1...\r\n");
-                colink_factory_bl0937_verify();
-                return 1;
-            }
-        }
-        if((mdev_mode & COLINK_MDEV_TEST2)) {
-            LOG(LOG_LVL_INFO, "COLINK_MDEV_TEST2...\r\n");
-            colink_factory_bl0937_verify();
-            return 1;
-        }
-    }
-    return 0;
-}
-
 static int colink_factory_check_enter(void)
 {
     COLINK_FACTORY_TEST_DRIVER_ADAPTER *p_fact = get_colink_factory_test_handle();
 
+#ifndef COLINK_DEVELOP_MODE
+    int has_devid = ln_kv_has_key((const char *)DEVICE_COLINK_ID);
+    int has_apikey = ln_kv_has_key((const char *)DEVICE_COLINK_APIKEY);
+    int has_model = ln_kv_has_key((const char *)DEVICE_COLINK_MODEL);
+    int has_uiid = ln_kv_has_key((const char *)DEVICE_COLINK_UIID);
+
+    //没有licence 直接进入工厂模式
+    if(!has_apikey || !has_devid || !has_model || !has_uiid) {
+        p_fact->init();
+        return 1;
+    }
+#endif
+
+    //检查at指令进入工厂模式
     for(int i=0;i<3;i++) {
         ln_at_printf("factory?\r\n");
         OS_MsDelay(20);
         if(p_fact->enable)
-            return 0;
+            return 1;
     }
     OS_MsDelay(200);//wait mcu cmd
     if(p_fact->enable)
-        return 0;
+        return 1;
 
     for(int i=0;i<3;i++) {
         OS_MsDelay(20);
         if(!p_fact->enable)
             ln_at_printf("normal mode\r\n");
         else
-            return 0;
+            return 1;
     }
 
     OS_MsDelay(50);
-    if(!p_fact->enable && colink_mdev_test_check()) {
-        p_fact->enable = 1;
-    }
-    if(!p_fact->enable)
-        p_fact->normal_mode = 1;
+
     return 0;
 }
 
@@ -417,7 +331,104 @@ static int colink_factory_waterlamp_deinit(void)
 }
 
 
-static int colink_factory_bl0937_check_val(void)
+static uint8_t colink_mdev_get_mode(void)
+{
+    int8_t scan_cnt = 4;
+    //wifi_sta_status_t sta_status = WIFI_STA_STATUS_STARTUP;
+    wifi_scan_cfg_t   scan_cfg   = {0, WIFI_SCAN_TYPE_ACTIVE, 50};
+    COLINK_FACTORY_TEST_DRIVER_ADAPTER *p_fact = get_colink_factory_test_handle();
+    wifi_mode_t mode = wifi_current_mode_get();
+    char *test_ssid1 = "8HB0839D";
+    char *test_ssid2 = "8IB0839D";
+    uint8_t test_evt = COLINK_MDEV_TEST_NULL;
+
+    if (mode != WIFI_MODE_STATION)
+    {
+        return 0;
+    }
+
+    get_colink_wifi_handle()->init_sta();
+    sysparam_sta_scan_cfg_get(&scan_cfg);
+
+    //1. creat sem, reg scan complete callback.
+    p_fact->scan_sem = ln_at_sem_create(0, 1);
+    wifi_manager_reg_event_callback(WIFI_MGR_EVENT_STA_SCAN_COMPLETE, &colink_factory_test_scan_complete_cb);
+
+    LOG(LOG_LVL_INFO, "Scan cnt:%d; scan timeout:%d\r\n", scan_cnt, SCAN_TIMEOUT);
+    wifi_manager_cleanup_scan_results();
+
+    for (; scan_cnt > 0; scan_cnt--)
+    {
+        wifi_sta_scan(&scan_cfg);
+        ln_at_sem_wait(p_fact->scan_sem, SCAN_TIMEOUT);
+    }
+
+    //3. scan complete,output ap list.
+    {
+        ln_list_t *list;
+        uint8_t node_count = 0;
+        ap_info_node_t *pnode;
+
+        wifi_manager_ap_list_update_enable(LN_FALSE);
+        wifi_manager_get_ap_list(&list, &node_count);
+
+        LN_LIST_FOR_EACH_ENTRY(pnode, ap_info_node_t, list,list)
+        {
+            ap_info_t *info = &pnode->info;
+            LOG(LOG_LVL_INFO, "Scan ssid:%s,rssi:%d\r\n", info->ssid, info->rssi);
+
+            if(!strncmp(info->ssid, test_ssid1, strlen(test_ssid1)))
+            {
+                if(info->rssi >= -55)
+                    test_evt |= COLINK_MDEV_TEST1;
+            }
+
+            if(!strncmp(info->ssid, test_ssid2, strlen(test_ssid2)))
+            {
+                if(info->rssi >= -55)
+                    test_evt |= COLINK_MDEV_TEST2;
+            }
+        }
+        wifi_manager_ap_list_update_enable(LN_TRUE);
+    }
+
+    //4. delete sem, callback
+    wifi_manager_reg_event_callback(WIFI_MGR_EVENT_STA_SCAN_COMPLETE, NULL);
+    ln_at_sem_delete(p_fact->scan_sem);
+    wifi_manager_cleanup_scan_results();
+    get_colink_wifi_handle()->stop();
+
+    return test_evt;
+}
+
+static int colink_mdev_test_check(void)
+{
+    uint8_t mdev_mode = 0;
+    size_t r_len = 0;
+
+    if (ln_kv_has_key(DEVICE_CONFIG_PARA))
+        return 0;
+
+    mdev_mode = colink_mdev_get_mode();
+    if(mdev_mode)
+    {
+        if((mdev_mode & COLINK_MDEV_TEST1) ) {
+            if (!ln_kv_has_key(DEVICE_COLINK_BL_RATIO)) {
+                LOG(LOG_LVL_INFO, "COLINK_MDEV_TEST1...\r\n");
+                colink_mdev_bl0937_verify();
+                return 1;
+            }
+        }
+        if((mdev_mode & COLINK_MDEV_TEST2)) {
+            LOG(LOG_LVL_INFO, "COLINK_MDEV_TEST2...\r\n");
+            colink_mdev_bl0937_verify();
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int colink_mdev_bl0937_check(void)
 {
     bool result = true;
 
@@ -438,7 +449,7 @@ static int colink_factory_bl0937_check_val(void)
     }
     return result;
 }
-static int colink_factory_bl0937_verify(void)
+static int colink_mdev_bl0937_verify(void)
 {
     bool result = true;
     uint8_t on[6]={0,0,1,1,1,1};
@@ -450,7 +461,7 @@ static int colink_factory_bl0937_verify(void)
     colink_light_set_mode(COLINK_LIGHT_MODE_NO_SERVER);
 
     OS_MsDelay(3000);
-    result = colink_factory_bl0937_check_val();
+    result = colink_mdev_bl0937_check();
     LOG(LOG_LVL_INFO, "bl0937 verify result=%d\r\n", result);
     if(result) {
         goto __exit;
@@ -463,7 +474,7 @@ static int colink_factory_bl0937_verify(void)
             OS_Delay(1);
             continue;
         }
-        result = colink_factory_bl0937_check_val();
+        result = colink_mdev_bl0937_check();
 
         LOG(LOG_LVL_INFO, "bl0937 verify result=%d\r\n", result);
         if(result) {

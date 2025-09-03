@@ -22,6 +22,7 @@ typedef struct
     int (*waterlamp_init)(void);
     int (*waterlamp_deinit)(void);
     int (*check_factory_enter)(void);
+    int (*check_mdev_enter)(void);
 
     void *thread;
     void *waterlamp_thread;

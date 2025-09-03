@@ -237,6 +237,7 @@ void bl0937_ratio_set(bl0937_ratio_t ratio)
     _bl_current_ratio   = ratio._c_ratio;
     _bl_power_ratio     = ratio._p_ratio;
     _bl_engery_ratio    = ratio._e_ratio;
+    Log_i("v:%llu,c:%llu,p:%llu,e:%llu", _bl_voltage_ratio, _bl_current_ratio, _bl_power_ratio, _bl_engery_ratio);
 }
 
 void bl0937_ratio_get(bl0937_ratio_t *ratio)

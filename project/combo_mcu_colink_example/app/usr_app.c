@@ -30,10 +30,11 @@
 #include "usr_ctrl.h"
 #include "colink_port.h"
 #include "colink_xcrypt_driver_port.h"
-
+#include "colink_mcu_driver_port.h"
 #include "colink_light_control.h"
 #include "colink_light_timer.h"
 #include "colink_energy.h"
+#include "colink_factory_test.h"
 
 static OS_Thread_t g_usr_app_thread;
 #define USR_APP_TASK_STACK_SIZE   8*256 //Byte
@@ -49,6 +50,7 @@ static OS_Thread_t g_temp_cal_thread;
 static void usr_app_task_entry(void *params)
 {
     LN_UNUSED(params);
+    int fac_mode = 0;
     ln_pm_sleep_mode_set(ACTIVE);
 
     wifi_manager_init();
@@ -61,11 +63,29 @@ static void usr_app_task_entry(void *params)
     cJSON_InitHooks(&hooks);
 
     OS_MsDelay(50);//需要等wifi先初始化完
+    get_colink_mcu_handle()->init();
     colink_light_timer_init();
     colink_light_control_init();
     colink_plug_control_init();
+
+    COLINK_FACTORY_TEST_DRIVER_ADAPTER *fac_drv = get_colink_factory_test_handle();
+
+    //检查是否进入工厂模式
+    fac_drv->check_factory_enter();
+    while(fac_drv->enable)
+    {
+        OS_MsDelay(5000);
+        Log_i("factory mode!!!");
+    }
+
     colink_energy_init();
-    OS_MsDelay(50);
+
+    fac_mode = fac_drv->check_mdev_enter();
+    while(fac_mode)
+    {
+        OS_MsDelay(5000);
+        Log_i("factory mode!!!");
+    }
 
     get_colink_handle()->start();
 
