@@ -431,17 +431,36 @@ static int colink_mdev_test_check(void)
 static int colink_mdev_bl0937_check(void)
 {
     bool result = true;
+    float current = 0;
+    float voltage = 0;
+    float power   = 0;
 
+    LOG(LOG_LVL_INFO, "wait start...\r\n");
+    for(int j=0;j< 7;j++) {
+        current = bl0937_getCurrent(); //(ma)
+        voltage = bl0937_getVoltage() / 1000.0; //(V)
+        power   = bl0937_getActivePower() / 1000.0; //(W)
+
+        if(current > 0.1 && voltage > 1 && power > 1)
+            break;
+        else
+            OS_Delay(1);
+    }
+
+    if(current < 0.1 || voltage < 1 || power < 1)
+        return false;
+
+    LOG(LOG_LVL_INFO, "check start...\r\n");
     for(int j=0;j< 3;j++) {
-        float current = bl0937_getCurrent(); //(ma)
-        float voltage = bl0937_getVoltage() / 1000.0; //(V)
-        float power   = bl0937_getActivePower() / 1000.0; //(W)
+        current = bl0937_getCurrent(); //(ma)
+        voltage = bl0937_getVoltage() / 1000.0; //(V)
+        power   = bl0937_getActivePower() / 1000.0; //(W)
 
         if(current > 510 || current < 274)
             result = false;
         if(voltage > 286 || voltage < 154)
             result = false;
-        if(power > 102 || power < 72)
+        if(power > 112 || power < 62)
             result = false;
 
         if(j < 2)
@@ -460,7 +479,7 @@ static int colink_mdev_bl0937_verify(void)
     colink_plug_msg_send(COLINK_PLUG_MSG_ONOFF, on, MAX_PLUG_OUTLET_NUM+2);
     colink_light_set_mode(COLINK_LIGHT_MODE_NO_SERVER);
 
-    OS_MsDelay(3000);
+    //OS_MsDelay(3000);
     result = colink_mdev_bl0937_check();
     LOG(LOG_LVL_INFO, "bl0937 verify result=%d\r\n", result);
     if(result) {

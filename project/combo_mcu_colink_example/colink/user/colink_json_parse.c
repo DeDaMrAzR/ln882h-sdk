@@ -354,7 +354,7 @@ static int colink_plug_set_alarmType(cJSON *obj, char **rsp)
         t_max = cJSON_GetArrayItem(alarmItem, 1);
         plug_alarm->alarm_pv[0] = t_min->valuedouble;
         plug_alarm->alarm_pv[1] = t_max->valuedouble;
-        if(plug_alarm->alarm_pv[0] >= 2.5) //2.5一下被认为是无效功率
+        if(plug_alarm->alarm_pv[0] >= 2.5) //2.5以下被认为是无效功率
             plug_alarm->alarm_type |= COLINK_ENERGY_ALARM_PV_MIN;
         if(plug_alarm->alarm_pv[1] > 0)
             plug_alarm->alarm_type |= COLINK_ENERGY_ALARM_PV_MAX;

@@ -260,23 +260,25 @@ int colink_energy_history_reset(void)
     return 0;
 }
 
-static int colink_energy_check_alarm(float pv, float vv, float cv)
+static int colink_energy_check_alarm(float pv, float cv, float vv)
 {
     uint16_t type = 0;
 
     if(!colink_plug_get_info()->plug_has_open())
         return 0;
 
-    if((s_colinkEnergyEnv.alarm.alarm_type & COLINK_ENERGY_ALARM_PV_MIN && s_colinkEnergyEnv.alarm.alarm_pv[0] > pv)
-                || (s_colinkEnergyEnv.alarm.alarm_type & COLINK_ENERGY_ALARM_CV_MIN && s_colinkEnergyEnv.alarm.alarm_vv[0] > vv)
-                || (s_colinkEnergyEnv.alarm.alarm_type & COLINK_ENERGY_ALARM_VV_MIN && s_colinkEnergyEnv.alarm.alarm_cv[0] > cv)) {
+    LOG(LOG_LVL_INFO, "type,p,v,c=%0x,%f,%f,%f\r\n",s_colinkEnergyEnv.alarm.alarm_type,pv,vv,cv);
+
+    if((s_colinkEnergyEnv.alarm.alarm_type & COLINK_ENERGY_ALARM_PV_MIN && s_colinkEnergyEnv.alarm.alarm_pv[0] > pv && pv > 2.5)
+                || (s_colinkEnergyEnv.alarm.alarm_type & COLINK_ENERGY_ALARM_VV_MIN && s_colinkEnergyEnv.alarm.alarm_vv[0] > vv)
+                || (s_colinkEnergyEnv.alarm.alarm_type & COLINK_ENERGY_ALARM_CV_MIN && s_colinkEnergyEnv.alarm.alarm_cv[0] > cv)) {
         type = COLINK_PLUG_TRIGGER_ALARM_THD_L;
         LOG(LOG_LVL_INFO, "colink_energy_check_alarm min\r\n");
     }
 
     if((s_colinkEnergyEnv.alarm.alarm_type & COLINK_ENERGY_ALARM_PV_MAX && s_colinkEnergyEnv.alarm.alarm_pv[1] < pv)
-                || (s_colinkEnergyEnv.alarm.alarm_type & COLINK_ENERGY_ALARM_CV_MAX && s_colinkEnergyEnv.alarm.alarm_vv[1] < vv)
-                || (s_colinkEnergyEnv.alarm.alarm_type & COLINK_ENERGY_ALARM_VV_MAX && s_colinkEnergyEnv.alarm.alarm_cv[1] < cv)) {
+                || (s_colinkEnergyEnv.alarm.alarm_type & COLINK_ENERGY_ALARM_VV_MAX && s_colinkEnergyEnv.alarm.alarm_vv[1] < vv)
+                || (s_colinkEnergyEnv.alarm.alarm_type & COLINK_ENERGY_ALARM_CV_MAX && s_colinkEnergyEnv.alarm.alarm_cv[1] < cv)) {
         type = COLINK_PLUG_TRIGGER_ALARM_THD_H;
         LOG(LOG_LVL_INFO, "colink_energy_check_alarm max\r\n");
     }
