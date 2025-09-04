@@ -369,13 +369,13 @@ static void colink_set_license_rcv_cbk(const char *lic, int len)
 
     if(0 != strncmp((const char *)p_xcrypt->colinkModel, COLINK_TEST_MODEL, strlen(COLINK_TEST_MODEL)))
         goto  __exit;
-    ret = ln_kv_set((const char *)DEVICE_COLINK_ID, (void *)(p_xcrypt->colinkId), strlen(p_xcrypt->colinkId) + 1);
+    ret = ln_kv_set((const char *)DEVICE_COLINK_ID, (void *)(p_xcrypt->colinkId), COLINK_ID_LEN);
     if(ret)
         goto  __exit;
-    ret = ln_kv_set((const char *)DEVICE_COLINK_APIKEY, (void *)(p_xcrypt->colinkApikey), strlen(p_xcrypt->colinkApikey) + 1);
+    ret = ln_kv_set((const char *)DEVICE_COLINK_APIKEY, (void *)(p_xcrypt->colinkApikey), COLINK_APIKEY_LEN);
     if(ret)
         goto  __exit;
-    ret = ln_kv_set((const char *)DEVICE_COLINK_MODEL, (void *)(p_xcrypt->colinkModel), strlen(p_xcrypt->colinkModel) + 1);
+    ret = ln_kv_set((const char *)DEVICE_COLINK_MODEL, (void *)(p_xcrypt->colinkModel), COLINK_MODEL_LEN);
     if(ret)
         goto  __exit;
     ret = ln_kv_set((const char *)DEVICE_COLINK_UIID, (void *)(&p_xcrypt->colinkUiid), sizeof(int));

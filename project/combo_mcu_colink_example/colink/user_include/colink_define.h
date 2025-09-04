@@ -24,7 +24,7 @@ typedef enum
 #define DEVICE_CONFIG_START_SEC (0x37C)
 
 
-#define COLINK_FW_VERSION               "1.0.7"
+#define COLINK_FW_VERSION               "1.0.9"
 #define COLINK_HW_VERSION               "1.0.0"
 //#define COLINK_DEVELOP_MODE             (1)
 
@@ -66,10 +66,10 @@ typedef enum
 #define SOFTAP_NAME_PRE		  			("ITEAD-")
 #define SOFTAP_PWD		 				("12345678")
 
-#define	COLINK_ID_LEN                   (10 + 1)
+#define COLINK_ID_LEN                   (10 + 1)
 #define COLINK_APIKEY_LEN               (36 + 1)
 #define COLINK_CHIPID_LEN               (32 + 1)
-#define	COLINK_MODEL_LEN                (10 + 1)
+#define COLINK_MODEL_LEN                (16 + 1)
 
 #define DEVICE_COLINK_ID				{"kv_device_colink_id"}
 #define DEVICE_COLINK_APIKEY			{"kv_device_colink_apikey"}
