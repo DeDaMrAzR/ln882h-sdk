@@ -39,7 +39,7 @@ static gpio_config_t plug_outlet_config_arr[] = {
 #define PLUG_OUTLET_NUM         (sizeof(plug_outlet_config_arr)/sizeof(plug_outlet_config_arr[0]))
 #define COLINK_PLUG_PLUSE_PERIODIC             (500)
 
-int colink_plug_has_open(void);
+static int colink_plug_has_open(void);
 
 
 COLINK_PLUG_DRIVER_ADAPTER s_colinkPlugDrvAdapter = {0};
@@ -78,7 +78,7 @@ static void colink_plug_pio_init(void)
     }
 }
 
-int colink_plug_has_open(void)
+static int colink_plug_has_open(void)
 {
     int has_open = 0;
     COLINK_PLUG_DRIVER_ADAPTER *p_plug_drv = colink_plug_get_info();
