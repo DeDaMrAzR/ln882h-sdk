@@ -338,8 +338,10 @@ static uint8_t colink_mdev_get_mode(void)
     wifi_scan_cfg_t   scan_cfg   = {0, WIFI_SCAN_TYPE_ACTIVE, 50};
     COLINK_FACTORY_TEST_DRIVER_ADAPTER *p_fact = get_colink_factory_test_handle();
     wifi_mode_t mode = wifi_current_mode_get();
-    char *test_ssid1 = "8HB0839D";
-    char *test_ssid2 = "8IB0839D";
+    //char *test_ssid1 = "8HB0839D";
+    //char *test_ssid2 = "8IB0839D";
+    char *test_ssid1 = "tuya_mdev_test1";
+    char *test_ssid2 = "tuya_mdev_test2";
     uint8_t test_evt = COLINK_MDEV_TEST_NULL;
 
     if (mode != WIFI_MODE_STATION)
@@ -504,17 +506,17 @@ static int colink_mdev_bl0937_verify(void)
 
 __exit:
     colink_plug_msg_send(COLINK_PLUG_MSG_ONOFF, off, MAX_PLUG_OUTLET_NUM+2);
-    get_colink_factory_test_handle()->bl0937_verify = 0;
 
     if(result) {
         bl0937_ratio_t ratio;
         bl0937_ratio_get(&ratio);
         ln_kv_set((const char *)DEVICE_COLINK_BL_RATIO, (void *)&ratio, sizeof(ratio));
         colink_light_set_mode(COLINK_LIGHT_MODE_POWER_VERIFY_OK);
+        get_colink_factory_test_handle()->bl0937_verify = 0;
 
         return 0;
     } else {
-        colink_light_set_mode(COLINK_LIGHT_MODE_NORMAL);
+        colink_light_set_mode(COLINK_LIGHT_MODE_POWER_VERIFY_FAIL);
 
         return -1;
     }

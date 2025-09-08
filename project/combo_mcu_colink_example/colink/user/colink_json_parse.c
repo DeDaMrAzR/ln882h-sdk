@@ -1184,7 +1184,7 @@ static int colink_plug_pkt_mdns(char **data)
     cJSON_AddItemToObject(root, "pulses",  pulses);
     cJSON_AddItemToObject(root, "configure", configure);
 
-    cJSON_AddStringToObject(root, "sledOnline", pMcu->cfg.led_online ? "on" : "off");
+    //cJSON_AddStringToObject(root, "sledOnline", pMcu->cfg.led_online ? "on" : "off");
     cJSON_AddStringToObject(root, "fwVersion", COLINK_FW_VERSION);
     wifi_sta_get_rssi(&rssi);
     cJSON_AddNumberToObject(root, "rssi", rssi);

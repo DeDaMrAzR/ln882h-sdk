@@ -113,6 +113,11 @@ led_action_t g_led_mode_factory[] =
     LED_STATE(0, 1100),
 };
 
+led_action_t g_led_mode_verify_ok[] =
+{
+    LED_STATE(1, 2000),
+};
+
 led_action_t g_led_mode_verify_fail[] =
 {
     LED_STATE(0, 2000),
@@ -129,6 +134,7 @@ static led_action_config_t g_led_config[COLINK_LIGHT_MODE_MAX] = {
     {sizeof(g_led_mode_ble_pair)/sizeof(led_action_t), g_led_mode_ble_pair},
     {sizeof(g_led_mode_ap_pair)/sizeof(led_action_t), g_led_mode_ap_pair},
     {sizeof(g_led_mode_factory)/sizeof(led_action_t), g_led_mode_factory},
+    {sizeof(g_led_mode_verify_ok)/sizeof(led_action_t), g_led_mode_verify_ok},
     {sizeof(g_led_mode_verify_fail)/sizeof(led_action_t), g_led_mode_verify_fail},
 };
 
@@ -149,7 +155,7 @@ static void colink_light_app_task_entry(void *params)
                 hal_gpio_pin_set(COLINK_NET_LED_PORT, COLINK_NET_LED_PIN);
             OS_MsDelay(200);
         }
-        else //在设备不在线状态下，指示通网络状态
+        else //在设备不在线状态下，指示网络状态
         {
             led_action_config_t *config = &g_led_config[g_led_mode_state];
             for(int i = 0;i < config->act_num; i++)
@@ -160,9 +166,9 @@ static void colink_light_app_task_entry(void *params)
                 else
                     hal_gpio_pin_set(COLINK_NET_LED_PORT, COLINK_NET_LED_PIN);
 
-                if(COLINK_LIGHT_MODE_NORMAL == g_led_mode_state && !p_mcu_drv->cfg.led_online) {
+                /*if(COLINK_LIGHT_MODE_NORMAL == g_led_mode_state && !p_mcu_drv->cfg.led_online) {
                     hal_gpio_pin_set(COLINK_NET_LED_PORT, COLINK_NET_LED_PIN);
-                }
+                }*/
                 OS_MsDelay(config->act[i].delay);
             }
         }
