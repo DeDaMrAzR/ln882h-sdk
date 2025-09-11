@@ -104,6 +104,11 @@ static void wifi_scan_complete_cb(void * arg)
 {
     LN_UNUSED(arg);
 
+    OS_SemaphoreRelease(&s_colinkWifiDrvAdapter.scan_ap_sem);
+}
+
+static void wifi_scan_complete_handle(void)
+{
     ln_list_t *list;
     uint8_t node_count = 0;
     ap_info_node_t *pnode;
@@ -234,19 +239,32 @@ static void ln_wifi_init_sta(void)
     if(WIFI_ERR_NONE != wifi_sta_start(mac_addr, ps_mode)){
         Log_e("wifi sta start filed!!!");
     }
-	
+
 	get_colink_wifi_handle()->bWifiInited = true;
 }
 
 static void ln_scan_ap()
 {
-	ln_wifi_init_sta();
-	wifi_manager_reg_event_callback(WIFI_MGR_EVENT_STA_SCAN_COMPLETE, &wifi_scan_complete_cb);
+    ln_wifi_init_sta();
+    wifi_manager_reg_event_callback(WIFI_MGR_EVENT_STA_SCAN_COMPLETE, &wifi_scan_complete_cb);
 
-	if ( WIFI_ERR_NONE !=  wifi_sta_scan(&s_scanCfg))
-	{
-		Log_e("start wifi scan failed!");
-	}	
+    OS_SemaphoreCreate(&s_colinkWifiDrvAdapter.scan_ap_sem, 0, 1);
+    for (int scan_cnt = 3; scan_cnt > 0; scan_cnt--)
+    {
+        wifi_sta_scan(&s_scanCfg);
+        OS_SemaphoreWait(&s_colinkWifiDrvAdapter.scan_ap_sem, 1500);
+    }
+
+    OS_SemaphoreDelete(&s_colinkWifiDrvAdapter.scan_ap_sem);
+
+    //3. scan complete,output ap list.
+    wifi_scan_complete_handle();
+
+
+    /*if ( WIFI_ERR_NONE !=  wifi_sta_scan(&s_scanCfg))
+    {
+        Log_e("start wifi scan failed!");
+    }*/
 }
 
 static void ln_set_scan_cfg(uint8_t *_cfg)

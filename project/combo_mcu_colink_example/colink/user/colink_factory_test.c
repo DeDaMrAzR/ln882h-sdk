@@ -437,6 +437,32 @@ static int colink_mdev_bl0937_check(void)
     float voltage = 0;
     float power   = 0;
 
+    LOG(LOG_LVL_INFO, "check start...\r\n");
+    for(int j=0;j < 2;j++) {
+        current = bl0937_getCurrent(); //(ma)
+        voltage = bl0937_getVoltage() / 1000.0; //(V)
+        power   = bl0937_getActivePower() / 1000.0; //(W)
+
+        if(current > 510 || current < 274)
+            result = false;
+        if(voltage > 225 || voltage < 215)
+            result = false;
+        if(power > 92 || power < 82)
+            result = false;
+
+        if(j<1)
+            OS_MsDelay(250);
+    }
+    return result;
+}
+
+static int colink_mdev_wait_start(void)
+{
+    bool result = true;
+    float current = 0;
+    float voltage = 0;
+    float power   = 0;
+
     LOG(LOG_LVL_INFO, "wait start...\r\n");
     for(int j=0;j< 7;j++) {
         current = bl0937_getCurrent(); //(ma)
@@ -451,24 +477,9 @@ static int colink_mdev_bl0937_check(void)
 
     if(current < 0.1 || voltage < 1 || power < 1)
         return false;
+    else
+        return true;
 
-    LOG(LOG_LVL_INFO, "check start...\r\n");
-    for(int j=0;j< 3;j++) {
-        current = bl0937_getCurrent(); //(ma)
-        voltage = bl0937_getVoltage() / 1000.0; //(V)
-        power   = bl0937_getActivePower() / 1000.0; //(W)
-
-        if(current > 510 || current < 274)
-            result = false;
-        if(voltage > 286 || voltage < 154)
-            result = false;
-        if(power > 112 || power < 62)
-            result = false;
-
-        if(j < 2)
-            OS_MsDelay(500);
-    }
-    return result;
 }
 static int colink_mdev_bl0937_verify(void)
 {
@@ -482,18 +493,25 @@ static int colink_mdev_bl0937_verify(void)
     colink_light_set_mode(COLINK_LIGHT_MODE_NO_SERVER);
 
     //OS_MsDelay(3000);
+    if(!colink_mdev_wait_start()) {
+        result = false;
+        goto __exit;
+    }
     result = colink_mdev_bl0937_check();
     LOG(LOG_LVL_INFO, "bl0937 verify result=%d\r\n", result);
     if(result) {
         goto __exit;
     }
 
-#if 0
+#if 1
     for(int i=0;i< 3;i++) {
         if(bl0937_ratio_check()) {
             LOG(LOG_LVL_INFO, "bl0937 verify retry...\r\n");
             OS_Delay(1);
             continue;
+        }
+        for(int k=0;k<5;k++) {
+            bl0937_getActivePower();
         }
         result = colink_mdev_bl0937_check();
 

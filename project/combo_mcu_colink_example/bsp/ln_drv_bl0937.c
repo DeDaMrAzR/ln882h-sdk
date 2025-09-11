@@ -18,6 +18,7 @@
 //#include "meross_utils.h"
 #include "hal/hal_adv_timer.h"
 #include "usr_ctrl.h"
+#include "osal/osal.h"
 
 #define BL_VOLTAGE_RATIO    (127254400)
 #define BL_CURRENT_RATIO    (11642025)
@@ -253,10 +254,23 @@ int bl0937_ratio_check(void)
 {
     if(!_pulse_count || !_current_pulse_width || !_voltage_pulse_width || !_power_pulse_width)
         return -1;
+    Log_i("old v:%llu,c:%llu,p:%llu,e:%llu", _bl_voltage_ratio, _bl_current_ratio, _bl_power_ratio, _bl_engery_ratio);
 
-    _bl_voltage_ratio = 395*_current_pulse_width;
-    _bl_current_ratio = 220*1000*_voltage_pulse_width;
-    _bl_power_ratio   = 87*1000*_power_pulse_width;
+    uint64_t p_out[5] = {0};
+
+    for(int i=0;i<5;i++) {
+        p_out[i] = _power_pulse_width;
+        OS_MsDelay(200);
+    }
+
+    bubble_sort(p_out, 5);
+    //Log_i("count v:%llu,c:%llu,p:%llu", _voltage_pulse_width, _current_pulse_width, p_out[2]);
+
+    _bl_voltage_ratio = 220*1000*_voltage_pulse_width;
+    _bl_current_ratio = 395*_current_pulse_width;
+    _bl_power_ratio   = 87*1000*p_out[2];
+
+    Log_i("new v:%llu,c:%llu,p:%llu,e:%llu", _bl_voltage_ratio, _bl_current_ratio, _bl_power_ratio, _bl_engery_ratio);
 
     return 0;
 }
