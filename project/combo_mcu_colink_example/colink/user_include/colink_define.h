@@ -23,6 +23,7 @@ typedef enum
 
 #define DEVICE_CONFIG_START_SEC (0x37C)
 
+//区分插座和通断器
 #define COLINK_DEVICE_TYPE_SWITCH_EN       (1)
 
 #define COLINK_FW_VERSION               "1.0.0"

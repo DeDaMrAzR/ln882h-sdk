@@ -37,6 +37,7 @@
 
 #define MATCH_MODE_CHANGE_THLD_TIMES        4
 #define SHORT_PRESS_TIMEOUT_COUNT           7
+#define MATCH_MODE_SWOTCH_CHANGETIMES       9
 
 int g_match_change_thed_times = MATCH_MODE_CHANGE_THLD_TIMES;
 
@@ -265,7 +266,7 @@ static void ln_scan_key_switch_check(void)
             mcu_drv->switch_sta[i].switch_count++;
             mcu_drv->switch_sta[i].hold_tmr_count = 0;
             //电平反转次数达到阈值，恢复出厂设置
-            if(mcu_drv->switch_sta[i].switch_count > g_match_change_thed_times) {
+            if(mcu_drv->switch_sta[i].switch_count > MATCH_MODE_SWOTCH_CHANGETIMES) {
                 need_restore = true;
             }
             Log_i("1 sta %d,switch %d,hold%d", mcu_drv->switch_sta[i].state, mcu_drv->switch_sta[i].switch_count, mcu_drv->switch_sta[i].hold_tmr_count);
