@@ -78,6 +78,7 @@ static void usr_app_task_entry(void *params)
         Log_i("factory mode!!!");
     }
 
+#if 0
     colink_energy_init();
 
     fac_mode = fac_drv->check_mdev_enter();
@@ -86,6 +87,7 @@ static void usr_app_task_entry(void *params)
         OS_MsDelay(5000);
         Log_i("factory mode!!!");
     }
+#endif
 
     get_colink_handle()->start();
 

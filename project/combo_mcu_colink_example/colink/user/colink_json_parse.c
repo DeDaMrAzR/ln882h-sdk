@@ -73,13 +73,13 @@ colink_item_parse_entry_t colink_plug_cmd_map[] = {
     COLINK_LIGHT_SET_ENTRY(switches),
     COLINK_LIGHT_SET_ENTRY(configure),
     COLINK_LIGHT_SET_ENTRY(timers),
-    COLINK_LIGHT_SET_ENTRY(alarmType),
+    //COLINK_LIGHT_SET_ENTRY(alarmType),
     COLINK_LIGHT_SET_ENTRY(sledOnline),
-    COLINK_LIGHT_SET_ENTRY(uiActive),
+    //COLINK_LIGHT_SET_ENTRY(uiActive),
     COLINK_LIGHT_SET_ENTRY(pulses),
-    COLINK_LIGHT_SET_ENTRY(oneKwh),
-    COLINK_LIGHT_SET_ENTRY(hundredDaysKwh),
-    COLINK_LIGHT_SET_ENTRY(h186DaysKwh),
+    //COLINK_LIGHT_SET_ENTRY(oneKwh),
+    //COLINK_LIGHT_SET_ENTRY(hundredDaysKwh),
+    //COLINK_LIGHT_SET_ENTRY(h186DaysKwh),
     COLINK_LIGHT_SET_ENTRY(timeZone),
     COLINK_LIGHT_SET_ENTRY(ssid),
     COLINK_LIGHT_SET_ENTRY(TZ),
@@ -88,14 +88,14 @@ colink_item_parse_entry_t colink_plug_cmd_map[] = {
 colink_item_pkt_entry_t colink_plug_pkt_map[] = {
     COLINK_LIGHT_PKT_ENTRY(switches),
     COLINK_LIGHT_PKT_ENTRY(configure),
-    COLINK_LIGHT_PKT_ENTRY(alarmType),
+    //COLINK_LIGHT_PKT_ENTRY(alarmType),
     COLINK_LIGHT_PKT_ENTRY(sledOnline),
-    COLINK_LIGHT_PKT_ENTRY(uiActive),
+    //COLINK_LIGHT_PKT_ENTRY(uiActive),
     COLINK_LIGHT_PKT_ENTRY(pulses),
 
-    COLINK_LIGHT_PKT_ENTRY(oneKwh),
-    COLINK_LIGHT_PKT_ENTRY(hundredDaysKwh),
-    COLINK_LIGHT_PKT_ENTRY(h186DaysKwh),
+    //COLINK_LIGHT_PKT_ENTRY(oneKwh),
+    //COLINK_LIGHT_PKT_ENTRY(hundredDaysKwh),
+    //COLINK_LIGHT_PKT_ENTRY(h186DaysKwh),
 
     COLINK_LIGHT_PKT_ENTRY(common),
     COLINK_LIGHT_PKT_ENTRY(fwVersion),
@@ -1074,6 +1074,8 @@ static int colink_plug_pkt_lan(char **data)
     cJSON_AddBoolToObject(root, "encrypt", p_lan->encrypt);
     cJSON_AddStringToObject(root, "iv", cipher);
     cJSON_AddNumberToObject(root, "error", 0);
+
+#if 0
 #if 1
     if(strstr(p_lan->uri, "hundredDaysKwh")) {
         cJSON *Kwh = cJSON_CreateObject();
@@ -1123,6 +1125,7 @@ static int colink_plug_pkt_lan(char **data)
 
         cJSON_AddItemToObject(root, "data", rsp_data_encrypt);
     }
+#endif
 #endif
 
     LN_COLINK_FREE(rsp_data);
@@ -1194,6 +1197,7 @@ static int colink_plug_pkt_mdns(char **data)
     sprintf(tmp_str,"%02x:%02x:%02x:%02x:%02x:%02x", bssid[0],bssid[1],bssid[2],bssid[3],bssid[4],bssid[5]);
     cJSON_AddStringToObject(root, "bssid", tmp_str);
 
+#if 0
     memset(tmp_str, 0, sizeof(tmp_str));
     sprintf(tmp_str,"%.2f", pMerengy->info.p_val);
     cJSON_AddStringToObject(root, "power", tmp_str);
@@ -1214,7 +1218,7 @@ static int colink_plug_pkt_mdns(char **data)
     sprintf(tmp_str,"%.2f", pMerengy->day_energy);
     cJSON_AddStringToObject(root, "dayKwh", tmp_str);
     cJSON_AddNumberToObject(root, "dayWorkTime", pMerengy->day_work_time/60);
-
+#endif
     *data = cJSON_PrintUnformatted(root);
     Log_i("json packet [%s]", *data);
 

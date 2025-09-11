@@ -31,8 +31,8 @@ typedef struct {
 
 
 static gpio_config_t plug_outlet_config_arr[] = {
-    {GPIOB_BASE,    GPIO_PIN_3},        //control mod
-    //{GPIOA_BASE,    GPIO_PIN_11},        //ble connect
+    //{GPIOA_BASE,    GPIO_PIN_7},        //control mod
+    {GPIOB_BASE,    GPIO_PIN_3},        //ble connect
     //{GPIOB_BASE,    GPIO_PIN_6},        //control mod control
 };
 

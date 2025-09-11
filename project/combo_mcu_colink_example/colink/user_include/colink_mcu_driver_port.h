@@ -40,6 +40,12 @@ typedef struct  {
     int time_zone; //时区偏移，单位分钟
 } mcu_usr_config_t;
 
+typedef struct  {
+    uint8_t state;
+    uint8_t switch_count;
+    uint8_t hold_tmr_count;
+} mcu_switch_sta_t;
+
 typedef struct
 {
     uint32_t timep;
@@ -47,6 +53,7 @@ typedef struct
     int wifi_match_en;
     mcu_usr_config_t cfg;
     uint32_t dst_delay_query; //查询下一次夏令时的时间
+    mcu_switch_sta_t switch_sta[MAX_PLUG_OUTLET_NUM];
 
     //int net_led_sta;
 
@@ -56,6 +63,7 @@ typedef struct
     void (*init)(void);
     void (*switch_on)(void);
     void (*switch_off)(void);
+    void (*key_gpio_init)(void);
 
     void (*usr_indicate_led_on)(void);
     void (*usr_indicate_led_off)(void);
@@ -79,14 +87,11 @@ typedef struct
 #define SWITCH_ON       (0x1)
 #define SWITCH_OFF      (0x0)
 
-#define COLINK_SWITCH_PORT          (GPIOB_BASE)
-#define COLINK_SWITCH_PIN           (GPIO_PIN_3)
+//#define COLINK_SWITCH_PORT          (GPIOB_BASE)
+//#define COLINK_SWITCH_PIN           (GPIO_PIN_3)
 
-#define COLINK_KEY_PORT             (GPIOA_BASE)
-#define COLINK_KEY_PIN              (GPIO_PIN_7)
-
-#define COLINK_USR_LED_PORT         (GPIOA_BASE)
-#define COLINK_USR_LED_PIN          (GPIO_PIN_5)
+//#define COLINK_USR_LED_PORT         (GPIOA_BASE)
+//#define COLINK_USR_LED_PIN          (GPIO_PIN_5)
 
 
 extern COLINK_MCU_DRIVER_ADAPTER* get_colink_mcu_handle(void);

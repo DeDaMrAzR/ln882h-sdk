@@ -3,9 +3,9 @@
 
 #include "osal/osal.h"
 #include <stdint.h>
+#include "colink_define.h"
 
 
-#define MAX_PLUG_OUTLET_NUM        4
 
 enum {
     COLINK_PLUG_MSG_ONOFF = 0,

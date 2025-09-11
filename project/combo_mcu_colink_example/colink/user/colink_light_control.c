@@ -10,10 +10,13 @@
 #include "hal/hal_gpio.h"
 
 #include "colink_light_control.h"
+#include "colink_plug_control.h"
+#include "colink_upgrade.h"
 #include "colink_network.h"
 #include "colink_profile.h"
 #include "colink_json_parse.h"
 #include "colink_factory_test.h"
+
 
 static OS_Thread_t g_light_ctl_thread;
 static OS_Queue_t g_light_ctl_queue;
@@ -137,20 +140,35 @@ static void colink_light_app_task_entry(void *params)
 
     while(1)
     {
-        led_action_config_t *config = &g_led_config[g_led_mode_state];
-        for(int i = 0;i < config->act_num; i++)
+        //在设备在线状态下，指示通断器状态
+        //Log_e("%d,%d", colinkGetNetStatus(), colinkGetUpgradeState());
+        if(DEVICE_ONLINE == colinkGetNetStatus() && !colinkGetUpgradeState())
         {
-            //Log_i("led state: %d, %d", config->act[i].led_state, config->act[i].delay);
-            if(config->act[i].led_state)
+            if(colink_plug_get_info()->plug_has_open())
                 hal_gpio_pin_reset(COLINK_NET_LED_PORT, COLINK_NET_LED_PIN);
             else
                 hal_gpio_pin_set(COLINK_NET_LED_PORT, COLINK_NET_LED_PIN);
-
-            if(COLINK_LIGHT_MODE_NORMAL == g_led_mode_state && !p_mcu_drv->cfg.led_online) {
-                hal_gpio_pin_set(COLINK_NET_LED_PORT, COLINK_NET_LED_PIN);
-            }
-            OS_MsDelay(config->act[i].delay);
+            OS_MsDelay(200);
         }
+        else //在设备不在线状态下，指示网络状态
+        {
+            led_action_config_t *config = &g_led_config[g_led_mode_state];
+            for(int i = 0;i < config->act_num; i++)
+            {
+                //Log_i("led state: %d, %d", config->act[i].led_state, config->act[i].delay);
+                if(config->act[i].led_state)
+                    hal_gpio_pin_reset(COLINK_NET_LED_PORT, COLINK_NET_LED_PIN);
+                else
+                    hal_gpio_pin_set(COLINK_NET_LED_PORT, COLINK_NET_LED_PIN);
+
+                /*if(COLINK_LIGHT_MODE_NORMAL == g_led_mode_state && !p_mcu_drv->cfg.led_online) {
+                    hal_gpio_pin_set(COLINK_NET_LED_PORT, COLINK_NET_LED_PIN);
+                }*/
+                OS_MsDelay(config->act[i].delay);
+            }
+        }
+
+        //流水灯模式
         while(get_colink_factory_test_handle()->waterlamp_enable)
             OS_MsDelay(100);
 
