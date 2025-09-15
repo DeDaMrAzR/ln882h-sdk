@@ -93,18 +93,18 @@ static uint8_t switch_state = SWITCH_OFF;
 */
 static void ln_usr_indicate_led_on(void)
 {
-    if(s_colinkMcuDrvAdapter.usr_led_en) {
+    /*if(s_colinkMcuDrvAdapter.usr_led_en) {
         hal_gpio_pin_reset(COLINK_USR_LED_PORT, COLINK_USR_LED_PIN);
         s_colinkMcuDrvAdapter.usr_led_sta = SWITCH_ON;
-    }
+    }*/
 }
 
 static void ln_usr_indicate_led_off(void)
 {
-    if(s_colinkMcuDrvAdapter.usr_led_en) {
+    /*if(s_colinkMcuDrvAdapter.usr_led_en) {
         hal_gpio_pin_set(COLINK_USR_LED_PORT, COLINK_USR_LED_PIN);
         s_colinkMcuDrvAdapter.usr_led_sta = SWITCH_OFF;
-    }
+    }*/
 }
 
 static void ln_ap_indicate_led_on(void)
@@ -135,8 +135,8 @@ static void ln_ap_indicate_led_off(void)
  */
 static void ln_switch_on(void)
 {
-    hal_gpio_pin_reset(COLINK_SWITCH_PORT, COLINK_SWITCH_PIN);
-    switch_state = SWITCH_ON;
+    //hal_gpio_pin_reset(COLINK_SWITCH_PORT, COLINK_SWITCH_PIN);
+    //switch_state = SWITCH_ON;
 }
 
 /**
@@ -150,7 +150,7 @@ static void ln_switch_on(void)
  */
 static void ln_switch_off(void)
 {
-    hal_gpio_pin_set(COLINK_SWITCH_PORT, COLINK_SWITCH_PIN);
+    //hal_gpio_pin_set(COLINK_SWITCH_PORT, COLINK_SWITCH_PIN);
 }
 
 /**

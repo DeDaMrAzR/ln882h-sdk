@@ -33,14 +33,14 @@ typedef struct {
 } gpio_config_t;
 
 static gpio_config_t waterlamp_config_arr[] = {
-    {GPIOA_BASE,    GPIO_PIN_6},        //led
-    {GPIOA_BASE,    GPIO_PIN_7},        //key
+    {GPIOA_BASE,    GPIO_PIN_2},        //
+    {GPIOA_BASE,    GPIO_PIN_4},        //
 
-    {GPIOB_BASE,    GPIO_PIN_3},        //switch
+    {GPIOA_BASE,    GPIO_PIN_5},        //
 
-    {GPIOB_BASE,    GPIO_PIN_4},        //CF
-    {GPIOB_BASE,    GPIO_PIN_5},        //CF1
-    {GPIOB_BASE,    GPIO_PIN_6},        //SEL
+    {GPIOA_BASE,    GPIO_PIN_6},        //
+    {GPIOA_BASE,    GPIO_PIN_7},        //
+    {GPIOA_BASE,    GPIO_PIN_10},        //
 };
 
 
@@ -319,8 +319,8 @@ static int colink_factory_waterlamp_deinit(void)
     ln_at_task_delete(p_fact->waterlamp_thread);
 
     gpio_init_t_def InputConfig;
-    InputConfig.dir      = GPIO_INPUT;
-    InputConfig.pin   = GPIO_PIN_7;
+    InputConfig.dir   = GPIO_INPUT;
+    InputConfig.pin   = GPIO_PIN_2;
     InputConfig.speed = GPIO_HIGH_SPEED;
     InputConfig.mode  = GPIO_MODE_DIGITAL;
     InputConfig.pull  = GPIO_PULL_UP;
