@@ -26,7 +26,7 @@ typedef enum
 //区分插座和通断器
 #define COLINK_DEVICE_TYPE_SWITCH_EN       (1)
 
-#define COLINK_FW_VERSION               "1.0.0"
+#define COLINK_FW_VERSION               "1.0.1"
 #define COLINK_HW_VERSION               "1.0.0"
 //#define COLINK_DEVELOP_MODE             (1)
 

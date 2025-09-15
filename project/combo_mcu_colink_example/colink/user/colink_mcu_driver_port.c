@@ -41,8 +41,8 @@
 
 int g_match_change_thed_times = MATCH_MODE_CHANGE_THLD_TIMES;
 
-#define COLINK_KEY_PORT             (GPIOB_BASE)
-#define COLINK_KEY_PIN              (GPIO_PIN_5)
+#define COLINK_KEY_PORT             (GPIOA_BASE)
+#define COLINK_KEY_PIN              (GPIO_PIN_10)
 
 #ifdef COLINK_DEVICE_TYPE_SWITCH_EN
 typedef struct {
@@ -51,7 +51,7 @@ typedef struct {
 } gpio_config_t;
 
 static gpio_config_t g_outlet_switch_config[] = {
-    {GPIOA_BASE,    GPIO_PIN_7},        //control mod
+    {GPIOA_BASE,    GPIO_PIN_5},        //control mod
     //{GPIOB_BASE,    GPIO_PIN_3},        //ble connect
     //{GPIOB_BASE,    GPIO_PIN_6},        //control mod control
 };

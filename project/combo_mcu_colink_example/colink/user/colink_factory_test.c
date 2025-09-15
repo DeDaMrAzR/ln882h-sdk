@@ -34,12 +34,12 @@ typedef struct {
 
 static gpio_config_t waterlamp_config_arr[] = {
     //{GPIOA_BASE,    GPIO_PIN_6},        //led
-    {GPIOA_BASE,    GPIO_PIN_7},        //key
+    {GPIOA_BASE,    GPIO_PIN_4},        //key
 
-    {GPIOB_BASE,    GPIO_PIN_3},        //switch
+    {GPIOA_BASE,    GPIO_PIN_5},        //switch
 
-    {GPIOB_BASE,    GPIO_PIN_4},        //CF
-    {GPIOB_BASE,    GPIO_PIN_5},        //CF1
+    {GPIOA_BASE,    GPIO_PIN_6},        //CF
+    {GPIOA_BASE,    GPIO_PIN_10},        //CF1
     //{GPIOB_BASE,    GPIO_PIN_6},        //SEL
 };
 
