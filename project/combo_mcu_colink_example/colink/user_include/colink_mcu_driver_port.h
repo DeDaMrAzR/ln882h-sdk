@@ -50,10 +50,13 @@ typedef struct
 
     //int net_led_sta;
 
+    int bl0937_verified;
+
     int usr_led_en;
     int usr_led_sta;
 
     void (*init)(void);
+    void (*key_init)(void);
     void (*switch_on)(void);
     void (*switch_off)(void);
 

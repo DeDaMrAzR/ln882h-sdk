@@ -78,6 +78,8 @@ static void usr_app_task_entry(void *params)
         Log_i("factory mode!!!");
     }
 
+    get_colink_mcu_handle()->key_init();
+
     colink_energy_init();
 
     fac_mode = fac_drv->check_mdev_enter();

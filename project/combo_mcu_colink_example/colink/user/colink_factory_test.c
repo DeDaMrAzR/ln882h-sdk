@@ -33,7 +33,7 @@ typedef struct {
 } gpio_config_t;
 
 static gpio_config_t waterlamp_config_arr[] = {
-    {GPIOA_BASE,    GPIO_PIN_2},        //
+    //{GPIOA_BASE,    GPIO_PIN_2},        //
     {GPIOA_BASE,    GPIO_PIN_4},        //
 
     {GPIOA_BASE,    GPIO_PIN_5},        //
@@ -69,6 +69,9 @@ static COLINK_FACTORY_TEST_DRIVER_ADAPTER s_colinkfactoryTestAdapter = {
     .rssi_thd = -55,
     .get_id_info = 0,
     .enable = 0,
+    .bl0937_verify = 0,
+    .waterlamp_enable = 0,
+    .normal_mode = 0,
 };
 
 
@@ -154,6 +157,20 @@ __exit:
     return 0;
 }
 
+static void colink_factory_uart_en(bool en)
+{
+    if(!en) {
+        //解除A2，A3对外的一切复用功能映射
+        hal_gpio_pin_afio_en(GPIOA_BASE,GPIO_PIN_2,HAL_DISABLE);
+        hal_gpio_pin_afio_en(GPIOA_BASE,GPIO_PIN_3,HAL_DISABLE);
+    } else {
+        //把串口UART1这个外设实体，复用映射到A2/A3（先选择，再使能）
+        hal_gpio_pin_afio_select(GPIOA_BASE,GPIO_PIN_2,UART1_TX);
+        hal_gpio_pin_afio_select(GPIOA_BASE,GPIO_PIN_3,UART1_RX);
+        hal_gpio_pin_afio_en(GPIOA_BASE,GPIO_PIN_2,HAL_ENABLE);
+        hal_gpio_pin_afio_en(GPIOA_BASE,GPIO_PIN_3,HAL_ENABLE);
+    }
+}
 static int colink_factory_check_enter(void)
 {
     COLINK_FACTORY_TEST_DRIVER_ADAPTER *p_fact = get_colink_factory_test_handle();
@@ -191,6 +208,11 @@ static int colink_factory_check_enter(void)
     }
 
     OS_MsDelay(50);
+
+    if(!p_fact->enable) {
+        p_fact->normal_mode = 1;
+        colink_factory_uart_en(0);
+    }
 
     return 0;
 }
@@ -318,13 +340,7 @@ static int colink_factory_waterlamp_deinit(void)
 
     ln_at_task_delete(p_fact->waterlamp_thread);
 
-    gpio_init_t_def InputConfig;
-    InputConfig.dir   = GPIO_INPUT;
-    InputConfig.pin   = GPIO_PIN_2;
-    InputConfig.speed = GPIO_HIGH_SPEED;
-    InputConfig.mode  = GPIO_MODE_DIGITAL;
-    InputConfig.pull  = GPIO_PULL_UP;
-    hal_gpio_init(GPIOA_BASE,&InputConfig);
+    //get_colink_mcu_handle()->key_init();
     p_fact->waterlamp_enable = 0;
 
     return 0;
@@ -408,8 +424,19 @@ static int colink_mdev_test_check(void)
     uint8_t mdev_mode = 0;
     size_t r_len = 0;
 
+#ifdef COLINK_DEVELOP_MODE
+    if(!ln_kv_has_key(DEVICE_COLINK_BL_RATIO))
+    {
+        bl0937_ratio_t ratio;
+        bl0937_ratio_get(&ratio);
+        ln_kv_set((const char *)DEVICE_COLINK_BL_RATIO, (void *)&ratio, sizeof(ratio));
+    }
+
+    return 0;
+#else
     if (ln_kv_has_key(DEVICE_CONFIG_PARA))
         return 0;
+#endif
 
     mdev_mode = colink_mdev_get_mode();
     if(mdev_mode)
