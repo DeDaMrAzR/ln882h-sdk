@@ -4,10 +4,6 @@
 #include "osal/osal.h"
 #include <stdint.h>
 
-#define COLINK_ENERGY_CF_PIN        6
-#define COLINK_ENERGY_CF1_PIN       7
-#define COLINK_ENERGY_SEL_PIN       4
-
 enum {
     COLINK_ENERGY_MSG_UPDATE = 0,
     COLINK_ENERGY_MSG_STORE_DAYKWH,

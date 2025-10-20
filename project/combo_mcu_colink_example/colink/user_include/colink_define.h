@@ -94,7 +94,7 @@ typedef enum
 #define DEVICE_POWERON_RESET_WITHIN_3S	("kv_device_poweron_reset_within_3s")
 
 
-#define COLINK_LIGHT_CFG_FLASH_ADDRESS      (USER_SPACE_OFFSET)
+#define COLINK_USR_CFG_FLASH_ADDRESS        (USER_SPACE_OFFSET)
 
 //电量需要频繁写入，为了延长flash的使用寿命，使用4个扇区交替使用
 #define LIIGHT_ENERGY_FLASH_SECT1           (USER_SPACE_OFFSET + 88 * 1024)

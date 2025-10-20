@@ -6,6 +6,7 @@
 #include "colink_json_parse.h"
 #include "colink_network.h"
 #include "colink_profile.h"
+#include "colink_user_config.h"
 
 #include "ln_drv_bl0937.h"
 
@@ -539,6 +540,9 @@ void colink_energy_init(void)
 {
     Log_i("colink_energy_init");
     size_t r_len =0;
+    pio_cfg_t *pin_cf = &get_colink_usr_cfg()->com[COLINK_PIN_TYPE_CF];
+    pio_cfg_t *pin_cf1 = &get_colink_usr_cfg()->com[COLINK_PIN_TYPE_CF1];
+    pio_cfg_t *pin_sel = &get_colink_usr_cfg()->com[COLINK_PIN_TYPE_SEL];
 
     memset(&s_energy_cache, 0, FLASH_ENERGY_DATA_LEN);
     colink_energy_load_record();
@@ -559,7 +563,10 @@ void colink_energy_init(void)
     }
 
     bl0937_timestamp_us_init();
-    bl0937_init(COLINK_ENERGY_CF_PIN, COLINK_ENERGY_CF1_PIN, COLINK_ENERGY_SEL_PIN, MODE_VOLTAGE);
+    if(pin_cf->en && pin_cf1->en && pin_sel->en)
+        bl0937_init(pin_cf->port*10+pin_cf->pin, pin_cf1->port*10+pin_cf1->pin, pin_sel->port*10+pin_sel->pin, MODE_VOLTAGE);
+    else
+        bl0937_init(COLINK_CF_PIN, COLINK_CF1_PIN, COLINK_SEL_PIN, MODE_VOLTAGE);
 
     if(OS_OK != OS_QueueCreate(&s_colinkEnergyEnv.queue, 16, sizeof(colink_energy_msg_t)))
     {

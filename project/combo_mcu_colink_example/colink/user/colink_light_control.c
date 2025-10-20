@@ -16,6 +16,7 @@
 #include "colink_profile.h"
 #include "colink_json_parse.h"
 #include "colink_factory_test.h"
+#include "colink_user_config.h"
 
 static OS_Thread_t g_light_ctl_thread;
 static OS_Queue_t g_light_ctl_queue;
@@ -201,14 +202,21 @@ void colink_light_msg_send(uint16_t msg_id, void *msg, uint16_t length)
 
 static int colink_light_pio_init(void)
 {
+    pio_cfg_t *pin_cfg = &get_colink_usr_cfg()->com[COLINK_PIN_TYPE_LED];
+
     gpio_init_t_def B3Config;
     B3Config.dir = GPIO_OUTPUT;
-    B3Config.pin   = COLINK_NET_LED_PIN;
     B3Config.speed = GPIO_HIGH_SPEED;
     B3Config.mode  = GPIO_MODE_DIGITAL;
-    B3Config.pull  = GPIO_PULL_DOWN;
-    hal_gpio_init(COLINK_NET_LED_PORT,&B3Config);
-    hal_gpio_pin_set(COLINK_NET_LED_PORT, COLINK_NET_LED_PIN);
+    B3Config.pull  = GPIO_PULL_UP;
+    if(pin_cfg->en) {
+        B3Config.pin   = GPIO_PIN_0 << pin_cfg->pin;
+        hal_gpio_init(!pin_cfg->port ? GPIOA_BASE : GPIOB_BASE,&B3Config);
+    } else {
+        B3Config.pin   = COLINK_NET_LED_PIN;
+        hal_gpio_init(COLINK_NET_LED_PORT, &B3Config);
+    }
+    //hal_gpio_pin_set(port, COLINK_NET_LED_PIN);
 }
 
 int colink_light_set_mode(uint8_t mode)

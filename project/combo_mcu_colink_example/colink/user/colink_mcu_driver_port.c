@@ -29,6 +29,7 @@
 #include "colink_wifi_driver_port.h"
 #include "colink_upgrade.h"
 #include "colink_factory_test.h"
+#include "colink_user_config.h"
 
 #include "usr_ctrl.h"
 
@@ -36,6 +37,7 @@
 #include "ln_kv_api.h"
 
 #define MATCH_MODE_CHANGE_THLD_TIMES        4
+#define KEY_CLICK_TIMEOUT                   6
 
 int g_match_change_thed_times = MATCH_MODE_CHANGE_THLD_TIMES;
 static void ln_mcu_init(void);
@@ -53,6 +55,8 @@ static bool ln_is_poweron_reset_xtimes(const uint8_t _time);
 
 static int32_t _last_key_state = -1;
 static uint32_t key_count = 0;
+static uint32_t key_click_count = 0;
+static uint32_t key_click_timer = 0;
 
 static COLINK_MCU_DRIVER_ADAPTER s_colinkMcuDrvAdapter = {
     .timep = 0,
@@ -174,7 +178,7 @@ static void switch_update(uint8_t switch_flag)
     cJSON* params = NULL;
     char* raw = NULL;
 
-	params = cJSON_CreateObject();
+    params = cJSON_CreateObject();
     cJSON_AddStringToObject(params, "switch", switch_flag ? "on" : "off");
 
     raw = cJSON_PrintUnformatted(params);
@@ -234,7 +238,8 @@ static void ln_scan_key_tmr_cb(void *arg)
 
     if(get_colink_factory_test_handle()->bl0937_verify \
             || get_colink_factory_test_handle()->waterlamp_enable \
-            || !get_colink_mcu_handle()->bl0937_verified)
+            || !get_colink_mcu_handle()->bl0937_verified \
+            || colinkGetUpgradeState())
     {
         key_state = 0;
         key_count = 0;
@@ -258,56 +263,52 @@ static void ln_scan_key_tmr_cb(void *arg)
     }
     else if(key_count == 50)
     {
-        Log_i("long press");
+        Log_i("5s long press");
         size_t r_len = 0;
         uint8_t pair_state = 1;
 
-        if(!get_colink_mcu_handle()->wifi_match_en \
-                    && !colinkGetUpgradeState() \
-                    && !get_colink_wifi_handle()->switch_wifi)
+        if(!get_colink_mcu_handle()->wifi_match_en && !get_colink_wifi_handle()->switch_wifi)
         {
-            //ln_kv_set((const char *)DEVICE_POWERON_SWITCH_COUNT, (void *)(&pair_state), sizeof(pair_state));
             get_colink_mcu_handle()->reset_factory();
-            //OS_MsDelay(50);
-            //ln_reset();
         }
-        //get_colink_mcu_handle()->reset_factory();
     }
     else
     {
-        uint8_t on_off_val[MAX_PLUG_OUTLET_NUM+2] = {0};
-        COLINK_PLUG_DRIVER_ADAPTER *plug_drv = colink_plug_get_info();
-        if (1 == key_state \
-                    && 0 == _last_key_state \
-                    && !colinkGetUpgradeState())
-        {
-            Log_i("short press up");
-
-            for(int i=0;i<MAX_PLUG_OUTLET_NUM;i++)
-                on_off_val[i+2] = !plug_drv->state[i].on_off;
-
-            colink_plug_msg_send(COLINK_PLUG_MSG_ONOFF, on_off_val, sizeof(on_off_val));
-            if(get_colink_mcu_handle()->wifi_match_en) {
-                get_colink_handle()->stop_wifi_match();
-            }
-            /*if(SWITCH_ON == switch_state)
-            {
-                Log_i("Switch OFF!");
-                //get_colink_mcu_handle()->switch_off();
-            }
-            else
-            {
-                Log_i("Switch ON!");
-                //get_colink_mcu_handle()->switch_on();
-            }
-
-            if (WIFI_MODE_STATION == wifi_current_mode_get() 
-                    && DEVICE_MODE_WORK_NORMAL == coLinkGetDeviceMode())
-            {
-                switch_update(switch_state);
-            }*/
-
+        key_click_timer++;
+        if(1 == key_state && 0 == _last_key_state) {
+            key_click_count ++;
+            key_click_timer = 0;
         }
+        if(key_click_timer >= KEY_CLICK_TIMEOUT) {
+            switch(key_click_count) {
+                case 0:
+                    break;
+                case 1:
+                {
+                    uint8_t on_off_val[MAX_PLUG_OUTLET_NUM+2] = {0};
+                    COLINK_PLUG_DRIVER_ADAPTER *plug_drv = colink_plug_get_info();
+                    Log_i("single click");
+                    
+                    for(int i=0;i<MAX_PLUG_OUTLET_NUM;i++)
+                        on_off_val[i+2] = !plug_drv->state[i].on_off;
+
+                    colink_plug_msg_send(COLINK_PLUG_MSG_ONOFF, on_off_val, sizeof(on_off_val));
+                    if(get_colink_mcu_handle()->wifi_match_en) {
+                        get_colink_handle()->stop_wifi_match();
+                    }
+                }
+                    break;
+                case 2:
+                {
+                    Log_i("double click");
+                }
+                    break;
+                default:
+                    break;
+            }
+            key_click_count = 0;
+            key_click_timer = 0;
+        } 
     }
 
     if(0 == key_state)
@@ -320,41 +321,6 @@ static void ln_scan_key_tmr_cb(void *arg)
     }
 
     _last_key_state = key_state;
-}
-
-static void ln_scan_led_tmr_cb(void *arg)
-{
-	static uint8_t cnt = 0;
-	uint8_t thld = 1;
-	switch(coLinkGetDeviceMode())
-	{
-		case DEVICE_MODE_SETTING:
-			thld = 1;
-			break;
-		case DEVICE_MODE_SETTING_SELFAP:
-			thld = 4;
-			break;
-		case DEVICE_MODE_WORK_NORMAL:
-			Log_i("connect cloud successfully, then stop led timer");
-			get_colink_mcu_handle()->switch_off();
-			OS_TimerStop(&s_ledScanTmr);
-			return;
-		default:
-			return;
-	}
-	
-	if (++cnt >= thld)
-	{
-		cnt  = 0;
-		if (switch_state == SWITCH_ON)
-		{
-			get_colink_mcu_handle()->switch_off();
-		}
-		else
-		{
-			get_colink_mcu_handle()->switch_on();
-		}
-	}
 }
 
 static void ln_scan_timep_tmr_cb(void *arg)
@@ -421,13 +387,6 @@ static void ln_start_key_scan(void)
 	Log_i("start %s timer ... suc!", __func__);
 }
 
-static void ln_start_led_scan(void)
-{
-	Log_i("start %s timer ... ", __func__);
-	ln_start_tmr(&s_ledScanTmr, OS_TIMER_PERIODIC, ln_scan_led_tmr_cb, NULL, 500);
-	Log_i("start %s timer ... suc!", __func__);
-}
-
 static void ln_start_timep_scan(void)
 {
 	if (get_colink_mcu_handle()->get_timep() > 0)
@@ -441,7 +400,7 @@ static void ln_start_timep_scan(void)
 }
 
 static void ln_start_poweron_switch_scan(void)
-{	
+{
 	uint8_t poweronResetFlag = POWERON_SWITCH_RESET;
 	int kvret = ln_kv_set((const char *)DEVICE_POWERON_RESET_WITHIN_3S, (void *)(&poweronResetFlag), sizeof(poweronResetFlag));
 	if (KV_ERR_NONE != kvret)
@@ -654,15 +613,21 @@ static void ln_update_timep(char* _time)
 static void ln_mcu_key_init(void)
 {
     COLINK_MCU_DRIVER_ADAPTER *p_mcu_drv = get_colink_mcu_handle();
+    pio_cfg_t *pin_cfg = &get_colink_usr_cfg()->com[COLINK_PIN_TYPE_KEY];
 
     //init key gpio
     gpio_init_t_def InputConfig;
-    InputConfig.dir      = GPIO_INPUT;
-    InputConfig.pin   = COLINK_KEY_PIN;
+    InputConfig.dir   = GPIO_INPUT;
     InputConfig.speed = GPIO_HIGH_SPEED;
     InputConfig.mode  = GPIO_MODE_DIGITAL;
     InputConfig.pull  = GPIO_PULL_UP;
-    hal_gpio_init(COLINK_KEY_PORT,&InputConfig);
+    if(pin_cfg->en) {
+        InputConfig.pin   = GPIO_PIN_0 << pin_cfg->pin;
+        hal_gpio_init(!pin_cfg->port ? GPIOA_BASE : GPIOB_BASE,&InputConfig);
+    } else {
+        InputConfig.pin   = COLINK_KEY_PIN;
+        hal_gpio_init(COLINK_KEY_PORT,&InputConfig);
+    }
 
     _last_key_state = -1;
     key_count = 0;

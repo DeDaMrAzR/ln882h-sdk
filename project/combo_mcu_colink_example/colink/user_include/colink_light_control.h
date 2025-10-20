@@ -1,12 +1,6 @@
 #ifndef COLINK_LIGHT_CONTROL_H
 #define COLINK_LIGHT_CONTROL_H
 
-#include "hal/hal_gpio.h"
-
-
-#define COLINK_NET_LED_PORT         (GPIOA_BASE)
-#define COLINK_NET_LED_PIN          (GPIO_PIN_10)
-
 enum {
     COLINK_LIGHT_MODE_NORMAL = 0,
     COLINK_LIGHT_MODE_NO_WIFI,

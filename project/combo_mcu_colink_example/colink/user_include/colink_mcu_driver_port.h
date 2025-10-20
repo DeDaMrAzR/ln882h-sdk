@@ -82,15 +82,6 @@ typedef struct
 #define SWITCH_ON       (0x1)
 #define SWITCH_OFF      (0x0)
 
-//#define COLINK_SWITCH_PORT          (GPIOB_BASE)
-//#define COLINK_SWITCH_PIN           (GPIO_PIN_3)
-
-#define COLINK_KEY_PORT             (GPIOA_BASE)
-#define COLINK_KEY_PIN              (GPIO_PIN_2)
-
-//#define COLINK_USR_LED_PORT         (GPIOA_BASE)
-//#define COLINK_USR_LED_PIN          (GPIO_PIN_5)
-
 
 extern COLINK_MCU_DRIVER_ADAPTER* get_colink_mcu_handle(void);
 

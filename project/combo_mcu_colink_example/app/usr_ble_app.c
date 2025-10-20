@@ -28,6 +28,7 @@
 #include "usr_ctrl.h"
 #include "colink_mcu_driver_port.h"
 #include "ln_kv_api.h"
+#include "colink_remote_control.h"
 
 
 #if (BLE_DATA_TRANS_CLIENT)
@@ -535,16 +536,17 @@ static void ln_ble_scan_report_cb(void *arg)
     LOG(LOG_LVL_TRACE, "addr_type=%d, addr=0x%02x:0x%02x:0x%02x:0x%02x:0x%02x:0x%02x\r\n",
             p_scan_rpt->trans_addr_type, p_scan_rpt->trans_addr[0], p_scan_rpt->trans_addr[1],
             p_scan_rpt->trans_addr[2], p_scan_rpt->trans_addr[3], p_scan_rpt->trans_addr[4], p_scan_rpt->trans_addr[5]);
-    name_item = ln_ble_scan_data_find_item_by_type(GAP_AD_TYPE_COMPLETE_NAME, p_scan_rpt->data, p_scan_rpt->length);
+    /*name_item = ln_ble_scan_data_find_item_by_type(GAP_AD_TYPE_COMPLETE_NAME, p_scan_rpt->data, p_scan_rpt->length);
     if(name_item)
     {
         char name[40];
         memcpy(name, name_item->data, name_item->len-1);
         name[name_item->len-1] = '\0';
         LOG(LOG_LVL_TRACE, "device name:%s\r\n", name);
-    }
+    }*/
     //hexdump(LOG_LVL_INFO, "adv data: ", (void *)p_scan_rpt->data, p_scan_rpt->length);
-    LOG(LOG_LVL_TRACE, "\r\n\r\n");
+    //LOG(LOG_LVL_TRACE, "\r\n\r\n");
+    colink_remote_msg_send(COLINK_REMOTE_MSG_SCAN_RPT, p_scan_rpt->data, p_scan_rpt->length);
 }
 
 #if (BLE_DATA_TRANS_SERVER)
@@ -722,7 +724,19 @@ static void ln_ble_app_init(void)
         //app_set_ext_scan_resp_data();
 #endif
         /*start advertising*/
-        ln_ble_adv_start();
+        //ln_ble_adv_start();
+    }
+
+    if((role & BLE_ROLE_CENTRAL))
+    {
+        ln_ble_evt_mgr_reg_evt(BLE_EVT_ID_SCAN_REPORT, ln_ble_scan_report_cb);
+
+        /*scan activity init*/
+        ln_ble_scan_actv_creat();
+        /*start scan*/
+        //ln_ble_scan_start(&le_scan_mgr_info_get()->scan_param);
+        /*connect activity init*/
+        //ln_ble_init_actv_creat();
     }
 }
 

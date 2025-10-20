@@ -4,6 +4,7 @@
 #include "colink_network.h"
 #include "colink_profile.h"
 #include "colink_energy.h"
+#include "colink_user_config.h"
 
 #include "osal/osal.h"
 #include "utils/debug/log.h"
@@ -31,7 +32,7 @@ typedef struct {
 
 
 static gpio_config_t plug_outlet_config_arr[] = {
-    {GPIOA_BASE,    GPIO_PIN_5},        //control mod
+    {COLINK_RELAY1_PORT,    COLINK_RELAY1_PIN},        //control mod
     //{GPIOA_BASE,    GPIO_PIN_11},        //ble connect
     //{GPIOB_BASE,    GPIO_PIN_6},        //control mod control
 };
@@ -51,29 +52,49 @@ COLINK_PLUG_DRIVER_ADAPTER *colink_plug_get_info(void)
 
 static int colink_plug_on_off(uint8_t on_off, uint8_t outlet)
 {
-    if(outlet > PLUG_OUTLET_NUM)
+    uint32_t port;
+    uint16_t pin;
+    colink_usr_config *usr_cfg = get_colink_usr_cfg();
+    if(outlet > s_colinkPlugDrvAdapter.max_outlet)
         return -1;
 
-    if(!on_off) {
-        hal_gpio_pin_reset(plug_outlet_config_arr[outlet].port, plug_outlet_config_arr[outlet].pin);
+    if(usr_cfg->has && usr_cfg->relay_num) {
+        port = !usr_cfg->relay[outlet].port ? GPIOA_BASE : GPIOB_BASE;
+        pin = GPIO_PIN_0 << usr_cfg->relay[outlet].pin;
     } else {
-        hal_gpio_pin_set(plug_outlet_config_arr[outlet].port,plug_outlet_config_arr[outlet].pin);
+        port = plug_outlet_config_arr[outlet].port;
+        pin  = plug_outlet_config_arr[outlet].pin;
+    }
+
+    if(!on_off) {
+        hal_gpio_pin_reset(port, pin);
+    } else {
+        hal_gpio_pin_set(port,pin);
     }
     return 0;
 }
 
 static void colink_plug_pio_init(void)
 {
+    pio_cfg_t *pio_cfg = get_colink_usr_cfg()->relay;
+
     //1. led display io init
     gpio_init_t_def gpio_init;
-    for(int i=0;i<PLUG_OUTLET_NUM;i++) {
+    for(int i=0;i<s_colinkPlugDrvAdapter.max_outlet;i++) {
         memset(&gpio_init, 0, sizeof(gpio_init));
         gpio_init.dir   = GPIO_OUTPUT;
-        gpio_init.pin   = plug_outlet_config_arr[i].pin;
+
         gpio_init.speed = GPIO_NORMAL_SPEED;
         gpio_init.mode  = GPIO_MODE_DIGITAL;
         gpio_init.pull  = GPIO_PULL_DOWN;
-        hal_gpio_init(plug_outlet_config_arr[i].port, &gpio_init);
+        if(get_colink_usr_cfg()->has && get_colink_usr_cfg()->relay_num)
+        {
+            gpio_init.pin   = GPIO_PIN_0 << pio_cfg[i].pin;
+            hal_gpio_init(!pio_cfg[i].port ? GPIOA_BASE : GPIOB_BASE, &gpio_init);
+        } else {
+            gpio_init.pin   = plug_outlet_config_arr[i].pin;
+            hal_gpio_init(plug_outlet_config_arr[i].port, &gpio_init);
+        }
         //hal_gpio_pin_set(plug_outlet_config_arr[i].port,plug_outlet_config_arr[i].pin);
     }
 }
@@ -83,7 +104,7 @@ static int colink_plug_has_open(void)
     int has_open = 0;
     COLINK_PLUG_DRIVER_ADAPTER *p_plug_drv = colink_plug_get_info();
 
-    for(int i=0;i<PLUG_OUTLET_NUM;i++) {
+    for(int i=0;i<s_colinkPlugDrvAdapter.max_outlet;i++) {
         if(p_plug_drv->state[i].on_off) {
             has_open = 1;
             break;
@@ -104,13 +125,13 @@ static void colink_plug_pluse_tmr_cb(void *arg)
 
     //上电之后，检测点动功能
     if(1 == p_plug_drv->timer_count) {
-        for(int j=0;j<PLUG_OUTLET_NUM;j++) {
+        for(int j=0;j<s_colinkPlugDrvAdapter.max_outlet;j++) {
             if(p_plug_drv->state[j].pluse_en)
                 p_plug_drv->state[j].pluse_start = p_plug_drv->timer_count;
         }
     }
 
-    for(int i=0;i<PLUG_OUTLET_NUM;i++) {
+    for(int i=0;i<s_colinkPlugDrvAdapter.max_outlet;i++) {
         uint32_t detal_time = p_plug_drv->timer_count - p_plug_drv->state[i].pluse_start;
         //LOG(LOG_LVL_INFO, "pluse_tmr_cb:%d,%d,%d\r\n", local_timep, p_plug_drv->state[i].pluse_start, detal_time);
         if(p_plug_drv->state[i].pluse_start && ((detal_time*500) > p_plug_drv->state[i].pluse_width)) {
@@ -141,7 +162,7 @@ static void colink_plug_ctl_task_entry(void *params)
     {
         ln_kv_get((const char *)DEVICE_COLINK_PLUG_STATUS, (void *)p_plug_drv->state, sizeof(usrPlugState)*MAX_PLUG_OUTLET_NUM, &r_len);
 
-        for(int i=0;i<PLUG_OUTLET_NUM;i++) {
+        for(int i=0;i<s_colinkPlugDrvAdapter.max_outlet;i++) {
             if(COLINK_PLUG_STARTUP_OFF == p_plug_drv->state[i].startup)
                 p_plug_drv->state[i].on_off = 0;
             else if(COLINK_PLUG_STARTUP_ON == p_plug_drv->state[i].startup)
@@ -165,7 +186,7 @@ static void colink_plug_ctl_task_entry(void *params)
                     {
                         uint16_t type = *((uint16_t *)msg.msg);
                         uint8_t *on_off = &msg.msg[2];
-                        for(int i=0;i<PLUG_OUTLET_NUM;i++) {
+                        for(int i=0;i<s_colinkPlugDrvAdapter.max_outlet;i++) {
                             colink_plug_on_off(on_off[i], i);
                             //启动点动功能
                             if(p_plug_drv->state[i].pluse_en) {
@@ -201,7 +222,7 @@ static void colink_plug_ctl_task_entry(void *params)
                 case COLINK_PLUG_MSG_ALARM:
                 {
                     uint16_t type = *((uint16_t *)msg.msg);
-                    for(int i=0;i<PLUG_OUTLET_NUM;i++) {
+                    for(int i=0;i<s_colinkPlugDrvAdapter.max_outlet;i++) {
                         p_plug_drv->state[i].on_off = 0;
                         colink_plug_on_off(0, i);
                         p_plug_drv->state[i].pluse_start = 0;
@@ -258,7 +279,10 @@ void colink_plug_control_init(void)
     Log_i("colink_plug_control_init");
     memset(&s_colinkPlugDrvAdapter, 0, sizeof(COLINK_PLUG_DRIVER_ADAPTER));
 
-    s_colinkPlugDrvAdapter.max_outlet = PLUG_OUTLET_NUM;
+    if(get_colink_usr_cfg()->has && get_colink_usr_cfg()->relay_num)
+        s_colinkPlugDrvAdapter.max_outlet = get_colink_usr_cfg()->relay_num;
+    else
+        s_colinkPlugDrvAdapter.max_outlet = PLUG_OUTLET_NUM;
     s_colinkPlugDrvAdapter.plug_has_open = colink_plug_has_open;
 
     colink_plug_pio_init();

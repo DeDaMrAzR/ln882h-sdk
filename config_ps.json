@@ -1,0 +1,7 @@
+{
+    "dev_type": "MS",
+    "key": "A10",
+    "led": "A6",
+    "switch": ["A5"],
+    "relay": ["A4"]
+}usr_cfg_end
