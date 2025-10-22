@@ -24,20 +24,6 @@ typedef struct
 } colink_plug_msg_t;
 
 
-
-typedef struct {
-    uint32_t    port;
-    gpio_pin_t  pin;
-} gpio_config_t;
-
-
-static gpio_config_t plug_outlet_config_arr[] = {
-    {COLINK_RELAY1_PORT,    COLINK_RELAY1_PIN},        //control mod
-    //{GPIOA_BASE,    GPIO_PIN_11},        //ble connect
-    //{GPIOB_BASE,    GPIO_PIN_6},        //control mod control
-};
-
-#define PLUG_OUTLET_NUM         (sizeof(plug_outlet_config_arr)/sizeof(plug_outlet_config_arr[0]))
 #define COLINK_PLUG_PLUSE_PERIODIC             (500)
 
 static int colink_plug_has_open(void);
@@ -52,49 +38,32 @@ COLINK_PLUG_DRIVER_ADAPTER *colink_plug_get_info(void)
 
 static int colink_plug_on_off(uint8_t on_off, uint8_t outlet)
 {
-    uint32_t port;
-    uint16_t pin;
-    colink_usr_config *usr_cfg = get_colink_usr_cfg();
+    gpio_config_t *relay = get_colink_usr_cfg()->relay;
     if(outlet > s_colinkPlugDrvAdapter.max_outlet)
         return -1;
 
-    if(usr_cfg->has && usr_cfg->relay_num) {
-        port = !usr_cfg->relay[outlet].port ? GPIOA_BASE : GPIOB_BASE;
-        pin = GPIO_PIN_0 << usr_cfg->relay[outlet].pin;
-    } else {
-        port = plug_outlet_config_arr[outlet].port;
-        pin  = plug_outlet_config_arr[outlet].pin;
-    }
-
     if(!on_off) {
-        hal_gpio_pin_reset(port, pin);
+        hal_gpio_pin_reset(relay[outlet].port, relay[outlet].pin);
     } else {
-        hal_gpio_pin_set(port,pin);
+        hal_gpio_pin_set(relay[outlet].port, relay[outlet].pin);
     }
     return 0;
 }
 
 static void colink_plug_pio_init(void)
 {
-    pio_cfg_t *pio_cfg = get_colink_usr_cfg()->relay;
+    gpio_config_t *relay = get_colink_usr_cfg()->relay;
 
     //1. led display io init
     gpio_init_t_def gpio_init;
     for(int i=0;i<s_colinkPlugDrvAdapter.max_outlet;i++) {
         memset(&gpio_init, 0, sizeof(gpio_init));
         gpio_init.dir   = GPIO_OUTPUT;
-
         gpio_init.speed = GPIO_NORMAL_SPEED;
         gpio_init.mode  = GPIO_MODE_DIGITAL;
         gpio_init.pull  = GPIO_PULL_DOWN;
-        if(get_colink_usr_cfg()->has && get_colink_usr_cfg()->relay_num)
-        {
-            gpio_init.pin   = GPIO_PIN_0 << pio_cfg[i].pin;
-            hal_gpio_init(!pio_cfg[i].port ? GPIOA_BASE : GPIOB_BASE, &gpio_init);
-        } else {
-            gpio_init.pin   = plug_outlet_config_arr[i].pin;
-            hal_gpio_init(plug_outlet_config_arr[i].port, &gpio_init);
-        }
+        gpio_init.pin   = relay[i].pin;
+        hal_gpio_init(relay[i].port, &gpio_init);
         //hal_gpio_pin_set(plug_outlet_config_arr[i].port,plug_outlet_config_arr[i].pin);
     }
 }
@@ -279,10 +248,7 @@ void colink_plug_control_init(void)
     Log_i("colink_plug_control_init");
     memset(&s_colinkPlugDrvAdapter, 0, sizeof(COLINK_PLUG_DRIVER_ADAPTER));
 
-    if(get_colink_usr_cfg()->has && get_colink_usr_cfg()->relay_num)
-        s_colinkPlugDrvAdapter.max_outlet = get_colink_usr_cfg()->relay_num;
-    else
-        s_colinkPlugDrvAdapter.max_outlet = PLUG_OUTLET_NUM;
+    s_colinkPlugDrvAdapter.max_outlet = get_colink_usr_cfg()->relay_num;
     s_colinkPlugDrvAdapter.plug_has_open = colink_plug_has_open;
 
     colink_plug_pio_init();

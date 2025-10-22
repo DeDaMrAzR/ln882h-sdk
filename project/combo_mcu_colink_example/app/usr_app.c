@@ -79,15 +79,19 @@ static void usr_app_task_entry(void *params)
         Log_i("factory mode!!!");
     }
 
-    get_colink_mcu_handle()->key_init();
+    //io初始话需要在uart deinit之后
+    get_colink_mcu_handle()->key_gpio_init();
 
-    colink_energy_init();
-
-    fac_mode = fac_drv->check_mdev_enter();
-    while(fac_mode)
+    if(COLINK_DEV_TYPE_MPS == get_colink_usr_cfg()->type)
     {
-        OS_MsDelay(5000);
-        Log_i("factory mode!!!");
+        colink_energy_init();
+
+        fac_mode = fac_drv->check_mdev_enter();
+        while(fac_mode)
+        {
+            OS_MsDelay(5000);
+            Log_i("factory mode!!!");
+        }
     }
 
     get_colink_handle()->start();
@@ -97,56 +101,6 @@ static void usr_app_task_entry(void *params)
         OS_MsDelay(5000);
         Log_i("Free heap: %d",OS_GetFreeHeapSize());
     }
-}
-
-
-#include "colink_xcrypt_driver_port.h"
-#include "colink_lan.h"
-uint8_t data_payload_decrypt1[128];
-uint8_t data_payload_decrypt2[128];
-
-void test_lan_crypt(void)
-{
-    float a = -8.0;
-    int b = a *60 * 60;
-    int c = -b;
-
-    Log_i(" %f,%d, %d", a, b, c);
-#if 0
-    char iv[] = "4166728341859598";
-    char data[] = "1qZSOJCYXeX0wVX8YVNgZkND5btDMbHL7dAkjO8Wk3iY3sba6v1LOGOynpBzZUpb";
-    uint8_t md5[16] = {0};
-    COLINK_LAN_DRIVER_ADAPTER* p_lan = get_colink_lan_handle();
-    char *fafa = "{\"timeZone\":8}";
-    cJSON *json_root = NULL;
-    cJSON *obj = NULL;
-    float zone1 = 0;
-    int zone2 = 0;
-
-    json_root = cJSON_Parse(fafa);
-    if (!json_root)
-    {
-        LOG(LOG_LVL_INFO, "parse json failed\r\n");
-        return -1;
-    }
-    obj = cJSON_GetObjectItem(json_root, "timeZone");
-    zone1 = obj->valuedouble;
-    zone2 = obj->valueint;
-
-    Log_i("time_zone %f,%d", zone1, zone2);
-#endif
-/*
-    p_lan->pXcrypt->md5(p_lan->pXcrypt->colinkApikey, md5);
-    p_lan->pXcrypt->decrypt(data, iv, p_lan->pXcrypt->pKeyMd5, data_payload_decrypt1);
-    p_lan->pXcrypt->decrypt(data, iv, md5, data_payload_decrypt2);
-
-    hexdump(LOG_LVL_INFO, "[md5]", (void *)md5, 16);
-    hexdump(LOG_LVL_INFO, "[pXcrypt md5]", (void *)p_lan->pXcrypt->pKeyMd5, 16);
-
-    hexdump(LOG_LVL_INFO, "[decrypt1]", (void *)data_payload_decrypt1, 128);
-    hexdump(LOG_LVL_INFO, "[decrypt2]", (void *)data_payload_decrypt2, 128);
-*/
-
 }
 
 static void temp_cal_app_task_entry(void *params)

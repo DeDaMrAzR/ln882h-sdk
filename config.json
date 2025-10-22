@@ -1,9 +1,10 @@
 {
-    "dev_type": "MPS",
+    "dev_type": "PS",
     "key": "A2",
     "led": "A10",
+    "cf": "A6",
     "sel": "A4",
     "cf1": "A7",
-    "cf": "A6",
+    "switch": ["A5"],
     "relay": ["A5"]
 }usr_cfg_end

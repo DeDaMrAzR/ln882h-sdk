@@ -143,6 +143,7 @@ static void colink_light_app_task_entry(void *params)
 {
     LN_UNUSED(params);
     COLINK_MCU_DRIVER_ADAPTER *p_mcu_drv = get_colink_mcu_handle();
+    gpio_config_t *led = &get_colink_usr_cfg()->led;
 
     while(1)
     {
@@ -151,9 +152,9 @@ static void colink_light_app_task_entry(void *params)
         if(DEVICE_ONLINE == colinkGetNetStatus() && !colinkGetUpgradeState())
         {
             if(colink_plug_get_info()->plug_has_open())
-                hal_gpio_pin_reset(COLINK_NET_LED_PORT, COLINK_NET_LED_PIN);
+                hal_gpio_pin_reset(led->port, led->pin);
             else
-                hal_gpio_pin_set(COLINK_NET_LED_PORT, COLINK_NET_LED_PIN);
+                hal_gpio_pin_set(led->port, led->pin);
             OS_MsDelay(200);
         }
         else //在设备不在线状态下，指示网络状态
@@ -163,9 +164,9 @@ static void colink_light_app_task_entry(void *params)
             {
                 //Log_i("led state: %d, %d", config->act[i].led_state, config->act[i].delay);
                 if(config->act[i].led_state)
-                    hal_gpio_pin_reset(COLINK_NET_LED_PORT, COLINK_NET_LED_PIN);
+                    hal_gpio_pin_reset(led->port, led->pin);
                 else
-                    hal_gpio_pin_set(COLINK_NET_LED_PORT, COLINK_NET_LED_PIN);
+                    hal_gpio_pin_set(led->port, led->pin);
 
                 /*if(COLINK_LIGHT_MODE_NORMAL == g_led_mode_state && !p_mcu_drv->cfg.led_online) {
                     hal_gpio_pin_set(COLINK_NET_LED_PORT, COLINK_NET_LED_PIN);
@@ -202,20 +203,16 @@ void colink_light_msg_send(uint16_t msg_id, void *msg, uint16_t length)
 
 static int colink_light_pio_init(void)
 {
-    pio_cfg_t *pin_cfg = &get_colink_usr_cfg()->com[COLINK_PIN_TYPE_LED];
+    gpio_config_t *led = &get_colink_usr_cfg()->led;
 
     gpio_init_t_def B3Config;
     B3Config.dir = GPIO_OUTPUT;
     B3Config.speed = GPIO_HIGH_SPEED;
     B3Config.mode  = GPIO_MODE_DIGITAL;
     B3Config.pull  = GPIO_PULL_UP;
-    if(pin_cfg->en) {
-        B3Config.pin   = GPIO_PIN_0 << pin_cfg->pin;
-        hal_gpio_init(!pin_cfg->port ? GPIOA_BASE : GPIOB_BASE,&B3Config);
-    } else {
-        B3Config.pin   = COLINK_NET_LED_PIN;
-        hal_gpio_init(COLINK_NET_LED_PORT, &B3Config);
-    }
+    B3Config.pin   = led->pin;
+    hal_gpio_init(led->port, &B3Config);
+
     //hal_gpio_pin_set(port, COLINK_NET_LED_PIN);
 }
 

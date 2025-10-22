@@ -17,6 +17,7 @@
 #include "colink_define.h"
 #include "colink_wifi_driver_port.h"
 #include "colink_plug_control.h"
+#include "colink_user_config.h"
 
 
 #define DEFAULT_SCAN_TIMES       (3)
@@ -24,25 +25,11 @@
 
 static char g_fac_tst_ssid[] = "8DB0839D";
 static char g_fac_tst_pwd[] = "094FAFE8";
-static OS_Timer_t g_colink_mdev_timer;
-static struct mdev_config_t g_mdev_cfg = {0};
+//static OS_Timer_t g_colink_mdev_timer;
+//static struct mdev_config_t g_mdev_cfg = {0};
 
-typedef struct {
-    uint32_t    port;
-    gpio_pin_t  pin;
-} gpio_config_t;
 
-static gpio_config_t waterlamp_config_arr[] = {
-    //{GPIOA_BASE,    GPIO_PIN_2},        //
-    {GPIOA_BASE,    GPIO_PIN_4},        //
-
-    {GPIOA_BASE,    GPIO_PIN_5},        //
-
-    {GPIOA_BASE,    GPIO_PIN_6},        //
-    {GPIOA_BASE,    GPIO_PIN_7},        //
-    {GPIOA_BASE,    GPIO_PIN_10},        //
-};
-
+static gpio_config_t waterlamp_pio_cfg_arr[20] = {0};
 
 static void  colink_factory_test_scan_complete_cb(void * arg);
 static void colink_factory_test_connect_failed_cb(void * arg);
@@ -293,26 +280,60 @@ static int colink_factory_test_deinit(void)
 static void colink_factory_waterlamp_task(void *params)
 {
     COLINK_FACTORY_TEST_DRIVER_ADAPTER *p_fact = get_colink_factory_test_handle();
+    colink_usr_config *usr_cfg = get_colink_usr_cfg();
+    gpio_config_t *wl_cfg = waterlamp_pio_cfg_arr;
+    uint8_t wl_cfg_num = 0;
     LOG(LOG_LVL_INFO, "colink_factory_test_task...\r\n");
 
+    memset(waterlamp_pio_cfg_arr, 0, sizeof(waterlamp_pio_cfg_arr));
+    wl_cfg_num = 0;
+
+    memcpy(&wl_cfg[wl_cfg_num], &usr_cfg->key, sizeof(gpio_config_t));
+    wl_cfg_num++;
+    memcpy(&wl_cfg[wl_cfg_num], &usr_cfg->led, sizeof(gpio_config_t));
+    wl_cfg_num++;
+
+    if(COLINK_DEV_TYPE_MPS == usr_cfg->type) {
+        memcpy(&wl_cfg[wl_cfg_num], usr_cfg->mps, sizeof(gpio_config_t) * COLINK_MPS_PIN_MAX);
+        wl_cfg_num += COLINK_MPS_PIN_MAX;
+    }
+
+    if(usr_cfg->switch_num) {
+        memcpy(&wl_cfg[wl_cfg_num], usr_cfg->sw, sizeof(gpio_config_t) * usr_cfg->switch_num);
+        wl_cfg_num += usr_cfg->switch_num;
+    }
+
+    if(usr_cfg->relay_num) {
+        memcpy(&wl_cfg[wl_cfg_num], usr_cfg->relay, sizeof(gpio_config_t) * usr_cfg->relay_num);
+        wl_cfg_num += usr_cfg->relay_num;
+}
+
     gpio_init_t_def gpio_init;
-    for(int i=0;i<WATER_LAMP_IO_NUM;i++) {
+    for(int i=0;i<wl_cfg_num;i++) {
+        if(GPIOA_BASE == wl_cfg[i].port \
+                    && (GPIO_PIN_2== wl_cfg[i].pin || GPIO_PIN_3 == wl_cfg[i].pin)) {
+            continue;
+        }
         memset(&gpio_init, 0, sizeof(gpio_init));
         gpio_init.dir   = GPIO_OUTPUT;
-        gpio_init.pin   = waterlamp_config_arr[i].pin;
         gpio_init.speed = GPIO_NORMAL_SPEED;
         gpio_init.mode  = GPIO_MODE_DIGITAL;
         gpio_init.pull  = GPIO_PULL_DOWN;
-        hal_gpio_init(waterlamp_config_arr[i].port, &gpio_init);
+        gpio_init.pin   = wl_cfg[i].pin;
+        hal_gpio_init(wl_cfg[i].port, &gpio_init);
         //hal_gpio_pin_set(plug_outlet_config_arr[i].port,plug_outlet_config_arr[i].pin);
     }
 
     while(1)
     {
-        for(int i=0;i<WATER_LAMP_IO_NUM;i++) {
-            hal_gpio_pin_set(waterlamp_config_arr[i].port, waterlamp_config_arr[i].pin);
+        for(int i=0;i<wl_cfg_num;i++) {
+            if(GPIOA_BASE == wl_cfg[i].port \
+                        && (GPIO_PIN_2== wl_cfg[i].pin || GPIO_PIN_3 == wl_cfg[i].pin)) {
+                continue;
+            }
+            hal_gpio_pin_set(waterlamp_pio_cfg_arr[i].port, waterlamp_pio_cfg_arr[i].pin);
             OS_MsDelay(50);
-            hal_gpio_pin_reset(waterlamp_config_arr[i].port,waterlamp_config_arr[i].pin);
+            hal_gpio_pin_reset(waterlamp_pio_cfg_arr[i].port,waterlamp_pio_cfg_arr[i].pin);
             OS_MsDelay(51);
         }
     }
@@ -340,12 +361,11 @@ static int colink_factory_waterlamp_deinit(void)
 
     ln_at_task_delete(p_fact->waterlamp_thread);
 
-    //get_colink_mcu_handle()->key_init();
+    get_colink_mcu_handle()->key_gpio_init();
     p_fact->waterlamp_enable = 0;
 
     return 0;
 }
-
 
 static uint8_t colink_mdev_get_mode(void)
 {
@@ -485,7 +505,7 @@ static int colink_mdev_bl0937_check(void)
 
 static int colink_mdev_wait_start(void)
 {
-    bool result = true;
+    //bool result = true;
     float current = 0;
     float voltage = 0;
     float power   = 0;

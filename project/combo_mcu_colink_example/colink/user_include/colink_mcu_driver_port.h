@@ -14,8 +14,8 @@
  * the License, or (at your option) any later version.
  */
 
-#ifndef __COLINK_MCU_DRIVER_PORT_H__
-#define __COLINK_MCU_DRIVER_PORT_H__
+#ifndef __COLINK_REMOTE_CONTROL_H__
+#define __COLINK_REMOTE_CONTROL_H__
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -25,6 +25,7 @@
 #include "hal/hal_gpio.h"
 #include "colink_define.h"
 #include "usr_ctrl.h"
+#include "colink_user_config.h"
 
 enum {
     POWERON_SWITCH_RESET 	= 0,
@@ -40,6 +41,12 @@ typedef struct  {
     int time_zone; //时区偏移，单位分钟
 } mcu_usr_config_t;
 
+typedef struct  {
+    uint8_t state;
+    uint8_t switch_count;
+    uint8_t hold_tmr_count;
+} mcu_switch_sta_t;
+
 typedef struct
 {
     uint32_t timep;
@@ -47,6 +54,7 @@ typedef struct
     int wifi_match_en;
     mcu_usr_config_t cfg;
     uint32_t dst_delay_query; //查询下一次夏令时的时间
+    mcu_switch_sta_t switch_sta[MAX_PLUG_OUTLET_NUM];
 
     //int net_led_sta;
 
@@ -56,14 +64,9 @@ typedef struct
     int usr_led_sta;
 
     void (*init)(void);
-    void (*key_init)(void);
+    void (*key_gpio_init)(void);
     void (*switch_on)(void);
     void (*switch_off)(void);
-
-    void (*usr_indicate_led_on)(void);
-    void (*usr_indicate_led_off)(void);
-    void (*ap_indicate_led_on)(void);
-    void (*ap_indicate_led_off)(void);
 
     void (*reset)(void);
     void (*reset_usr_config)(void);
@@ -75,20 +78,7 @@ typedef struct
     bool (*check_reset)(const uint8_t _time);
 }COLINK_MCU_DRIVER_ADAPTER;
 
-
-/**
- * Small lamp status macro definition.
- */
-#define SWITCH_ON       (0x1)
-#define SWITCH_OFF      (0x0)
-
-
 extern COLINK_MCU_DRIVER_ADAPTER* get_colink_mcu_handle(void);
-
-static void ln_usr_indicate_led_on(void);
-static void ln_usr_indicate_led_off(void);
-static void ln_ap_indicate_led_on(void);
-static void ln_ap_indicate_led_off(void);
 
 #endif
 

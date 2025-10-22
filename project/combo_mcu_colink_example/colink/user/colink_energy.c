@@ -540,9 +540,9 @@ void colink_energy_init(void)
 {
     Log_i("colink_energy_init");
     size_t r_len =0;
-    pio_cfg_t *pin_cf = &get_colink_usr_cfg()->com[COLINK_PIN_TYPE_CF];
-    pio_cfg_t *pin_cf1 = &get_colink_usr_cfg()->com[COLINK_PIN_TYPE_CF1];
-    pio_cfg_t *pin_sel = &get_colink_usr_cfg()->com[COLINK_PIN_TYPE_SEL];
+    uint8_t cf_pin_num = gpio_to_pin_num(&get_colink_usr_cfg()->mps[COLINK_MPS_PIN_CF]);
+    uint8_t cf1_pin_num = gpio_to_pin_num(&get_colink_usr_cfg()->mps[COLINK_MPS_PIN_CF1]);
+    uint8_t sel_pin_num  = gpio_to_pin_num(&get_colink_usr_cfg()->mps[COLINK_MPS_PIN_SEL]);
 
     memset(&s_energy_cache, 0, FLASH_ENERGY_DATA_LEN);
     colink_energy_load_record();
@@ -563,10 +563,7 @@ void colink_energy_init(void)
     }
 
     bl0937_timestamp_us_init();
-    if(pin_cf->en && pin_cf1->en && pin_sel->en)
-        bl0937_init(pin_cf->port*10+pin_cf->pin, pin_cf1->port*10+pin_cf1->pin, pin_sel->port*10+pin_sel->pin, MODE_VOLTAGE);
-    else
-        bl0937_init(COLINK_CF_PIN, COLINK_CF1_PIN, COLINK_SEL_PIN, MODE_VOLTAGE);
+    bl0937_init(cf_pin_num, cf1_pin_num, sel_pin_num, MODE_VOLTAGE);
 
     if(OS_OK != OS_QueueCreate(&s_colinkEnergyEnv.queue, 16, sizeof(colink_energy_msg_t)))
     {

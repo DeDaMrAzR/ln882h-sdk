@@ -148,7 +148,7 @@ static void ln_ble_start(void)
     get_colink_wifi_handle()->init_sta();
 
     //start ble usr app
-    ln_ble_adv_start();
+    colink_ble_adv_start();
     //ble_creat_usr_app_task();
 }
 

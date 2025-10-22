@@ -37,13 +37,14 @@
 #include "ln_kv_api.h"
 
 #define MATCH_MODE_CHANGE_THLD_TIMES        4
+#define MATCH_MODE_SWOTCH_CHANGETIMES       9
 #define KEY_CLICK_TIMEOUT                   6
 
 int g_match_change_thed_times = MATCH_MODE_CHANGE_THLD_TIMES;
+
+
 static void ln_mcu_init(void);
-static void ln_mcu_key_init(void);
-static void ln_switch_on(void);
-static void ln_switch_off(void);
+static void ln_mcu_key_gpio_init(void);
 static void ln_reset_factory(void);
 static void ln_reset_usr_config(void);
 static void ln_reset(void);
@@ -62,12 +63,7 @@ static COLINK_MCU_DRIVER_ADAPTER s_colinkMcuDrvAdapter = {
     .timep = 0,
 
     .init = ln_mcu_init,
-    .key_init = ln_mcu_key_init,
-
-    .usr_indicate_led_on=ln_usr_indicate_led_on,
-    .usr_indicate_led_off=ln_usr_indicate_led_off,
-    .ap_indicate_led_on=ln_ap_indicate_led_on,
-    .ap_indicate_led_off=ln_ap_indicate_led_off,
+    .key_gpio_init = ln_mcu_key_gpio_init,
 
     .reset = ln_reset,
     .reset_usr_config = ln_reset_usr_config,
@@ -92,75 +88,6 @@ static OS_Timer_t s_keyScanTmr;
 static OS_Timer_t s_ledScanTmr;
 static OS_Timer_t s_timepTmr;
 
-/**
- * Lights off the status flag.
- */
-static uint8_t switch_state = SWITCH_OFF;
-
-/*
-*
-*/
-static void ln_usr_indicate_led_on(void)
-{
-    /*if(s_colinkMcuDrvAdapter.usr_led_en) {
-        hal_gpio_pin_reset(COLINK_USR_LED_PORT, COLINK_USR_LED_PIN);
-        s_colinkMcuDrvAdapter.usr_led_sta = SWITCH_ON;
-    }*/
-}
-
-static void ln_usr_indicate_led_off(void)
-{
-    /*if(s_colinkMcuDrvAdapter.usr_led_en) {
-        hal_gpio_pin_set(COLINK_USR_LED_PORT, COLINK_USR_LED_PIN);
-        s_colinkMcuDrvAdapter.usr_led_sta = SWITCH_OFF;
-    }*/
-}
-
-static void ln_ap_indicate_led_on(void)
-{
-    /*if(s_colinkMcuDrvAdapter.net_led_en) {
-        hal_gpio_pin_reset(COLINK_NET_LED_PORT, COLINK_NET_LED_PIN);
-        s_colinkMcuDrvAdapter.net_led_sta = SWITCH_ON;
-    }*/
-}
-
-static void ln_ap_indicate_led_off(void)
-{
-    /*if(s_colinkMcuDrvAdapter.net_led_en) {
-        hal_gpio_pin_set(COLINK_NET_LED_PORT, COLINK_NET_LED_PIN);
-        s_colinkMcuDrvAdapter.net_led_sta = SWITCH_OFF;
-    }*/
-}
-
-
-/**
- * Turn on the small lamp processing function.
- * Turn on the lights and change the variables that represent the status of the lights.
- * @param [in] void.
- * @return void.
- *
- * @author wason.wang
- * @date 2018.06.19
- */
-static void ln_switch_on(void)
-{
-    //hal_gpio_pin_reset(COLINK_SWITCH_PORT, COLINK_SWITCH_PIN);
-    //switch_state = SWITCH_ON;
-}
-
-/**
- * Turn off the small lamp processing function.
- * Turn off the lights and change the variables that represent the status of the lights.
- * @param [in] void.
- * @return void.
- *
- * @author wason.wang
- * @date 2018.06.19
- */
-static void ln_switch_off(void)
-{
-    //hal_gpio_pin_set(COLINK_SWITCH_PORT, COLINK_SWITCH_PIN);
-}
 
 /**
  * Report the status of the small light to the server.
@@ -232,9 +159,57 @@ static void ln_reset_usr_config(void)
     colink_energy_history_reset();
 }
 
+static void ln_scan_key_switch_check(void)
+{
+    COLINK_PLUG_DRIVER_ADAPTER *plug_drv = colink_plug_get_info();
+    COLINK_MCU_DRIVER_ADAPTER *mcu_drv = get_colink_mcu_handle();
+    gpio_config_t *sw = get_colink_usr_cfg()->sw;
+    uint8_t on_off_val[MAX_PLUG_OUTLET_NUM+2] = {0};
+    uint8_t key_state = 0;
+    bool need_update = false;
+    bool need_restore = false;
+
+    memset(on_off_val, 0, MAX_PLUG_OUTLET_NUM+2);
+    for(int i=0;i<plug_drv->max_outlet;i++) {
+        key_state = hal_gpio_pin_read(sw[i].port, sw[i].pin); /**< Get the level of the button*/
+        if(mcu_drv->switch_sta[i].state != key_state) {
+            on_off_val[i+2] = !plug_drv->state[i].on_off;
+            need_update = true;
+            mcu_drv->switch_sta[i].state = key_state;
+            mcu_drv->switch_sta[i].switch_count++;
+            mcu_drv->switch_sta[i].hold_tmr_count = 0;
+            //电平反转次数达到阈值，恢复出厂设置
+            if(mcu_drv->switch_sta[i].switch_count > MATCH_MODE_SWOTCH_CHANGETIMES) {
+                need_restore = true;
+            }
+            Log_i("1 sta %d,switch %d,hold%d", mcu_drv->switch_sta[i].state, mcu_drv->switch_sta[i].switch_count, mcu_drv->switch_sta[i].hold_tmr_count);
+        } else {
+            //检查是否有多次电平翻转
+            if(mcu_drv->switch_sta[i].switch_count) {
+                mcu_drv->switch_sta[i].hold_tmr_count++;
+                if(mcu_drv->switch_sta[i].hold_tmr_count > KEY_CLICK_TIMEOUT) {
+                    mcu_drv->switch_sta[i].switch_count = 0;
+                    mcu_drv->switch_sta[i].hold_tmr_count = 0;
+                }
+                Log_i("2 sta %d,switch %d,hold%d", mcu_drv->switch_sta[i].state, mcu_drv->switch_sta[i].switch_count, mcu_drv->switch_sta[i].hold_tmr_count);
+            }
+        }
+    }
+
+    if(need_restore) {
+        Log_i("factory reset");
+        get_colink_mcu_handle()->reset_factory();
+
+    }
+    if(need_update) {
+        colink_plug_msg_send(COLINK_PLUG_MSG_ONOFF, on_off_val, sizeof(on_off_val));
+    }
+}
+
 static void ln_scan_key_tmr_cb(void *arg)
 {
     uint32_t key_state = 0;
+    colink_usr_config *usr_cfg = get_colink_usr_cfg();
 
     if(get_colink_factory_test_handle()->bl0937_verify \
             || get_colink_factory_test_handle()->waterlamp_enable \
@@ -247,7 +222,11 @@ static void ln_scan_key_tmr_cb(void *arg)
         return ;
     }
 
-    key_state = hal_gpio_pin_read(COLINK_KEY_PORT, COLINK_KEY_PIN); /**< Get the level of the button*/
+    if(usr_cfg->switch_num) {
+        ln_scan_key_switch_check();
+    }
+
+    key_state = hal_gpio_pin_read(usr_cfg->key.port, usr_cfg->key.pin); /**< Get the level of the button*/
 
     if(-1 == _last_key_state && 0 == key_state)
     {
@@ -610,10 +589,10 @@ static void ln_update_timep(char* _time)
     Log_i("update timep: %d",get_colink_mcu_handle()->timep);
 }
 
-static void ln_mcu_key_init(void)
+static void ln_mcu_key_gpio_init(void)
 {
     COLINK_MCU_DRIVER_ADAPTER *p_mcu_drv = get_colink_mcu_handle();
-    pio_cfg_t *pin_cfg = &get_colink_usr_cfg()->com[COLINK_PIN_TYPE_KEY];
+    colink_usr_config *usr_cfg = get_colink_usr_cfg();
 
     //init key gpio
     gpio_init_t_def InputConfig;
@@ -621,17 +600,28 @@ static void ln_mcu_key_init(void)
     InputConfig.speed = GPIO_HIGH_SPEED;
     InputConfig.mode  = GPIO_MODE_DIGITAL;
     InputConfig.pull  = GPIO_PULL_UP;
-    if(pin_cfg->en) {
-        InputConfig.pin   = GPIO_PIN_0 << pin_cfg->pin;
-        hal_gpio_init(!pin_cfg->port ? GPIOA_BASE : GPIOB_BASE,&InputConfig);
-    } else {
-        InputConfig.pin   = COLINK_KEY_PIN;
-        hal_gpio_init(COLINK_KEY_PORT,&InputConfig);
+    InputConfig.pin = usr_cfg->key.pin;
+    hal_gpio_init(usr_cfg->key.port,&InputConfig);
+
+    if(usr_cfg->switch_num) {
+        gpio_init_t_def gpio_init;
+        for(int i=0;i<usr_cfg->switch_num;i++) {
+            memset(&gpio_init, 0, sizeof(gpio_init));
+            gpio_init.dir   = GPIO_INPUT;
+            gpio_init.speed = GPIO_HIGH_SPEED;
+            gpio_init.mode  = GPIO_MODE_DIGITAL;
+            gpio_init.pull  = GPIO_PULL_UP;
+            gpio_init.pin   = usr_cfg->sw[i].pin;
+            hal_gpio_init(usr_cfg->sw[i].port, &gpio_init);
+
+            p_mcu_drv->switch_sta[i].state = hal_gpio_pin_read(usr_cfg->sw[i].port, usr_cfg->sw[i].pin);
+            p_mcu_drv->switch_sta[i].switch_count = 0;
+            p_mcu_drv->switch_sta[i].hold_tmr_count = 0;
+        }
     }
 
     _last_key_state = -1;
     key_count = 0;
-
     ln_start_key_scan();
 }
 
@@ -643,7 +633,6 @@ static void ln_mcu_init(void)
     p_mcu_drv->cfg.led_online = 1;
     p_mcu_drv->cfg.dst_mode = 0;
     p_mcu_drv->cfg.time_zone = 0;
-    //p_mcu_drv->usr_led_en = 1;
 
     p_mcu_drv->check_reset_result = p_mcu_drv->check_reset(g_match_change_thed_times-1);
 
@@ -655,11 +644,15 @@ static void ln_mcu_init(void)
             Log_i("time_zone: %f",get_colink_mcu_handle()->cfg.time_zone);
             Log_i("time_zone: %f",get_colink_mcu_handle()->cfg.time_zone);
         }
-
-        if (ln_kv_has_key(DEVICE_COLINK_BL_RATIO))
+        if(COLINK_DEV_TYPE_MPS == get_colink_usr_cfg()->type) {
+            if (ln_kv_has_key(DEVICE_COLINK_BL_RATIO))
+                get_colink_mcu_handle()->bl0937_verified = 1;
+        } else {
             get_colink_mcu_handle()->bl0937_verified = 1;
+        }
     }
 
+    //p_mcu_drv->key_gpio_init();
 
     //set colink mode
     //coLinkSetDeviceMode(DEVICE_MODE_START);

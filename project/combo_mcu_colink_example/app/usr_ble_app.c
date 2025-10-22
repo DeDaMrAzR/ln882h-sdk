@@ -828,6 +828,15 @@ void ble_app_task_entry(void *params)
     }
 }
 
+void colink_ble_adv_start(void)
+{
+    ln_ble_adv_stop();
+    colink_ble_set_adv_data();
+    app_set_scan_resp_data();
+
+    ln_ble_adv_start();
+}
+
 void ble_creat_usr_app_task(void)
 {
     if(OS_OK != OS_ThreadCreate(&ble_g_usr_app_thread, "BleUsrAPP", ble_app_task_entry, NULL, OS_PRIORITY_BELOW_NORMAL, BLE_USR_APP_TASK_STACK_SIZE)) 
