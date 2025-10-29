@@ -64,6 +64,10 @@ static void uart_io_pin_request(struct Serial *serial)
     } 
     else if (serial->port_id == SER_PORT_UART2)
     {
+		hal_gpio_pin_afio_select(GPIOB_BASE,GPIO_PIN_5,UART2_TX);
+        hal_gpio_pin_afio_select(GPIOB_BASE,GPIO_PIN_4,UART2_RX);
+        hal_gpio_pin_afio_en(GPIOB_BASE,GPIO_PIN_4,HAL_ENABLE);
+        hal_gpio_pin_afio_en(GPIOB_BASE,GPIO_PIN_5,HAL_ENABLE);
     }
 }
 
@@ -86,6 +90,8 @@ static void uart_io_pin_release(struct Serial *serial)
     } 
     else if (serial->port_id == SER_PORT_UART2)
     {
+		hal_gpio_pin_afio_en(GPIOB_BASE,GPIO_PIN_4,HAL_DISABLE);
+        hal_gpio_pin_afio_en(GPIOB_BASE,GPIO_PIN_5,HAL_DISABLE);
     }
 }
 

@@ -22,6 +22,7 @@ typedef enum{
 typedef enum {
     NETIF_IDX_STA = 0,     /**< LN882H station interface */
     NETIF_IDX_AP,          /**< LN882H soft-AP interface */
+    NETIF_IDX_LTE,         /**< LN882H LTE     interface */
     NETIF_IDX_MAX
 } netif_idx_t;
 

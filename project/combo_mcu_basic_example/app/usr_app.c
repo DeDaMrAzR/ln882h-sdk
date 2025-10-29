@@ -26,7 +26,9 @@
 #include "usr_app.h"
 #include "usr_ble_app.h"
 
-
+#include "lwip/sockets.h"
+#include "lwip/netdb.h"
+#include "lwip/dns.h"
 
 static OS_Thread_t g_usr_app_thread;
 #define USR_APP_TASK_STACK_SIZE   6*256 //Byte
@@ -234,22 +236,171 @@ static void wifi_init_ap(void)
 }
 
 
+#include "lte_at.h"
+#include "lte_eth_api.h"
+#include "sfdt.h"
+void lwip_set_dns_servers(void) {
+    // 配置公共DNS服务器（优先使用国内可用的）
+    ip_addr_t dns_server1, dns_server2;
+    IP4_ADDR(&dns_server1, 114, 114, 114, 114);  // 国内DNS，稳定性高
+    IP4_ADDR(&dns_server2, 8, 8, 8, 8);          // 谷歌DNS，备用
+
+    // 设置DNS服务器（覆盖原有无效配置）
+    dns_setserver(0, &dns_server1);  // 首选DNS
+    dns_setserver(1, &dns_server2);  // 备用DNS
+}
+void lte_4g_init(void)
+{
+    //1. generate mac
+    //ln_generate_random_mac(mac_addr);
+    chip_uuid_generate_mac(mac_addr);
+    sysparam_sta_mac_update((const uint8_t *)mac_addr);
+
+    //2. net device(lwip)
+    netdev_set_mac_addr(NETIF_IDX_LTE, mac_addr);
+    netdev_set_active(NETIF_IDX_LTE);
+    sysparam_sta_mac_update((const uint8_t *)mac_addr);
+
+    // static ip address
+    tcpip_ip_info_t  ip_info;
+    ip_info.ip.addr      = ipaddr_addr((const char *)"192.168.10.2");
+    ip_info.gw.addr      = ipaddr_addr((const char *)"192.168.10.1");
+    ip_info.netmask.addr = ipaddr_addr((const char *)"255.255.255.0");
+    netdev_set_ip_info(NETIF_IDX_LTE, &ip_info);
+
+    lte_eth_start();
+    while(!getLteNetworkStatus()){
+        LOG(LOG_LVL_INFO,"4G network is connecting...\r\n");
+        OS_MsDelay(5000);
+    }
+    SFDT_ethernetStart();
+    netdev_set_state(NETIF_IDX_LTE, NETDEV_UP);
+    lwip_set_dns_servers();
+}
+
+char* sendData="012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789ABCD012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789ABCD";
+#define REV_BUF_SIZE 1024*3
+char revbuf[REV_BUF_SIZE]={0};
+void net_test(void)
+{
+	while(1){
+		if(netdev_get_link_state(NETIF_IDX_LTE) != NETDEV_UP)
+			continue;
+
+		struct addrinfo  *server_res = NULL;  // 初始化为NULL，避免野指针
+		struct addrinfo   _hints;
+		int32_t sockfd = -1;
+		const char   serverip[] = "tcpserver.doiot.cn";  // 用const修饰常量，避免意外修改
+		const char   serverport[] = "5000";
+		int ret = -1;  // 统一存储系统调用返回值，便于调试
+
+		// 1. 初始化hints：明确指定IPv4，避免地址族不匹配
+		memset(&_hints, 0, sizeof(_hints));
+		_hints.ai_family = AF_INET;         // 强制使用IPv4，与后续socket(AF_INET)一致
+		_hints.ai_socktype = SOCK_STREAM;   // TCP流套接字
+		_hints.ai_protocol = IPPROTO_TCP;   // 明确TCP协议
+
+		// 2. 解析地址：失败则终止流程，避免空指针
+		ret = getaddrinfo(serverip, serverport, &_hints, &server_res);
+		if (ret != 0) {
+			LOG(LOG_LVL_INFO, "TCP connect: getaddrinfo failed (err=%d)\n", ret);
+			goto END;  // 直接跳转到END，释放资源并终止
+		}else{
+			LOG(LOG_LVL_INFO, "getaddrinfo success\n");
+		}
+
+		// 3. 创建socket：失败则终止
+		sockfd = socket(AF_INET, SOCK_STREAM, 0);
+		if (sockfd < 0) {
+			LOG(LOG_LVL_INFO, "socket create error (errno=%d)\n", errno);
+			goto FREE_ADDRINFO;  // 先释放server_res，再终止
+		}
+
+		// 4. 建立连接：失败则关闭socket并终止
+		ret = connect(sockfd, (struct sockaddr *)server_res->ai_addr, server_res->ai_addrlen);
+		if (ret < 0 && errno != EINPROGRESS) {  // EINPROGRESS是非阻塞连接的正常状态
+			LOG(LOG_LVL_INFO, "socket connect fail (errno=%d)\n", errno);
+			goto CLOSE_SOCKET;  // 先关闭socket，再释放资源
+		}
+		LOG(LOG_LVL_INFO, "TCP connect success\n");  // 新增连接成功日志，便于排查
+
+		// 5. 发送初始数据：处理send返回值
+		ret = send(sockfd, sendData, strlen(sendData), 0);  // 注意："123456789"长度是9，不是10（不含'\0'）
+		if (ret < 0) {
+			LOG(LOG_LVL_INFO, "send initial data fail (errno=%d)\n", errno);
+			goto CLOSE_SOCKET;
+		}
+		LOG(LOG_LVL_INFO, "TCP send:%d, %s.\r\n",strlen(sendData), sendData);
+		
+		// 6. 接收初始数据：处理recv返回值
+		memset(revbuf, 0, REV_BUF_SIZE);
+		OS_MsDelay(1000);
+		ret = recv(sockfd, revbuf, REV_BUF_SIZE - 1, 0);  // 留1字节存'\0'，避免字符串溢出
+		if (ret < 0) {
+			LOG(LOG_LVL_INFO, "recv initial data fail (errno=%d)\n", errno);
+			goto CLOSE_SOCKET;
+		} else if (ret == 0) {
+			LOG(LOG_LVL_INFO, "recv: peer closed connection\n");
+			goto CLOSE_SOCKET;
+		}
+		LOG(LOG_LVL_INFO, "TCP recv:%d, %s.\r\n",strlen(revbuf), revbuf);
+
+		// 7. 循环发送+接收：同样处理send/recv返回值
+		for (size_t i = 0; i < 3; i++) {
+			memset(revbuf, 0, REV_BUF_SIZE);
+			OS_MsDelay(6000);
+
+			// 发送"hello"（长度5，不含'\0'）
+			ret = send(sockfd, "hello", 5, 0);
+			if (ret < 0) {
+				LOG(LOG_LVL_INFO, "send hello(%d) fail (errno=%d)\r\n", i, errno);
+				goto CLOSE_SOCKET;
+			}
+			LOG(LOG_LVL_INFO, "TCP send hello(%d).  \r\n", i);
+			// 接收响应
+			ret = recv(sockfd, revbuf, REV_BUF_SIZE - 1, 0);
+			if (ret < 0) {
+			LOG(LOG_LVL_INFO, "recv hello(%d) fail (errno=%d)\r\n", i, errno);
+				goto CLOSE_SOCKET;
+			} else if (ret == 0) {
+				LOG(LOG_LVL_INFO, "recv hello(%d): peer closed connection\r\n", i);
+				goto CLOSE_SOCKET;
+			}
+			LOG(LOG_LVL_INFO, "TCP recv hello(%d): %s  \r\n", i, revbuf);
+		}
+
+		// 资源释放与流程终止的统一出口（避免重复代码）
+		CLOSE_SOCKET:
+			close(sockfd);  // 关闭socket
+		FREE_ADDRINFO:
+			freeaddrinfo(server_res);  // 释放getaddrinfo分配的内存，避免泄漏
+		END:
+			LOG(LOG_LVL_INFO, "network test end\n");
+			LOG(LOG_LVL_INFO,"Running...\n");
+			LOG(LOG_LVL_INFO, "[APP] Free Heap: %d\r\n", OS_GetFreeHeapSize());
+			OS_MsDelay(10000);
+	}
+}
 static void usr_app_task_entry(void *params)
 {
     LN_UNUSED(params);
 
-    wifi_manager_init();
+    // wifi_manager_init();
 
-    wifi_init_sta();
+    // wifi_init_sta();
     // wifi_init_ap();
 
 
-    while (!netdev_got_ip()) {
-        OS_MsDelay(1000);
-    }
+//    while (!netdev_got_ip()) {
+//        OS_MsDelay(1000);
+//    }
+	SFDT_masterInit();
+	lte_4g_init();
+	
     while(1)
     {
-        OS_MsDelay(1000);
+		net_test();
+        //OS_MsDelay(1000);
     }
 }
 

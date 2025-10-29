@@ -11,11 +11,13 @@
 #include "ln_compiler.h"
 #include "ln_utils.h"
 #include "utils/system_parameter.h"
+#include "sfdt.h"
 
 #define TCPIP_PKT_SIZE_MAX              (NETIF_MTU + PBUF_LINK_HLEN)//max in/output pocket size = MTU + LINK_HEAD_LEN
 
 #define IF_NAME_STA "ST" // Only support two ascii characters
 #define IF_NAME_AP  "AP" // Only support two ascii characters
+#define IF_NAME_LTE "LT" // Only support two ascii characters
 
 typedef struct {
     struct netif              nif;
@@ -32,6 +34,8 @@ typedef struct {
 
 static ethernetif_t  g_ethernetif = {0};
 static netdev_get_ip_cb_t g_get_ip_cb  = NULL;
+
+void lte_module_tx_packet(uint8_t* payLoadPtr,u16 length);
 
 static ethernetif_t *ethernetif_get_handle(void) {
     return &g_ethernetif;
@@ -72,25 +76,35 @@ static err_t low_level_output(struct netif *netif, struct pbuf *pkt)
         return ret;
     }
 
-    frame_buf = OS_Malloc(pkt->tot_len);
+    frame_buf = OS_Malloc(pkt->tot_len + SFDT_FRAME_HEADER_SIZE);
     if (frame_buf == NULL)
     {
         ret = ERR_MEM;
         return ret;
     }
-
+    frame_buf += SFDT_FRAME_HEADER_SIZE;
     for(q = pkt; q != NULL; q = q->next) {
-        memcpy(frame_buf + payload_offset, (u8_t*)q->payload, q->len );
+        memcpy(frame_buf + payload_offset, (uint8_t*)q->payload, q->len );
         payload_offset += q->len;
     }
-    wifi_send_ethernet_pkt(frame_buf, pkt->tot_len, 20, 5);
-
-    OS_Free(frame_buf);
+    if(netif == netdev_get_netif(NETIF_IDX_LTE)){
+        //LOG(LOG_LVL_INFO,"Send: lte_module_tx_packet %d:\r\n",pkt->tot_len);
+        //hexdump(LOG_LVL_INFO, (const char *)"lte_module_rx_packet", frame_buf, pkt->tot_len);
+        lte_module_tx_packet(frame_buf,pkt->tot_len);
+    }else{
+        //LOG(LOG_LVL_INFO,"~!!!!!!Send: wifi_send_ethernet_pkt %d:\r\n",pkt->tot_len);
+        //hexdump(LOG_LVL_INFO, (const char *)"!!!!!!wifi_send_ethernet_pkt", frame_buf, pkt->tot_len);
+        wifi_send_ethernet_pkt(frame_buf, pkt->tot_len, 20, 5);
+        OS_Free(frame_buf-SFDT_FRAME_HEADER_SIZE);
+    }
     return ret;
 }
 
-__STATIC_INLINE__ void low_level_input(netif_idx_t nif_idx, uint8_t *data, uint16_t len)
+void low_level_input(netif_idx_t nif_idx, uint8_t *data, uint16_t len)
 {
+    //LOG(LOG_LVL_INFO,"Recv: lte_module_rx_packet %d:\r\n",len);
+    //hexdump(LOG_LVL_INFO, (const char *)"lte_module_rx_packet", data, len);
+
     struct pbuf *pkt = NULL, *q = NULL;
     struct netif * nif = NULL;
 
@@ -110,6 +124,29 @@ __STATIC_INLINE__ void low_level_input(netif_idx_t nif_idx, uint8_t *data, uint1
     }
 }
 
+void * lte_module_get_txaddr(void)
+{
+    //return NULL;
+    return SFDT_mallocFrameBuffer(1600-4);
+}
+
+int __attribute__((weak)) lte_module_get_rxpkt_addr_len(struct lte_module_pkg *_oeth_data)
+{
+    //return -1;
+    
+    return 0;
+}
+
+void lte_module_tx_packet(uint8_t* payLoadPtr,u16 length)
+{
+    SFDT_masterSend(payLoadPtr, length, 0);
+}
+
+void lte_module_release_current_rxpkt(void *payLoadPtr)
+{
+    SFDT_freeFrameBuffer(payLoadPtr);
+}
+
 //TODO:AP & STA will coexist in the future.
 //static void netif_sta_low_level_input_callback(uint8_t *data, uint16_t len);
 //static void netif_softap_low_level_input_callback(uint8_t *data, uint16_t len);
@@ -124,6 +161,7 @@ static err_t ethernetif_init(struct netif *netif, netif_idx_t nif_idx)
 {
     static char *sta_hostname    = NULL;
     static char *softap_hostname = NULL;
+    static char *lte_hostname    = NULL;
 
     LWIP_ASSERT("netif != NULL", (netif != NULL));
 
@@ -145,7 +183,12 @@ static err_t ethernetif_init(struct netif *netif, netif_idx_t nif_idx)
         }
 #endif
         memcpy(netif->name, IF_NAME_AP, sizeof(netif->name));
-    } else {
+    } else if (nif_idx == NETIF_IDX_LTE) {
+#if LWIP_NETIF_HOSTNAME
+        netif->hostname = "ln_lte";
+#endif
+        memcpy(netif->name, IF_NAME_LTE, sizeof(netif->name));
+    }else {
         LOG(LOG_LVL_ERROR, "netif idx error\r\n");
         return ERR_ARG;
     }
@@ -171,7 +214,9 @@ static err_t ethernetif_sta_init(struct netif *nif) {
 static err_t ethernetif_softap_init(struct netif *nif) {
     return ethernetif_init(nif, NETIF_IDX_AP);
 }
-
+static err_t ethernetif_lte_init(struct netif *nif) {
+    return ethernetif_init(nif, NETIF_IDX_LTE);
+}
 static void print_netdev_info(struct netif *nif)
 {
     uint8_t * mac = nif->hwaddr;
@@ -227,6 +272,12 @@ static void tcpip_init_done(void *arg)
     nif_idx = NETIF_IDX_AP;
     nif = netdev_get_netif(nif_idx);
     netif_add(nif, NULL, NULL, NULL, NULL, ethernetif_softap_init, tcpip_input);
+
+    //for LTE
+    nif_idx = NETIF_IDX_LTE;
+    nif = netdev_get_netif(nif_idx);
+    netif_add(nif, NULL, NULL, NULL, NULL, ethernetif_lte_init, tcpip_input);
+    netif_set_default(nif);
 
     wifi_if_reg_recv_ethernet_pkt_callback(&netif_low_level_input_callback);
 
@@ -297,6 +348,23 @@ int netdev_set_state(netif_idx_t nif_idx, netdev_state_t state)
             netifapi_netif_set_link_up(nif);
             dhcpd_stop();
             dhcpd_start();
+            print_netdev_info(nif);
+        }
+        else
+        {
+            dhcpd_stop();
+            netifapi_netif_set_link_down(nif);
+            netifapi_netif_set_down(nif);
+        }
+    }
+    else if (nif_idx == NETIF_IDX_LTE)
+    {
+        if (state == NETDEV_UP)
+        {
+            netifapi_netif_set_up(nif);
+            netifapi_netif_set_link_up(nif);
+            dhcpd_stop();
+            // dhcpd_start();
             print_netdev_info(nif);
         }
         else
