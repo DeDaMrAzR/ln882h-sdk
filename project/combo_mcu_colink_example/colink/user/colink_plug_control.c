@@ -1,10 +1,13 @@
 #include "colink_plug_control.h"
+#include "colink_light_control.h"
 #include "colink_mcu_driver_port.h"
 #include "colink_lan.h"
 #include "colink_network.h"
 #include "colink_profile.h"
 #include "colink_energy.h"
 #include "colink_user_config.h"
+#include "colink_factory_test.h"
+#include "colink_json_parse.h"
 
 #include "osal/osal.h"
 #include "utils/debug/log.h"
@@ -184,6 +187,12 @@ static void colink_plug_ctl_task_entry(void *params)
                             p_plug_drv->plug_trg_type =  0;
                             ln_mdns_update_plug();
                         }
+                    }
+                    if(!get_colink_factory_test_handle()->enable) {
+                        if(colink_plug_has_open())
+                            colink_light_set_mode(COLINK_LIGHT_MODE_PLUG_ON);
+                        else
+                            colink_light_set_mode(COLINK_LIGHT_MODE_PLUG_OFF);
                     }
                 }
                     break;

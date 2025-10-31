@@ -264,17 +264,26 @@ int colink_energy_history_reset(void)
 static int colink_energy_check_alarm(float pv, float cv, float vv)
 {
     uint16_t type = 0;
+    static uint16_t min_trigger_count = 0;
 
-    if(!colink_plug_get_info()->plug_has_open())
+    if(!colink_plug_get_info()->plug_has_open()) {
+        min_trigger_count = 0;
         return 0;
-
+    }
     LOG(LOG_LVL_INFO, "type,p,v,c=%0x,%f,%f,%f\r\n",s_colinkEnergyEnv.alarm.alarm_type,pv,vv,cv);
 
-    if((s_colinkEnergyEnv.alarm.alarm_type & COLINK_ENERGY_ALARM_PV_MIN && s_colinkEnergyEnv.alarm.alarm_pv[0] > pv && pv > 2.5)
+    if((s_colinkEnergyEnv.alarm.alarm_type & COLINK_ENERGY_ALARM_PV_MIN && s_colinkEnergyEnv.alarm.alarm_pv[0] > pv)
                 || (s_colinkEnergyEnv.alarm.alarm_type & COLINK_ENERGY_ALARM_VV_MIN && s_colinkEnergyEnv.alarm.alarm_vv[0] > vv)
                 || (s_colinkEnergyEnv.alarm.alarm_type & COLINK_ENERGY_ALARM_CV_MIN && s_colinkEnergyEnv.alarm.alarm_cv[0] > cv)) {
-        type = COLINK_PLUG_TRIGGER_ALARM_THD_L;
+        //type = COLINK_PLUG_TRIGGER_ALARM_THD_L;
+        min_trigger_count++;
         LOG(LOG_LVL_INFO, "colink_energy_check_alarm min\r\n");
+    } else {
+        min_trigger_count = 0;
+    }
+    if(min_trigger_count > 2) {
+        min_trigger_count = 0;
+        type = COLINK_PLUG_TRIGGER_ALARM_THD_L;
     }
 
     if((s_colinkEnergyEnv.alarm.alarm_type & COLINK_ENERGY_ALARM_PV_MAX && s_colinkEnergyEnv.alarm.alarm_pv[1] < pv)

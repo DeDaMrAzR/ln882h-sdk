@@ -124,6 +124,17 @@ led_action_t g_led_mode_verify_fail[] =
     LED_STATE(0, 2000),
 };
 
+led_action_t g_led_mode_plug_on[] =
+{
+    LED_STATE(1, 200),
+};
+
+led_action_t g_led_mode_plug_off[] =
+{
+    LED_STATE(0, 200),
+};
+
+
 static uint8_t g_led_mode_state = COLINK_LIGHT_MODE_NO_WIFI;
 
 static led_action_config_t g_led_config[COLINK_LIGHT_MODE_MAX] = {
@@ -137,6 +148,8 @@ static led_action_config_t g_led_config[COLINK_LIGHT_MODE_MAX] = {
     {sizeof(g_led_mode_factory)/sizeof(led_action_t), g_led_mode_factory},
     {sizeof(g_led_mode_verify_ok)/sizeof(led_action_t), g_led_mode_verify_ok},
     {sizeof(g_led_mode_verify_fail)/sizeof(led_action_t), g_led_mode_verify_fail},
+    {sizeof(g_led_mode_plug_on)/sizeof(led_action_t), g_led_mode_plug_on},
+    {sizeof(g_led_mode_plug_off)/sizeof(led_action_t), g_led_mode_plug_off},
 };
 
 static void colink_light_app_task_entry(void *params)
@@ -147,6 +160,7 @@ static void colink_light_app_task_entry(void *params)
 
     while(1)
     {
+#if 0
         //在设备在线状态下，指示通断器状态
         //Log_e("%d,%d", colinkGetNetStatus(), colinkGetUpgradeState());
         if(DEVICE_ONLINE == colinkGetNetStatus() && !colinkGetUpgradeState())
@@ -158,6 +172,7 @@ static void colink_light_app_task_entry(void *params)
             OS_MsDelay(200);
         }
         else //在设备不在线状态下，指示网络状态
+#endif
         {
             led_action_config_t *config = &g_led_config[g_led_mode_state];
             for(int i = 0;i < config->act_num; i++)

@@ -706,6 +706,7 @@ static void ln_ble_app_init(void)
         adv_param->adv_type = GAPM_ADV_TYPE_LEGACY;
         adv_param->adv_prop = GAPM_ADV_PROP_UNDIR_CONN_MASK;
         ln_ble_adv_actv_creat(adv_param);
+#if 0
         /*set advertising data*/
 #if (_LN882H_SDK_V1_8_)
         colink_ble_set_adv_data();
@@ -714,6 +715,7 @@ static void ln_ble_app_init(void)
 #endif
         /*set scan respond data*/
         app_set_scan_resp_data();
+#endif
 #else
         adv_param->adv_type = GAPM_ADV_TYPE_EXTENDED;
         adv_param->adv_prop = GAPM_EXT_ADV_PROP_UNDIR_CONN_MASK;

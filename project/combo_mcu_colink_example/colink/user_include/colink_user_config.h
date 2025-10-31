@@ -60,8 +60,8 @@ enum {
 };
 
 typedef struct {
-    gpio_pin_t  pin;
     uint32_t    port;
+    gpio_pin_t  pin;
 } gpio_config_t;
 
 typedef struct colink_usr_config_t {
