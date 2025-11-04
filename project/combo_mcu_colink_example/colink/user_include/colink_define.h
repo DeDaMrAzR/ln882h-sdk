@@ -2,6 +2,8 @@
 #define __COLINK_DEFINE_H__
 
 #include "utils/debug/log.h"
+#include "flash_partition_table.h"
+
 //#include "usr_ctrl.h"
 
 #define os_printf(...)		Log_i(__VA_ARGS__)
@@ -65,15 +67,16 @@ typedef enum
 #define DHCP_IP_START	"10.10.7.100"
 #define DHCP_IP_END		"10.10.7.150"
 
-#define BLE_NAME_PRE					("ck_")
+#define BLE_NAME_PAIR_PRE               ("ck_")
+#define BLE_NAME_CTL_PRE                ("ckc_")
 
 #define SOFTAP_NAME_PRE		  			("ITEAD-")
 #define SOFTAP_PWD		 				("12345678")
 
-#define	COLINK_ID_LEN                   (10 + 1)
+#define COLINK_ID_LEN                   (10 + 1)
 #define COLINK_APIKEY_LEN               (36 + 1)
 #define COLINK_CHIPID_LEN               (32 + 1)
-#define	COLINK_MODEL_LEN                (10 + 1)
+#define COLINK_MODEL_LEN                (16 + 1)
 
 #define DEVICE_COLINK_ID				{"kv_device_colink_id"}
 #define DEVICE_COLINK_APIKEY			{"kv_device_colink_apikey"}
@@ -92,6 +95,13 @@ typedef enum
 #define DEVICE_POWERON_RESET_WITHIN_3S	("kv_device_poweron_reset_within_3s")
 
 
+#define COLINK_USR_CFG_FLASH_ADDRESS        (USER_SPACE_OFFSET)
+
+#define LIIGHT_TIMER_FLASH_ADDRESS          (USER_SPACE_OFFSET + 104 * 1024)
+
+#define LIIGHT_INFO_FLASH_ADDRESS           (USER_SPACE_OFFSET + 108 * 1024)
+
+#define LIGHT_SECTOR_SIZE_4KB               (1024 * 4)
 
 
 #endif /* #ifndef __COLINK_DEFINE_H__ */

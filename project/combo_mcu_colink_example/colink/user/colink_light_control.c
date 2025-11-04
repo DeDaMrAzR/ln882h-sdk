@@ -19,10 +19,7 @@ static OS_Thread_t g_light_ctl_thread;
 static OS_Thread_t g_thread_rhythm;
 static OS_Queue_t g_light_ctl_queue;
 
-#define COLINK_LIGHT_CFG_FLASH_ADDRESS          (USER_SPACE_OFFSET)
-#define COLINK_LIGHT_CFG_SIZE                   (4 * 1024)
-
-#define COLINK_LIGHT_CFG_LEN                    (COLINK_LIGHT_CFG_SIZE)
+#define COLINK_LIGHT_CFG_LEN                    (LIGHT_SECTOR_SIZE_4KB)
 
 typedef struct
 {
@@ -1264,9 +1261,9 @@ static int colink_light_hw_cfg_init(void)
     }
     memset(cfg, 0, COLINK_LIGHT_CFG_LEN);
 #if (defined(FLASH_XIP) && (FLASH_XIP == 1))
-    hal_flash_read_by_cache(COLINK_LIGHT_CFG_FLASH_ADDRESS, COLINK_LIGHT_CFG_LEN, cfg);
+    hal_flash_read_by_cache(COLINK_USR_CFG_FLASH_ADDRESS, COLINK_LIGHT_CFG_LEN, cfg);
 #else
-    hal_flash_read(COLINK_LIGHT_CFG_FLASH_ADDRESS, COLINK_LIGHT_CFG_LEN, cfg);
+    hal_flash_read(COLINK_USR_CFG_FLASH_ADDRESS, COLINK_LIGHT_CFG_LEN, cfg);
 #endif
 
     cfg[COLINK_LIGHT_CFG_LEN-1] = '\0';
@@ -1274,26 +1271,9 @@ static int colink_light_hw_cfg_init(void)
 
     if(strlen(cfg))
     {
-        memset(ch_cfg_arr, 0, 6);
         if(0 == conlink_light_hw_cfg_parse(cfg))
         {
-#if 1
             LOG(LOG_LVL_INFO, "read light config ok\r\n");
-#else
-            light_info_p.driver_mode = drv_mode;
-            memcpy(light_info_p.output_chl, ch_cfg_arr, DEVICE_CHANNEL_NUM_MAX);
-            LOG(LOG_LVL_INFO, "light_hw_cfg:%d,%s\r\n" , drv_mode, ch_cfg_arr);
-            if(g_pwm_hw_cfg.ext_cfg_en)
-            {
-                for(int i=0;i< DEVICE_CHANNEL_NUM_MAX;i++)
-                {
-                    if(light_info_p.output_chl[i] == 'C')
-                        light_info_p.pwm_freq.cw = g_pwm_hw_cfg.freq[i];
-                    if(light_info_p.output_chl[i] == 'R')
-                        light_info_p.pwm_freq.rgb = g_pwm_hw_cfg.freq[i];
-                }
-            }
-#endif
         }
         else
         {

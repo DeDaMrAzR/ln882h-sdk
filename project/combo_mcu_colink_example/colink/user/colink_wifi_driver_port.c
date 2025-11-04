@@ -104,6 +104,11 @@ static void wifi_scan_complete_cb(void * arg)
 {
     LN_UNUSED(arg);
 
+    OS_SemaphoreRelease(&s_colinkWifiDrvAdapter.scan_ap_sem);
+}
+
+static void wifi_scan_complete_handle(void)
+{
     ln_list_t *list;
     uint8_t node_count = 0;
     ap_info_node_t *pnode;
@@ -112,7 +117,7 @@ static void wifi_scan_complete_cb(void * arg)
 
     // 1.get ap info list.
     wifi_manager_get_ap_list(&list, &node_count);
-	get_colink_wifi_handle()->scan_list_release();
+    get_colink_wifi_handle()->scan_list_release();
 
     // 2.print all ap info in the list.
     LN_LIST_FOR_EACH_ENTRY(pnode, ap_info_node_t, list,list)
@@ -121,52 +126,55 @@ static void wifi_scan_complete_cb(void * arg)
         ap_info_t *ap_info = &pnode->info;
 
         Log_i("\tCH=%2d,RSSI= %3d,SSID:\"%s\", BSSID:[%02X:%02X:%02X:%02X:%02X:%02X]", 
-					ap_info->channel, ap_info->rssi, ap_info->ssid,
-					mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
-		
-		uint8_t respDta[43] = {0};
-		respDta[0] = strlen(ap_info->ssid); // ssid len
-		if (respDta[0] > 0 && respDta[0] < 33)
-		{
-			memcpy(respDta + 1, ap_info->ssid, respDta[0]); // ssid
-			memcpy(respDta + 1 + respDta[0], mac, 6); // bssid
-			respDta[1 + respDta[0] + 6] = ap_info->authmode; // authmode 
-			respDta[1 + respDta[0] + 6 + 1] = (uint8_t)(-ap_info->rssi); //rssi
-			respDta[1 + respDta[0] + 6 + 1 + 1] = 0; // unconnected
-			
-			get_colink_wifi_handle()->scan_node_add(ap_info->ssid, mac);
-			
-			if (0)
-			{
-				goto EXIT_SCAN;
-			}
-			//send ble response
-			colink_start_fsm(get_colink_ble_handle()->fsm(), COLINK_BLE_EVENT_REQ_SCAN, (void *)respDta);
-		}
+        ap_info->channel, ap_info->rssi, ap_info->ssid,
+        mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+
+        uint8_t respDta[43] = {0};
+        uint16_t respDtaLen = 0;
+        respDta[0] = strlen(ap_info->ssid); // ssid len
+        respDtaLen++;
+        if (respDta[0] > 0 && respDta[0] < 33)
+        {
+            memcpy(respDta + respDtaLen, ap_info->ssid, respDta[0]); // ssid
+            respDtaLen += respDta[0];
+            memcpy(respDta + respDtaLen, mac, 6); // bssid
+            respDtaLen += 6;
+            respDta[respDtaLen++] = ap_info->authmode; // authmode 
+            respDta[respDtaLen++] = (uint8_t)(-ap_info->rssi); //rssi
+            respDta[respDtaLen++] = 0; // unconnected
+
+            get_colink_wifi_handle()->scan_node_add(ap_info->ssid, mac);
+
+            //send ble response
+            get_colink_ble_handle()->send(COLINK_BLE_SCAN_RESP, respDtaLen, respDta, respDtaLen);
+            //colink_start_fsm(get_colink_ble_handle()->fsm(), COLINK_BLE_EVENT_REQ_SCAN, (void *)respDta);
+        }
     }
-	
-	wifi_manager_ap_list_update_enable(LN_TRUE);
-	
-EXIT_SCAN:
-	//end send ble response
-	wifi_manager_reg_event_callback(WIFI_MGR_EVENT_STA_SCAN_COMPLETE, NULL);
-	
-	//send end response
-	colink_start_fsm(get_colink_ble_handle()->fsm(), COLINK_BLE_EVENT_REQ_SCAN_END, NULL);
+
+    wifi_manager_ap_list_update_enable(LN_TRUE);
+
+    EXIT_SCAN:
+    //end send ble response
+    wifi_manager_reg_event_callback(WIFI_MGR_EVENT_STA_SCAN_COMPLETE, NULL);
+
+    //send end response
+    //colink_start_fsm(get_colink_ble_handle()->fsm(), COLINK_BLE_EVENT_REQ_SCAN_END, NULL);
+    colink_ble_msg_send(COLINK_BLE_EVENT_REQ_SCAN_END, NULL, 0);
 }
 
 static void ln_wifi_get_ip_cb(struct netif *nif)
 {
-	get_colink_wifi_handle()->bGetIpSuc = true;
-	if(DEVICE_MODE_SETTING == coLinkGetDeviceMode())
-	{
-		colink_start_fsm(get_colink_ble_handle()->fsm(), COLINK_BLE_EVENT_GET_IP, (void *)nif);
-	}
-	else
-	{
-		Log_i("Got IP success!");
-		OS_SemaphoreRelease(&get_colink_wifi_handle()->GetIpSemaphore);
-	}
+    get_colink_wifi_handle()->bGetIpSuc = true;
+    if(DEVICE_MODE_SETTING == coLinkGetDeviceMode())
+    {
+        //colink_start_fsm(get_colink_ble_handle()->fsm(), COLINK_BLE_EVENT_GET_IP, (void *)nif);
+        colink_ble_msg_send(COLINK_BLE_EVENT_GET_IP, NULL, 0);
+    }
+    else
+    {
+        Log_i("Got IP success!");
+        OS_SemaphoreRelease(&get_colink_wifi_handle()->GetIpSemaphore);
+    }
 }
 
 static int ln_wait_for_connect_Semaphore(int time_ms)
@@ -234,19 +242,32 @@ static void ln_wifi_init_sta(void)
     if(WIFI_ERR_NONE != wifi_sta_start(mac_addr, ps_mode)){
         Log_e("wifi sta start filed!!!");
     }
-	
+
 	get_colink_wifi_handle()->bWifiInited = true;
 }
 
 static void ln_scan_ap()
 {
-	ln_wifi_init_sta();
-	wifi_manager_reg_event_callback(WIFI_MGR_EVENT_STA_SCAN_COMPLETE, &wifi_scan_complete_cb);
+    ln_wifi_init_sta();
+    wifi_manager_reg_event_callback(WIFI_MGR_EVENT_STA_SCAN_COMPLETE, &wifi_scan_complete_cb);
 
-	if ( WIFI_ERR_NONE !=  wifi_sta_scan(&s_scanCfg))
-	{
-		Log_e("start wifi scan failed!");
-	}	
+    OS_SemaphoreCreate(&s_colinkWifiDrvAdapter.scan_ap_sem, 0, 1);
+    for (int scan_cnt = 3; scan_cnt > 0; scan_cnt--)
+    {
+        wifi_sta_scan(&s_scanCfg);
+        OS_SemaphoreWait(&s_colinkWifiDrvAdapter.scan_ap_sem, 1500);
+    }
+
+    OS_SemaphoreDelete(&s_colinkWifiDrvAdapter.scan_ap_sem);
+
+    //3. scan complete,output ap list.
+    wifi_scan_complete_handle();
+
+
+    /*if ( WIFI_ERR_NONE !=  wifi_sta_scan(&s_scanCfg))
+    {
+        Log_e("start wifi scan failed!");
+    }*/
 }
 
 static void ln_set_scan_cfg(uint8_t *_cfg)
@@ -334,7 +355,7 @@ static void ln_connect_to_ap()
 	staCfg.pwd = pWifi->sta.pwd;
 	staCfg.bssid = pWifi->sta.bssid;
 	
-	Log_d("ssid: %s", staCfg.ssid);
+	Log_i("ssid: %s", staCfg.ssid);
 	Log_d("pwd: %s", staCfg.pwd);
 	
 	staCfg.psk_value = NULL;

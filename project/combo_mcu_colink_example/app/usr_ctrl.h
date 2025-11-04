@@ -29,6 +29,7 @@ uint8_t get_log_lvl(void);
 		LOG_CTRL(lvl, "\r\n");                                   				\
 	} while (0)
 
+#define Log_t(...) Log_iot(LOG_LVL_TRACE,	"[LN_Dbug]", __VA_ARGS__)
 #define Log_d(...) Log_iot(LOG_LVL_DEBUG,	"[LN_Dbug]", __VA_ARGS__)
 #define Log_i(...) Log_iot(LOG_LVL_INFO,	"[LN_Info]", __VA_ARGS__)
 #define Log_w(...) Log_iot(LOG_LVL_WARN,	"[LN_Warn]", __VA_ARGS__)
@@ -58,8 +59,7 @@ typedef struct{
 	
 extern void create_statistics_list_task(void);
 extern void colink_start_fsm(usr_fsm_t* pSM, int evt, void *pDta);
-	
-	
+
 #ifdef __cplusplus
 }
 #endif

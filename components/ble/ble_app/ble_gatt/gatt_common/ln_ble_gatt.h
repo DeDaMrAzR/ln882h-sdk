@@ -30,6 +30,8 @@
 
 #define LN_ATT_UUID_128_LEN                        0x0010
 
+#define LN_GATT_DEFAULT_MTU                        20
+
 enum
 {
     SVC_PREM_TYPE_UUID16_MASK = 0x00,
@@ -450,6 +452,10 @@ void ln_gatt_read_req_cfm(uint8_t conidx, ln_gatt_read_cfm_t *p_param);
  ****************************************************************************************
  */
 void ln_gatt_write_req_cfm(uint8_t conidx, ln_gatt_write_cfm_t *p_param);
+
+void ln_gatt_set_mtu(uint16_t mtu);
+
+uint16_t ln_gatt_get_mtu(void);
 
 int ln_gatt_app_init(void);
 

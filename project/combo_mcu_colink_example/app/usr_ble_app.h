@@ -83,7 +83,8 @@ struct user_svc_desc {
 };
 #endif
 
-
+void colink_ble_adv_start(void);
+int usr_ble_send_data(uint16_t hdl, uint8_t *data, uint16_t len);
 void ble_creat_usr_app_task(void);
 struct user_svc_desc *ble_usr_svc_get_handle(void);
 

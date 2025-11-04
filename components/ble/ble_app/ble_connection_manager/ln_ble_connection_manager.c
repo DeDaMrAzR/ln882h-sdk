@@ -29,6 +29,7 @@
 #include "ln_ble_event_manager.h"
 #include "ln_ble_gap.h"
 #include "ln_ble_smp.h"
+#include "ln_ble_gatt.h"
 #include "ln_ble_app_kv.h"
 #include "ln_ble_rw_app_task.h"
 #include "ln_ble_app_default_cfg.h"
@@ -122,6 +123,8 @@ static int ln_ble_disc_ind_handler(ke_msg_id_t const msgid,
     uint8_t conidx = KE_IDX_GET(src_id);
 
     LOG(LOG_LVL_TRACE,"ln_ble_disc_ind_handler conidx=0x%x, reason=0x%x\r\n", conidx, p_param->reason);
+
+    ln_gatt_set_mtu(LN_GATT_DEFAULT_MTU);
 
     if (conidx != GAP_INVALID_CONIDX)
     {

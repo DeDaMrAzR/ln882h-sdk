@@ -55,6 +55,8 @@ static OS_Thread_t ble_g_usr_app_thread;
 static OS_Queue_t ble_usr_queue;
 static OS_Timer_t ble_usr_timer;
 
+static OS_Semaphore_t  ble_trans_sem;
+
 static uint8_t ext_adv_data[ADV_DATA_EXTEND_MAX] = {0};
 
 #define DATA_TRANS_1ST_SVR_UUID     {0x85,0x41,0xDC,0x24,0x0E,0xE5,0xA9,0xE0,0x93,0xF3,0xA3,0xB5,0x01,0x00,0x40,0x6E}
@@ -319,8 +321,13 @@ static void colink_ble_set_adv_data(void)
     uint8_t adv_data[ADV_DATA_LEGACY_MAX] = {0};
     ln_adv_data_t adv_data_param;
 
-    uint16_t name_len = strlen(get_colink_xcrypt_handle()->colinkBleName);
-    
+    char *name = NULL;
+    uint16_t name_len = 0;
+
+    name = get_colink_xcrypt_handle()->colinkBleName;
+    name_len = strlen(get_colink_xcrypt_handle()->colinkBleName);
+
+    ln_kv_ble_name_update(name, name_len);
     if(name_len)
     {
         if(name_len > (ADV_DATA_LEGACY_MAX-2))
@@ -329,7 +336,7 @@ static void colink_ble_set_adv_data(void)
         adv_data[0] = name_len + 1;
         adv_data[1] = GAP_AD_TYPE_COMPLETE_NAME;  //adv type :local name
         adv_data_len += 2;
-        memcpy(&adv_data[2], get_colink_xcrypt_handle()->colinkBleName, name_len);
+        memcpy(&adv_data[2], name, name_len);
         adv_data_len += name_len;
     }
 
@@ -342,7 +349,6 @@ static void colink_ble_set_adv_data(void)
 }
 #endif
 
-#ifdef BLE_USE_LEGACY_ADV
 static void app_set_adv_data(void)
 {
     //adv data: adv length--adv type--adv string ASCII
@@ -396,75 +402,6 @@ static void app_set_scan_resp_data(void)
     
     hexdump(LOG_LVL_INFO, (const char *)"legacy_scan_rsp", adv_data, adv_data_len);
 }
-#else
-static void app_set_ext_adv_data(void)
-{
-    //adv data: adv length--adv type--adv string ASCII
-    uint16_t adv_data_len = 0;
-    ln_adv_data_t adv_data_param;
-
-    uint16_t name_len = 0;
-    uint8_t *name = ln_kv_ble_dev_name_get(&name_len);
-
-    if(name_len)
-    {
-        if(name_len > BLE_DEV_NAME_MAX_LEN)
-            name_len = BLE_DEV_NAME_MAX_LEN;
-        /*add item ble_name*/
-        ext_adv_data[0] = name_len + 1;
-        ext_adv_data[1] = GAP_AD_TYPE_COMPLETE_NAME;  //adv type :local name
-        adv_data_len += 2;
-        memcpy(&ext_adv_data[2], name, name_len);
-        adv_data_len += name_len;
-    }
-    ext_adv_data[adv_data_len++] = 201;
-    ext_adv_data[adv_data_len++] = 0xff;
-    for(int i = adv_data_len; i < adv_data_len + 200; i++)
-    {
-        ext_adv_data[i] = i;
-    }
-    adv_data_len += 200;
-
-    adv_data_param.length = adv_data_len;
-    adv_data_param.data = ext_adv_data;
-    ln_ble_adv_data_set(&adv_data_param);
-    
-    hexdump(LOG_LVL_INFO, (const char *)"ext_adv", ext_adv_data, adv_data_len);
-}
-
-static void app_set_ext_scan_resp_data(void)
-{
-    //adv data: adv length--adv type--adv string ASCII
-    uint16_t adv_data_len = 0;
-    ln_adv_data_t adv_data_param;
-
-    uint16_t name_len = 0;
-    uint8_t *name = ln_kv_ble_dev_name_get(&name_len);
-
-    if(name_len)
-    {
-        if(name_len > BLE_DEV_NAME_MAX_LEN)
-            name_len = BLE_DEV_NAME_MAX_LEN;
-        /*add item ble_name*/
-        ext_adv_data[0] = name_len + 1;
-        ext_adv_data[1] = GAP_AD_TYPE_COMPLETE_NAME;  //adv type :local name
-        adv_data_len += 2;
-        memcpy(&ext_adv_data[2], name, name_len);
-        adv_data_len += name_len;
-    }
-    ext_adv_data[adv_data_len++] = 201;
-    ext_adv_data[adv_data_len++] = 0xff;
-    for(int i = adv_data_len; i < adv_data_len + 200; i++)
-    {
-        ext_adv_data[i] = i;
-    }
-    adv_data_len += 200;
-
-    adv_data_param.length = adv_data_len;
-    adv_data_param.data = ext_adv_data;
-    ln_ble_adv_scan_rsp_data_set(&adv_data_param);
-}
-#endif
 
 static void ln_ble_connect_cb(void *arg)
 {
@@ -704,6 +641,7 @@ static void ln_ble_app_init(void)
         adv_param->adv_type = GAPM_ADV_TYPE_LEGACY;
         adv_param->adv_prop = GAPM_ADV_PROP_UNDIR_CONN_MASK;
         ln_ble_adv_actv_creat(adv_param);
+#if 0
         /*set advertising data*/
 #if (_LN882H_SDK_V1_8_)
         colink_ble_set_adv_data();
@@ -712,6 +650,7 @@ static void ln_ble_app_init(void)
 #endif
         /*set scan respond data*/
         app_set_scan_resp_data();
+#endif
 #else
         adv_param->adv_type = GAPM_ADV_TYPE_EXTENDED;
         adv_param->adv_prop = GAPM_EXT_ADV_PROP_UNDIR_CONN_MASK;
@@ -722,7 +661,7 @@ static void ln_ble_app_init(void)
         //app_set_ext_scan_resp_data();
 #endif
         /*start advertising*/
-        ln_ble_adv_start();
+        //ln_ble_adv_start();
     }
 }
 
@@ -814,10 +753,54 @@ void ble_app_task_entry(void *params)
     }
 }
 
+void colink_ble_adv_start(void)
+{
+    ln_ble_adv_stop();
+    colink_ble_set_adv_data();
+    app_set_scan_resp_data();
+
+    ln_ble_adv_start();
+}
+
+void ble_trans_sem_release(void)
+{
+    OS_SemaphoreRelease(&ble_trans_sem);
+}
+
+int usr_ble_send_data(uint16_t hdl, uint8_t *data, uint16_t len)
+{
+    ln_trans_svr_send_t send;
+    uint16_t offset = 0;
+
+    while(offset < len)
+    {
+        OS_SemaphoreWait(&ble_trans_sem, OS_WAIT_FOREVER);
+        LOG(LOG_LVL_TRACE, "OS_SemaphoreWait %d\r\n", OS_SemaphoreGetCount(&ble_trans_sem));
+        send.len  = (len - offset) > ln_gatt_get_mtu() ? ln_gatt_get_mtu() : (len - offset);
+        send.data = OS_Malloc(send.len);
+        send.hdl  = hdl;
+        send.conn_idx = 0;
+
+        memcpy(send.data, data+offset, send.len);
+        offset += send.len;
+
+        LOG(LOG_LVL_TRACE, "usr_ble_send_data %d\r\n", send.len);
+
+        ln_ble_trans_svr_ntf(&send);
+
+        OS_Free(send.data);
+    }
+
+    return 0;
+}
+
 void ble_creat_usr_app_task(void)
 {
     if(OS_OK != OS_ThreadCreate(&ble_g_usr_app_thread, "BleUsrAPP", ble_app_task_entry, NULL, OS_PRIORITY_BELOW_NORMAL, BLE_USR_APP_TASK_STACK_SIZE)) 
     {
+        LN_ASSERT(1);
+    }
+    if (0 != OS_SemaphoreCreate(&ble_trans_sem, 5, 5)) {
         LN_ASSERT(1);
     }
 }

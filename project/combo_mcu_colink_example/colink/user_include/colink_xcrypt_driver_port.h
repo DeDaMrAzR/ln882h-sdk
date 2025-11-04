@@ -50,10 +50,11 @@ typedef struct
     uint8_t colinkChipid[COLINK_CHIPID_LEN];
     uint8_t colinkModel[COLINK_MODEL_LEN];
     int  colinkUiid;
-    char colinkBleName[20];
+    char colinkBleName[27];
+    char colinkCtlBleName[27];
     char colinkSoftapName[20];
 
-    uint8_t *iv;
+    char *iv;
     uint8_t *pKeyMd5;
 
     void (*init)(void);

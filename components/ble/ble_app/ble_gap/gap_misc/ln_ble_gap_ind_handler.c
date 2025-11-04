@@ -50,7 +50,7 @@ static int ln_gap_get_dev_info_req_ind_handler(ke_msg_id_t const msgid,
             struct gapc_get_dev_info_cfm * cfm = KE_MSG_ALLOC_DYN(GAPC_GET_DEV_INFO_CFM,
                                                  src_id, dest_id,
                                                  gapc_get_dev_info_cfm, APP_DEVICE_NAME_MAX_LEN);
-#if 1
+#if 0
             COLINK_XCRYPT_DRIVER_ADAPTER *p_xcrypt = get_colink_xcrypt_handle();
             memcpy(cfm->info.name.value, p_xcrypt->colinkBleName, strlen(p_xcrypt->colinkBleName));
 #else

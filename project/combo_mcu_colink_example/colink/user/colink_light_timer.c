@@ -15,8 +15,6 @@
 #include "flash_partition_table.h"
 #include "colink_mcu_driver_port.h"
 
-#define LIIGHT_TIMER_FLASH_ADDRESS          (USER_SPACE_OFFSET + 104 * 1024)
-#define LIGHT_SECTOR_SIZE_4KB               (1024 * 4)
 #define LIGHT_TIMER_MAX_NUM                 (LIGHT_SECTOR_SIZE_4KB / sizeof(colink_light_timer))
 
 static OS_Timer_t s_lightTmr;

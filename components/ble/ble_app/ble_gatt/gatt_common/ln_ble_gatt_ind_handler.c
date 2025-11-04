@@ -28,6 +28,7 @@
 #include "ln_ble_event_manager.h"
 
 
+
 /*
  * FUNCTION DEFINITIONS
  ****************************************************************************************
@@ -178,6 +179,8 @@ static int ln_gatt_cmp_evt_handler(ke_msg_id_t const msgid,
     }
     if(GATTC_NOTIFY == param->operation)
     {
+        extern void ble_trans_sem_release(void);
+        ble_trans_sem_release();
         //LOG(LOG_LVL_TRACE,"ln gatt notify\r\n");
     }
     if(GATTC_WRITE_NO_RESPONSE == param->operation)
@@ -201,6 +204,7 @@ static int ln_gatt_mtu_changed_ind_handler(ke_msg_id_t const msgid,
     uint8_t conidx = KE_IDX_GET(src_id);
 
     LOG(LOG_LVL_INFO,"ln_gatt_mtu_changed_ind_handler  mtu:%d conidx:0x%x\r\n",param->mtu,conidx);
+    ln_gatt_set_mtu(param->mtu);
 
     return (KE_MSG_CONSUMED);
 }

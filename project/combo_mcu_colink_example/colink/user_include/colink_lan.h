@@ -57,7 +57,7 @@ typedef struct
 
 } COLINK_LAN_DRIVER_ADAPTER;
 
-COLINK_LAN_DRIVER_ADAPTER* get_colink_lan_handle();
+COLINK_LAN_DRIVER_ADAPTER* get_colink_lan_handle(void);
 void ln_mdns_update(uint8_t *data, uint16_t len);
 void ln_mdns_init(void);
 void colink_lan_msg_send(uint16_t msg_id, void *msg, uint16_t length);

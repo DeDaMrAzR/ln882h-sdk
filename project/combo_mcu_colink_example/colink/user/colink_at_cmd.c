@@ -74,12 +74,61 @@ ln_at_err_t colink_at_get_ver(const char *name)
 
     return LN_AT_ERR_NONE;
 }
+const static char *month_str[12] = {
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+
+    "May",
+    "Jun",
+    "Jul",
+    "Aug",
+
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dec",
+};
+int colink_at_convert_time(char *time)
+{
+    char tmp_d[32] = __DATE__;
+    char tmp_t[32] = __TIME__;
+    int y,m,d,h,min,s;
+    char *pch;
+    char *pch1;
+    pch = strtok(tmp_d," ");
+    for(int i=0;i<12;i++) {
+        if(!strcmp(month_str[i],pch)) {
+            m = i+1;
+            break;
+        }
+    }
+    pch = strtok(NULL," ");
+    d = atoi(pch);
+    pch = strtok(NULL," ");
+    y = atoi(pch);
+
+    pch1 = strtok(tmp_t,":");
+    h = atoi(pch1);
+    pch1 = strtok(NULL,":");
+    min = atoi(pch1);
+    pch1 = strtok(NULL,":");
+    s = atoi(pch1);
+    sprintf(time, "%04d%02d%02d.%02d%02d%02d.0", y,m,d,h,min,s);
+
+    return 0;
+}
 
 ln_at_err_t colink_at_get_build_time(const char *name)
 {
     LN_UNUSED(name);
+    char time[32] = {0};
 
-    ln_at_printf("AT+BUILD=%s%s\r\n", __DATE__, __TIME__);
+    colink_at_convert_time(time);
+
+    //ln_at_printf("AT+BUILD=%s%s\r\n", __DATE__, __TIME__);
+    ln_at_printf("AT+BUILD=%s\r\n", time);
 
     return LN_AT_ERR_NONE;
 }
@@ -232,7 +281,7 @@ static void colink_set_license_rcv_cbk(const char *lic, int len)
     COLINK_XCRYPT_DRIVER_ADAPTER *p_xcrypt = get_colink_xcrypt_handle();
     uint8_t sta_mac_addr[6] = {0};
     uint8_t ap_mac_addr[6] = {0};
-    int i=0;
+    //int i=0;
 
     memcpy(data_payload, lic, len);
     end = strstr(data_payload, "\r\n");
@@ -320,13 +369,13 @@ static void colink_set_license_rcv_cbk(const char *lic, int len)
 
     if(0 != strncmp((const char *)p_xcrypt->colinkModel, COLINK_TEST_MODEL, strlen(COLINK_TEST_MODEL)))
         goto  __exit;
-    ret = ln_kv_set((const char *)DEVICE_COLINK_ID, (void *)(p_xcrypt->colinkId), strlen(p_xcrypt->colinkId) + 1);
+    ret = ln_kv_set((const char *)DEVICE_COLINK_ID, (void *)(p_xcrypt->colinkId), COLINK_ID_LEN);
     if(ret)
         goto  __exit;
-    ret = ln_kv_set((const char *)DEVICE_COLINK_APIKEY, (void *)(p_xcrypt->colinkApikey), strlen(p_xcrypt->colinkApikey) + 1);
+    ret = ln_kv_set((const char *)DEVICE_COLINK_APIKEY, (void *)(p_xcrypt->colinkApikey), COLINK_APIKEY_LEN);
     if(ret)
         goto  __exit;
-    ret = ln_kv_set((const char *)DEVICE_COLINK_MODEL, (void *)(p_xcrypt->colinkModel), strlen(p_xcrypt->colinkModel) + 1);
+    ret = ln_kv_set((const char *)DEVICE_COLINK_MODEL, (void *)(p_xcrypt->colinkModel), COLINK_MODEL_LEN);
     if(ret)
         goto  __exit;
     ret = ln_kv_set((const char *)DEVICE_COLINK_UIID, (void *)(&p_xcrypt->colinkUiid), sizeof(int));
@@ -416,23 +465,22 @@ ln_at_err_t colink_at_get_wifi(const char *name)
     COLINK_FACTORY_TEST_DRIVER_ADAPTER *p_fact = get_colink_factory_test_handle();
     char ip_str[16] = {0};
     tcpip_ip_info_t  ip_info = {0};
-
-    //p_fact->rssi = p_fact->get_rssi(p_fact->ssid);
-
-    if(0x7f == p_fact->rssi)
-        goto __exit;
+    int8_t rssi = 127;
+    int state = 1;
 
     if(p_fact->ip_got)
     {
         netdev_get_ip_info(netdev_get_active(), &ip_info);
         inet_ntop(AF_INET, &ip_info.ip, ip_str, sizeof(ip_str));
+        rssi = p_fact->rssi;
+        state = 3;
     }
     else
     {
-        strcpy(ip_str, "192.168.1.1");
+        strcpy(ip_str, "0.0.0.0");
     }
 
-    ln_at_printf("AT+WIFI=3,%s,%d,%d\r\n", ip_str, p_fact->rssi, p_fact->conn_time_count);
+    ln_at_printf("AT+WIFI=%d,%s,%d,%d\r\n", state, ip_str, rssi, p_fact->conn_time_count);
 
     return LN_AT_ERR_NONE;
 

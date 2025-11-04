@@ -53,7 +53,8 @@ typedef struct
 	
 	OS_Semaphore_t ConnectApSemaphore;
 	OS_Semaphore_t GetIpSemaphore;
-	
+    OS_Semaphore_t scan_ap_sem;
+
 	void (*init)(void);
 	
 	void (*init_sta)(void);

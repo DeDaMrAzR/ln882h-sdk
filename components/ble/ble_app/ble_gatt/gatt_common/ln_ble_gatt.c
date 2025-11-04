@@ -27,6 +27,7 @@
 #include "ln_ble_gatt_ind_handler.h"
 #include "ln_ble_rw_app_task.h"
 
+static uint16_t g_gatt_curent_mtu = LN_GATT_DEFAULT_MTU;
 
 /*
  * FUNCTION DEFINITIONS
@@ -231,6 +232,16 @@ void ln_gatt_write_req_cfm(uint8_t conidx, ln_gatt_write_cfm_t *p_param)
     p_cmd->status = p_param->status;
     // Send the message
     ke_msg_send(p_cmd);
+}
+
+void ln_gatt_set_mtu(uint16_t mtu)
+{
+    g_gatt_curent_mtu = mtu;
+}
+
+uint16_t ln_gatt_get_mtu(void)
+{
+    return g_gatt_curent_mtu;
 }
 
 int ln_gatt_app_init(void)

@@ -118,7 +118,7 @@ void creat_usr_app_task(void)
         LN_ASSERT(1);
     }
 
-    //ble_creat_usr_app_task();
+    ble_creat_usr_app_task();
 
 #if  WIFI_TEMP_CALIBRATE
     if(OS_OK != OS_ThreadCreate(&g_temp_cal_thread, "TempAPP", temp_cal_app_task_entry, NULL, OS_PRIORITY_BELOW_NORMAL, TEMP_APP_TASK_STACK_SIZE)) {
