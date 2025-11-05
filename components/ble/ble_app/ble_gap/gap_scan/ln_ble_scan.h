@@ -20,8 +20,8 @@
 #include "osal/osal.h"
 #include "ln_ble_app_defines.h"
 
-#define SCAN_INTERVAL_DEF        (0xa0) 
-#define SCAN_WINDOW_DEF          (0x50)
+#define SCAN_INTERVAL_DEF        (0xa0)
+#define SCAN_WINDOW_DEF          (0x40)
 
 #define SCAN_RPT_DATA_MAX_LENGTH    31
 

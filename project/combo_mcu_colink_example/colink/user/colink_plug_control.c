@@ -282,5 +282,3 @@ void colink_plug_control_init(void)
         Log_e("OS_TimerStart fail!");
     }
 }
-
-

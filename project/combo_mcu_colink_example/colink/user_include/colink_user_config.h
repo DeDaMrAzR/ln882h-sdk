@@ -15,7 +15,7 @@
 #define COLINK_CF_PORT              (GPIOA_BASE)
 #define COLINK_CF_PIN               (GPIO_PIN_6)
 
-#define COLINK_CF_PORT              (GPIOA_BASE)
+#define COLINK_CF1_PORT             (GPIOA_BASE)
 #define COLINK_CF1_PIN              (GPIO_PIN_7)
 
 #define COLINK_SEL_PORT             (GPIOA_BASE)

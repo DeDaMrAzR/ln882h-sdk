@@ -4,7 +4,6 @@
 #include "ln_wifi_err.h"
 #include "utils/debug/log.h"
 #include "utils/ln_list.h"
-#include "colink_mcu_driver_port.h"
 
 
 typedef struct {

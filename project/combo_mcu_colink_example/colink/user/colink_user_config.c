@@ -27,7 +27,7 @@ static gpio_config_t g_led_cfg_arr = {
 
 static gpio_config_t g_mps_cfg_arr[COLINK_MPS_PIN_MAX] = {
     {COLINK_CF_PORT,    COLINK_CF_PIN},
-    {COLINK_CF_PORT,    COLINK_CF1_PIN},
+    {COLINK_CF1_PORT,   COLINK_CF1_PIN},
     {COLINK_SEL_PORT,   COLINK_SEL_PIN},
 };
 
@@ -130,16 +130,16 @@ int conlin_usr_cfg_parse(char *data)
     if(0 == colinkStrcmp(dev_type->valuestring, "MPS"))
     {
         g_colink_usr_cfg.type = COLINK_DEV_TYPE_MPS;
-        sel = cJSON_GetObjectItem(json_root, "sel");
-        cf1 = cJSON_GetObjectItem(json_root, "cf1");
         cf  = cJSON_GetObjectItem(json_root, "cf");
+        cf1 = cJSON_GetObjectItem(json_root, "cf1");
+        sel = cJSON_GetObjectItem(json_root, "sel");
         if(sel && cf1 && cf) {
-            LOG(LOG_LVL_INFO, "sel %s, cf1 %s,cf %s\r\n" , sel->valuestring,cf1->valuestring,cf->valuestring);
-            if(str_to_iocfg(sel->valuestring, &g_colink_usr_cfg.mps[COLINK_MPS_PIN_CF]))
+            LOG(LOG_LVL_INFO, "cf %s,cf1 %s,sel %s\r\n" , cf->valuestring, cf1->valuestring, sel->valuestring);
+            if(str_to_iocfg(cf->valuestring, &g_colink_usr_cfg.mps[COLINK_MPS_PIN_CF]))
                 goto __exit;
             if(str_to_iocfg(cf1->valuestring, &g_colink_usr_cfg.mps[COLINK_MPS_PIN_CF1]))
                 goto __exit;
-            if(str_to_iocfg(cf->valuestring, &g_colink_usr_cfg.mps[COLINK_MPS_PIN_SEL]))
+            if(str_to_iocfg(sel->valuestring, &g_colink_usr_cfg.mps[COLINK_MPS_PIN_SEL]))
                 goto __exit;
         }
     }
@@ -183,10 +183,11 @@ uint8_t gpio_to_pin_num(gpio_config_t *pio_cfg)
 {
     uint8_t pin_num = 0;
     uint8_t port_num = (GPIOA_BASE == pio_cfg->port) ? 0 : 1;
-    for(int i=0;i<15;i++)
-    {
-        if(pio_cfg->pin & (1ul << port_num))
+    for(int i=0;i<15;i++) {
+        if(pio_cfg->pin & (1ul << i)) {
+            pin_num = i;
             break;
+        }
     }
 
     return port_num*10 + pin_num;

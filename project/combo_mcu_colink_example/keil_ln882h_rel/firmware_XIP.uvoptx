@@ -3494,18 +3494,6 @@
     <File>
       <GroupNumber>24</GroupNumber>
       <FileNumber>254</FileNumber>
-      <FileType>4</FileType>
-      <tvExp>0</tvExp>
-      <tvExpOptDlg>0</tvExpOptDlg>
-      <bDave2>0</bDave2>
-      <PathWithFileName>..\colink\lib\colink.lib</PathWithFileName>
-      <FilenameWithoutPath>colink.lib</FilenameWithoutPath>
-      <RteFlg>0</RteFlg>
-      <bShared>0</bShared>
-    </File>
-    <File>
-      <GroupNumber>24</GroupNumber>
-      <FileNumber>255</FileNumber>
       <FileType>1</FileType>
       <tvExp>0</tvExp>
       <tvExpOptDlg>0</tvExpOptDlg>
@@ -3517,7 +3505,7 @@
     </File>
     <File>
       <GroupNumber>24</GroupNumber>
-      <FileNumber>256</FileNumber>
+      <FileNumber>255</FileNumber>
       <FileType>1</FileType>
       <tvExp>0</tvExp>
       <tvExpOptDlg>0</tvExpOptDlg>
@@ -3529,7 +3517,7 @@
     </File>
     <File>
       <GroupNumber>24</GroupNumber>
-      <FileNumber>257</FileNumber>
+      <FileNumber>256</FileNumber>
       <FileType>1</FileType>
       <tvExp>0</tvExp>
       <tvExpOptDlg>0</tvExpOptDlg>
@@ -3541,7 +3529,7 @@
     </File>
     <File>
       <GroupNumber>24</GroupNumber>
-      <FileNumber>258</FileNumber>
+      <FileNumber>257</FileNumber>
       <FileType>1</FileType>
       <tvExp>0</tvExp>
       <tvExpOptDlg>0</tvExpOptDlg>
@@ -3553,7 +3541,7 @@
     </File>
     <File>
       <GroupNumber>24</GroupNumber>
-      <FileNumber>259</FileNumber>
+      <FileNumber>258</FileNumber>
       <FileType>1</FileType>
       <tvExp>0</tvExp>
       <tvExpOptDlg>0</tvExpOptDlg>
@@ -3565,7 +3553,7 @@
     </File>
     <File>
       <GroupNumber>24</GroupNumber>
-      <FileNumber>260</FileNumber>
+      <FileNumber>259</FileNumber>
       <FileType>1</FileType>
       <tvExp>0</tvExp>
       <tvExpOptDlg>0</tvExpOptDlg>
@@ -3577,7 +3565,7 @@
     </File>
     <File>
       <GroupNumber>24</GroupNumber>
-      <FileNumber>261</FileNumber>
+      <FileNumber>260</FileNumber>
       <FileType>1</FileType>
       <tvExp>0</tvExp>
       <tvExpOptDlg>0</tvExpOptDlg>
@@ -3589,7 +3577,7 @@
     </File>
     <File>
       <GroupNumber>24</GroupNumber>
-      <FileNumber>262</FileNumber>
+      <FileNumber>261</FileNumber>
       <FileType>1</FileType>
       <tvExp>0</tvExp>
       <tvExpOptDlg>0</tvExpOptDlg>
@@ -3601,7 +3589,7 @@
     </File>
     <File>
       <GroupNumber>24</GroupNumber>
-      <FileNumber>263</FileNumber>
+      <FileNumber>262</FileNumber>
       <FileType>1</FileType>
       <tvExp>0</tvExp>
       <tvExpOptDlg>0</tvExpOptDlg>
@@ -3621,7 +3609,7 @@
     <RteFlg>0</RteFlg>
     <File>
       <GroupNumber>25</GroupNumber>
-      <FileNumber>264</FileNumber>
+      <FileNumber>263</FileNumber>
       <FileType>1</FileType>
       <tvExp>0</tvExp>
       <tvExpOptDlg>0</tvExpOptDlg>
@@ -3633,7 +3621,7 @@
     </File>
     <File>
       <GroupNumber>25</GroupNumber>
-      <FileNumber>265</FileNumber>
+      <FileNumber>264</FileNumber>
       <FileType>1</FileType>
       <tvExp>0</tvExp>
       <tvExpOptDlg>0</tvExpOptDlg>
@@ -3645,7 +3633,7 @@
     </File>
     <File>
       <GroupNumber>25</GroupNumber>
-      <FileNumber>266</FileNumber>
+      <FileNumber>265</FileNumber>
       <FileType>1</FileType>
       <tvExp>0</tvExp>
       <tvExpOptDlg>0</tvExpOptDlg>
@@ -3657,7 +3645,7 @@
     </File>
     <File>
       <GroupNumber>25</GroupNumber>
-      <FileNumber>267</FileNumber>
+      <FileNumber>266</FileNumber>
       <FileType>1</FileType>
       <tvExp>0</tvExp>
       <tvExpOptDlg>0</tvExpOptDlg>
@@ -3669,7 +3657,7 @@
     </File>
     <File>
       <GroupNumber>25</GroupNumber>
-      <FileNumber>268</FileNumber>
+      <FileNumber>267</FileNumber>
       <FileType>1</FileType>
       <tvExp>0</tvExp>
       <tvExpOptDlg>0</tvExpOptDlg>
@@ -3681,7 +3669,7 @@
     </File>
     <File>
       <GroupNumber>25</GroupNumber>
-      <FileNumber>269</FileNumber>
+      <FileNumber>268</FileNumber>
       <FileType>1</FileType>
       <tvExp>0</tvExp>
       <tvExpOptDlg>0</tvExpOptDlg>
@@ -3693,13 +3681,25 @@
     </File>
     <File>
       <GroupNumber>25</GroupNumber>
-      <FileNumber>270</FileNumber>
-      <FileType>5</FileType>
+      <FileNumber>269</FileNumber>
+      <FileType>4</FileType>
       <tvExp>0</tvExp>
       <tvExpOptDlg>0</tvExpOptDlg>
       <bDave2>0</bDave2>
-      <PathWithFileName>..\colink\user_include\colink_ota_driver_port.h</PathWithFileName>
-      <FilenameWithoutPath>colink_ota_driver_port.h</FilenameWithoutPath>
+      <PathWithFileName>..\colink\lib\colink.lib</PathWithFileName>
+      <FilenameWithoutPath>colink.lib</FilenameWithoutPath>
+      <RteFlg>0</RteFlg>
+      <bShared>0</bShared>
+    </File>
+    <File>
+      <GroupNumber>25</GroupNumber>
+      <FileNumber>270</FileNumber>
+      <FileType>4</FileType>
+      <tvExp>0</tvExp>
+      <tvExpOptDlg>0</tvExpOptDlg>
+      <bDave2>0</bDave2>
+      <PathWithFileName>..\colink\light_smart\lib\coolkit_light_smart.lib</PathWithFileName>
+      <FilenameWithoutPath>coolkit_light_smart.lib</FilenameWithoutPath>
       <RteFlg>0</RteFlg>
       <bShared>0</bShared>
     </File>

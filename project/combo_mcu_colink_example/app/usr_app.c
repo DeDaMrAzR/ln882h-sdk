@@ -68,6 +68,7 @@ static void usr_app_task_entry(void *params)
     colink_light_timer_init();
     colink_light_control_init();
     colink_plug_control_init();
+    colink_remote_control_init();
 
     COLINK_FACTORY_TEST_DRIVER_ADAPTER *fac_drv = get_colink_factory_test_handle();
 

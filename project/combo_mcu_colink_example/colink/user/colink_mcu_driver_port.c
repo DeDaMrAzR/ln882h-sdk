@@ -30,6 +30,7 @@
 #include "colink_upgrade.h"
 #include "colink_factory_test.h"
 #include "colink_user_config.h"
+#include "colink_remote_control.h"
 
 #include "usr_ctrl.h"
 
@@ -163,15 +164,16 @@ static void ln_scan_key_switch_check(void)
 {
     COLINK_PLUG_DRIVER_ADAPTER *plug_drv = colink_plug_get_info();
     COLINK_MCU_DRIVER_ADAPTER *mcu_drv = get_colink_mcu_handle();
-    gpio_config_t *sw = get_colink_usr_cfg()->sw;
+    colink_usr_config *usr_cfg = get_colink_usr_cfg();
+    //gpio_config_t *sw = get_colink_usr_cfg()->sw;
     uint8_t on_off_val[MAX_PLUG_OUTLET_NUM+2] = {0};
     uint8_t key_state = 0;
     bool need_update = false;
     bool need_restore = false;
 
     memset(on_off_val, 0, MAX_PLUG_OUTLET_NUM+2);
-    for(int i=0;i<plug_drv->max_outlet;i++) {
-        key_state = hal_gpio_pin_read(sw[i].port, sw[i].pin); /**< Get the level of the button*/
+    for(int i=0;i<usr_cfg->switch_num;i++) {
+        key_state = hal_gpio_pin_read(usr_cfg->sw[i].port, usr_cfg->sw[i].pin); /**< Get the level of the button*/
         if(mcu_drv->switch_sta[i].state != key_state) {
             on_off_val[i+2] = !plug_drv->state[i].on_off;
             need_update = true;
@@ -258,32 +260,23 @@ static void ln_scan_key_tmr_cb(void *arg)
             key_click_count ++;
             key_click_timer = 0;
         }
-        if(key_click_timer >= KEY_CLICK_TIMEOUT) {
-            switch(key_click_count) {
-                case 0:
-                    break;
-                case 1:
-                {
-                    uint8_t on_off_val[MAX_PLUG_OUTLET_NUM+2] = {0};
-                    COLINK_PLUG_DRIVER_ADAPTER *plug_drv = colink_plug_get_info();
-                    Log_i("single click");
-                    
-                    for(int i=0;i<MAX_PLUG_OUTLET_NUM;i++)
-                        on_off_val[i+2] = !plug_drv->state[i].on_off;
+        if(key_click_count && key_click_timer >= KEY_CLICK_TIMEOUT) {
+            //单击控制继电器
+            if(1 ==key_click_count) {
+                uint8_t on_off_val[MAX_PLUG_OUTLET_NUM+2] = {0};
+                COLINK_PLUG_DRIVER_ADAPTER *plug_drv = colink_plug_get_info();
+                Log_i("single click");
 
-                    colink_plug_msg_send(COLINK_PLUG_MSG_ONOFF, on_off_val, sizeof(on_off_val));
-                    if(get_colink_mcu_handle()->wifi_match_en) {
-                        get_colink_handle()->stop_wifi_match();
-                    }
+                for(int i=0;i<MAX_PLUG_OUTLET_NUM;i++)
+                    on_off_val[i+2] = !plug_drv->state[i].on_off;
+
+                colink_plug_msg_send(COLINK_PLUG_MSG_ONOFF, on_off_val, sizeof(on_off_val));
+                if(get_colink_mcu_handle()->wifi_match_en) {
+                    get_colink_handle()->stop_wifi_match();
                 }
-                    break;
-                case 2:
-                {
-                    Log_i("double click");
-                }
-                    break;
-                default:
-                    break;
+            } else { //多击进入遥控器配对状态
+                uint8_t ch = key_click_count-2;
+                colink_remote_msg_send(COLINK_REMOTE_MSG_STUDY, &ch, sizeof(ch));
             }
             key_click_count = 0;
             key_click_timer = 0;

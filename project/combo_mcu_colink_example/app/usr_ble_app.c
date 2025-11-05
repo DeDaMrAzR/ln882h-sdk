@@ -530,12 +530,13 @@ static void ln_ble_scan_report_cb(void *arg)
 {
     ble_evt_scan_report_t *p_scan_rpt = (ble_evt_scan_report_t *)arg;
     adv_data_item_t *name_item = NULL;
-
+#if 0
     LOG(LOG_LVL_TRACE, "\r\n--------------adv_report-------------\r\n");
     LOG(LOG_LVL_TRACE, "rssi=%d, tx_pwr=%d\r\n", p_scan_rpt->rssi, p_scan_rpt->tx_pwr);
     LOG(LOG_LVL_TRACE, "addr_type=%d, addr=0x%02x:0x%02x:0x%02x:0x%02x:0x%02x:0x%02x\r\n",
             p_scan_rpt->trans_addr_type, p_scan_rpt->trans_addr[0], p_scan_rpt->trans_addr[1],
             p_scan_rpt->trans_addr[2], p_scan_rpt->trans_addr[3], p_scan_rpt->trans_addr[4], p_scan_rpt->trans_addr[5]);
+#endif
     /*name_item = ln_ble_scan_data_find_item_by_type(GAP_AD_TYPE_COMPLETE_NAME, p_scan_rpt->data, p_scan_rpt->length);
     if(name_item)
     {
@@ -546,7 +547,12 @@ static void ln_ble_scan_report_cb(void *arg)
     }*/
     //hexdump(LOG_LVL_INFO, "adv data: ", (void *)p_scan_rpt->data, p_scan_rpt->length);
     //LOG(LOG_LVL_TRACE, "\r\n\r\n");
-    colink_remote_msg_send(COLINK_REMOTE_MSG_SCAN_RPT, p_scan_rpt->data, p_scan_rpt->length);
+    //限制最大堆积待处理广播数据的数量
+    if(colink_remote_get_info()->scam_data_count < COLINK_REMOTE_SCAN_DATA_QUE) {
+        colink_remote_get_info()->scam_data_count++;
+        //LOG(LOG_LVL_INFO, "scan count %d\r\n\r\n", colink_remote_get_info()->scam_data_count);
+        colink_remote_msg_send(COLINK_REMOTE_MSG_SCAN_RPT, p_scan_rpt->data, p_scan_rpt->length);
+    }
 }
 
 #if (BLE_DATA_TRANS_SERVER)
@@ -736,7 +742,7 @@ static void ln_ble_app_init(void)
         /*scan activity init*/
         ln_ble_scan_actv_creat();
         /*start scan*/
-        //ln_ble_scan_start(&le_scan_mgr_info_get()->scan_param);
+        ln_ble_scan_start(&le_scan_mgr_info_get()->scan_param);
         /*connect activity init*/
         //ln_ble_init_actv_creat();
     }
@@ -760,25 +766,23 @@ void ble_app_task_entry(void *params)
             {
                 case BLE_MSG_CONN_IND:
                 {
-                    
                     ble_evt_connected_t *p_param = (ble_evt_connected_t *)(usr_msg.msg);
-                    
+
                     ln_gatt_exc_mtu(p_param->conn_idx);
-                    
+
                     ln_gap_set_le_pkt_size_t pkt_size;
                     pkt_size.tx_octets = 251;
                     pkt_size.tx_time   = 2120;
                     ln_gap_set_le_pkt_size(p_param->conn_idx,  &pkt_size);
-                    
+
                     OS_MsDelay(1000);
-                    
+
                     ln_ble_conn_param_t conn_param;
                     conn_param.intv_min = 80;
                     conn_param.intv_max = 90;
                     conn_param.latency = 0;
                     conn_param.time_out = 3000;
                     ln_ble_conn_param_update(p_param->conn_idx, &conn_param);
-                    
                 }
                     break;
 
@@ -837,6 +841,17 @@ void colink_ble_adv_start(void)
     app_set_scan_resp_data();
 
     ln_ble_adv_start();
+}
+
+void colink_ble_scan_restart(uint16_t intv, uint16_t wd)
+{
+    le_scan_parameters_t *scan_p = &le_scan_mgr_info_get()->scan_param;
+    ln_ble_scan_stop();
+
+    scan_p->scan_intv = intv;
+    scan_p->scan_wd = wd;
+
+    ln_ble_scan_start(scan_p);
 }
 
 void ble_creat_usr_app_task(void)

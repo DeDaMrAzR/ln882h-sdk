@@ -4,16 +4,41 @@
 #include "osal/osal.h"
 #include <stdint.h>
 
+#define COLINK_REMOTE_SCAN_DATA_QUE     32
+#define COLINK_REMOTE_DEV_MAX           32
+
 enum {
-    COLINK_REMOTE_MSG_SCAN_RPT = 0,
+    COLINK_REMOTE_MSG_STUDY = 0,
+    COLINK_REMOTE_MSG_SCAN_RPT,
 
     COLINK_REMOTE_MSG_MAX,
 };
+
+enum {
+    COLINK_REMOTE_CTL_OFF = 0,
+    COLINK_REMOTE_CTL_ON,
+    COLINK_REMOTE_CTL_TOGGLE,
+
+    COLINK_REMOTE_CTL_MAX,
+};
+
+typedef struct {
+    uint8_t en;
+    uint8_t loc_ch;
+    uint8_t rem_ch;
+    uint8_t unused;
+    uint32_t addr;
+} remote_dev_t;
 
 typedef struct {
     OS_Thread_t thread;
     OS_Queue_t queue;
     OS_Timer_t timer;
+    uint8_t remote_dev_num;
+    remote_dev_t remote[COLINK_REMOTE_DEV_MAX];
+
+    uint8_t study_ch;
+    uint16_t scam_data_count;
 
 } COLINK_REMOTE_DRIVER_ADAPTER;
 

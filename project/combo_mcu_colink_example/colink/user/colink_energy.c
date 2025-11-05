@@ -553,6 +553,8 @@ void colink_energy_init(void)
     uint8_t cf1_pin_num = gpio_to_pin_num(&get_colink_usr_cfg()->mps[COLINK_MPS_PIN_CF1]);
     uint8_t sel_pin_num  = gpio_to_pin_num(&get_colink_usr_cfg()->mps[COLINK_MPS_PIN_SEL]);
 
+    Log_i("cf_pin %d, cf1_pin %d, sel_pin %d", cf_pin_num, cf1_pin_num, sel_pin_num);
+
     memset(&s_energy_cache, 0, FLASH_ENERGY_DATA_LEN);
     colink_energy_load_record();
     if (ln_kv_has_key(DEVICE_COLINK_MENERGY_ALARM))
