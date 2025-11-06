@@ -9,7 +9,7 @@
 #include "colink_light_timer.h"
 #include "colink_lan.h"
 #include "colink_plug_control.h"
-//#include "app_rhythm.h"
+#include "colink_remote_control.h"
 #include "colink_mcu_driver_port.h"
 #include "colink_wifi_driver_port.h"
 #include "colink_energy.h"
@@ -50,6 +50,8 @@ static int colink_plug_set_h186DaysKwh(cJSON *obj, char **rsp);
 static int colink_plug_set_timeZone(cJSON *obj, char **rsp);
 static int colink_plug_set_ssid(cJSON *obj, char **rsp);
 static int colink_plug_set_TZ(cJSON *obj, char **rsp);
+static int colink_plug_set_learnMode(cJSON *obj, char **rsp);
+static int colink_plug_set_remoteCtrlList(cJSON *obj, char **rsp);
 
 
 static int colink_plug_pkt_switches(char **data);
@@ -61,6 +63,7 @@ static int colink_plug_pkt_pulses(char **data);
 static int colink_plug_pkt_oneKwh(char **data);
 static int colink_plug_pkt_hundredDaysKwh(char **data);
 static int colink_plug_pkt_h186DaysKwh(char **data);
+static int colink_plug_pkt_remoteCtrlList(char **data);
 static int colink_plug_pkt_fwVersion(char **data);
 static int colink_plug_pkt_common(char **data);
 static int colink_plug_pkt_lan(char **data);
@@ -84,6 +87,8 @@ colink_item_parse_entry_t colink_plug_cmd_map[] = {
     COLINK_LIGHT_SET_ENTRY(timeZone),
     COLINK_LIGHT_SET_ENTRY(ssid),
     COLINK_LIGHT_SET_ENTRY(TZ),
+    COLINK_LIGHT_SET_ENTRY(learnMode),
+    COLINK_LIGHT_SET_ENTRY(remoteCtrlList),
 };
 
 colink_item_pkt_entry_t colink_plug_pkt_map[] = {
@@ -97,6 +102,8 @@ colink_item_pkt_entry_t colink_plug_pkt_map[] = {
     COLINK_LIGHT_PKT_ENTRY(oneKwh),
     COLINK_LIGHT_PKT_ENTRY(hundredDaysKwh),
     COLINK_LIGHT_PKT_ENTRY(h186DaysKwh),
+
+    COLINK_LIGHT_PKT_ENTRY(remoteCtrlList),
 
     COLINK_LIGHT_PKT_ENTRY(common),
     COLINK_LIGHT_PKT_ENTRY(fwVersion),
@@ -697,6 +704,80 @@ static int colink_plug_set_TZ(cJSON *obj, char **rsp)
     return 0;
 }
 
+static int colink_plug_set_learnMode(cJSON *obj, char **rsp)
+{
+    cJSON *learnMode = NULL;
+    uint8_t ch = 0;
+
+    if (!obj)
+    {
+        Log_e("parse json failed\r\n");
+        return -1;
+    }
+    learnMode = cJSON_GetObjectItem(obj, "learnMode");
+    if(!learnMode)
+        return -1;
+
+    ch = learnMode->valueint;
+    if(0xff != learnMode->valueint) {
+        ch +=1;
+        colink_remote_msg_send(COLINK_REMOTE_MSG_STUDY, &ch, sizeof(ch));
+    }
+
+    return 0;
+}
+
+static int colink_plug_set_remoteCtrlList(cJSON *obj, char **rsp)
+{
+    cJSON *remoteCtrlList = NULL;
+    cJSON *dev_item = NULL;
+    cJSON *outlet = NULL;
+    cJSON *addr = NULL;
+    int outlet_num = 0;
+    int addr_num = 0;
+
+    COLINK_REMOTE_DRIVER_ADAPTER *p_remote_drv = colink_remote_get_info();
+    uint8_t remote_dev_num = 0;
+
+    if (!obj)
+    {
+        Log_e("parse json failed\r\n");
+        return -1;
+    }
+    memset(p_remote_drv->remote, 0, sizeof(remote_dev_t)*COLINK_REMOTE_DEV_MAX);
+
+    remoteCtrlList = cJSON_GetObjectItem(obj, "remoteCtrlList");
+    outlet_num = cJSON_GetArraySize(remoteCtrlList);
+    Log_i("outlet_num %d", outlet_num);
+    for (int i = 0; i < outlet_num; i++) {
+        dev_item = cJSON_GetArrayItem(remoteCtrlList, i);
+        outlet = cJSON_GetObjectItem(dev_item, "outlet");
+        addr = cJSON_GetObjectItem(dev_item, "addr");
+
+        addr_num = cJSON_GetArraySize(addr);
+        Log_i("addr_num %d", addr_num);
+        for (int j=0;j<addr_num;j++) {
+            char tmp[16] = {0};
+            uint32_t s_addr = 0;
+            uint8_t s_ch;
+
+            strcpy(tmp, addr->string);
+            sscanf(&tmp[strlen(tmp)-2],"%0x", &s_ch);
+            tmp[strlen(tmp)-2] = '\0';
+            sscanf(tmp,"%0x", &s_addr);
+
+            Log_i("d_addr %0x,%0x", s_addr, s_ch);
+            p_remote_drv->remote[remote_dev_num].en = 1;
+            p_remote_drv->remote[remote_dev_num].addr = s_addr;
+            p_remote_drv->remote[remote_dev_num].loc_ch = outlet->valueint;
+            p_remote_drv->remote[remote_dev_num].rem_ch = s_ch;
+        }
+    }
+    p_remote_drv->remote_dev_num = remote_dev_num;
+    ln_kv_set((const char *)DEVICE_COLINK_REMOTE_CTL, (void *)p_remote_drv->remote, sizeof(remote_dev_t)*COLINK_REMOTE_DEV_MAX);
+
+}
+
 /*-------------------------------------------------------------*/
 int colink_plug_pkt_switches(char **data)
 {
@@ -1000,6 +1081,47 @@ static int colink_plug_pkt_h186DaysKwh(char **data)
     cJSON_AddStringToObject(root, "h186DaysKwhData", Kwh_str);
     OS_Free(Kwh_str);
 #endif
+
+    *data = cJSON_PrintUnformatted(root);
+    Log_i("json packet [%s]", *data);
+
+    cJSON_Delete(root);
+
+    return 0;
+}
+
+static int colink_plug_pkt_remoteCtrlList(char **data)
+{
+    cJSON *root = NULL;
+    cJSON *remoteCtrl = NULL;
+    COLINK_PLUG_DRIVER_ADAPTER *pPlug = colink_plug_get_info();
+    COLINK_REMOTE_DRIVER_ADAPTER *p_rem_drv = colink_remote_get_info();
+
+    root = cJSON_CreateObject();
+    if (!root)
+    {
+        Log_e("cJSON_PrintUnformatted failed");
+        cJSON_Delete(root);
+        return -1;
+    }
+    remoteCtrl = cJSON_CreateArray();
+
+    for(int i=0;i<pPlug->max_outlet;i++) {
+        cJSON *outlet = cJSON_CreateObject();
+        cJSON *addr = cJSON_CreateArray();
+        for(int j=0;j<p_rem_drv->remote_dev_num;j++) {
+            char tmp[10] = {0};
+            if(p_rem_drv->remote[j].en && i == p_rem_drv->remote[j].loc_ch) {
+                sprintf(tmp, "%08x%02x",p_rem_drv->remote[j].addr, p_rem_drv->remote[j].rem_ch);
+                cJSON_AddItemToArray(addr,cJSON_CreateString(tmp));
+            }
+        }
+
+        cJSON_AddNumberToObject(outlet, "outlet", i);
+        cJSON_AddItemToObject(outlet, "addr", addr);
+        cJSON_AddItemToArray(remoteCtrl, outlet);
+    }
+    cJSON_AddItemToObject(root, "remoteCtrlList", remoteCtrl);
 
     *data = cJSON_PrintUnformatted(root);
     Log_i("json packet [%s]", *data);

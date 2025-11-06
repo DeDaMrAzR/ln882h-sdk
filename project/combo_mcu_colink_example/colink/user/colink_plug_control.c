@@ -86,7 +86,6 @@ static int colink_plug_has_open(void)
     return has_open;
 }
 
-
 static void colink_plug_pluse_tmr_cb(void *arg)
 {
     COLINK_PLUG_DRIVER_ADAPTER *p_plug_drv = colink_plug_get_info();

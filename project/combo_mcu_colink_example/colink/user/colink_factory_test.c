@@ -450,6 +450,7 @@ static int colink_mdev_test_check(void)
         bl0937_ratio_t ratio;
         bl0937_ratio_get(&ratio);
         ln_kv_set((const char *)DEVICE_COLINK_BL_RATIO, (void *)&ratio, sizeof(ratio));
+        get_colink_mcu_handle()->bl0937_verified = 1;
     }
 
     return 0;

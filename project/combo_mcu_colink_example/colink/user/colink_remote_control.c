@@ -2,6 +2,9 @@
 #include "colink_mcu_driver_port.h"
 #include "colink_remote_control.h"
 #include "coolkit_light_smart.h"
+#include "colink_network.h"
+#include "colink_profile.h"
+#include "colink_json_parse.h"
 
 #include "osal/osal.h"
 #include "utils/debug/log.h"
@@ -32,7 +35,7 @@ COLINK_REMOTE_DRIVER_ADAPTER *colink_remote_get_info(void)
 static uint8_t colink_remote_check_dev(remote_dev_t *rem_dev)
 {
     COLINK_REMOTE_DRIVER_ADAPTER *p_remote_drv = colink_remote_get_info();
-    if(0xff == rem_dev->rem_ch)
+    if(0xfe == rem_dev->rem_ch)
         return 1;
     for(int i=0;i<COLINK_REMOTE_DEV_MAX;i++) {
         if(p_remote_drv->remote[i].addr == rem_dev->addr
@@ -56,7 +59,7 @@ static uint8_t colink_remote_get_ch(remote_dev_t *rem_dev)
             if(0xff == rem_dev->rem_ch)
                 ch = 0xff;
             else if(p_remote_drv->remote[i].rem_ch == rem_dev->rem_ch)
-                ch = p_remote_drv->remote[i].loc_ch +1;
+                ch = p_remote_drv->remote[i].loc_ch + 1;
         }
     }
 
@@ -103,33 +106,34 @@ static void colink_remote_cmd_parse_cbk(FrameContent *cmd)
     remote_dev_t dev;
 
     Log_i("type %d, version %d, count %d", cmd->type, cmd->version, cmd->count);
-    Log_i("addr %d, group %d, cmd %d", cmd->addr, cmd->group, cmd->cmd);
+    Log_i("addr %0x, group %d, cmd %d", cmd->addr, cmd->group, cmd->cmd);
     Log_i("study_ch %d", p_remote_drv->study_ch);
 
     dev.en      = 1;
     dev.addr    = cmd->addr;
     dev.rem_ch  = cmd->param[1];
+    dev.loc_ch  = p_remote_drv->study_ch ? p_remote_drv->study_ch-1 : 0;
 
     //学习模式
     if(p_remote_drv->study_ch) {
         //检查当前码值是否有效
         if(!colink_remote_check_dev(&dev)) {
             uint8_t cur_dev_num = p_remote_drv->remote_dev_num;
-            dev.loc_ch  = p_remote_drv->study_ch-1;
+
             if(cur_dev_num < COLINK_REMOTE_DEV_MAX) {
                 memcpy(&p_remote_drv->remote[cur_dev_num], &dev, sizeof(remote_dev_t));
-
                 p_remote_drv->remote_dev_num = cur_dev_num+1;
             } else {
                 memcpy(&p_remote_drv->remote[0], &p_remote_drv->remote[1], sizeof(remote_dev_t)*(COLINK_REMOTE_DEV_MAX-1));
                 memcpy(&p_remote_drv->remote[COLINK_REMOTE_DEV_MAX-1], &dev, sizeof(remote_dev_t));
             }
-            Log_i("add dev addr %d, rem_ch %d, loc_ch %d", p_remote_drv->remote[cur_dev_num].addr, \
+            Log_i("add dev addr %0x, rem_ch %d, loc_ch %d", p_remote_drv->remote[cur_dev_num].addr, \
                                                             p_remote_drv->remote[cur_dev_num].rem_ch, \
                                                             p_remote_drv->remote[cur_dev_num].loc_ch);
             ln_kv_set((const char *)DEVICE_COLINK_REMOTE_CTL, (void *)p_remote_drv->remote, sizeof(remote_dev_t)*COLINK_REMOTE_DEV_MAX);
-            p_remote_drv->study_ch = 0;
         }
+        p_remote_drv->study_ch = 0;
+        colink_remote_msg_send(COLINK_REMOTE_MSG_IND_APP, NULL, 0);
     } else {
         uint8_t ch = colink_remote_get_ch(&dev);
         Log_i("op %d, ch %d", cmd->param[0], ch);
@@ -179,6 +183,21 @@ static void colink_remote_ctl_task_entry(void *params)
                     if(p_remote_drv->scam_data_count > 0)
                         p_remote_drv->scam_data_count--;
                     //hexdump(LOG_LVL_INFO, "adv data: ", (void *)scan_data, msg.len);
+                }
+                    break;
+
+                case COLINK_REMOTE_MSG_IND_APP:
+                {
+                    if(DEVICE_ONLINE == colinkGetNetStatus())
+                    {
+                        char *remote = NULL;
+
+                        colink_cmd_json_packet("remoteCtrlList", &remote);
+                        if(remote) {
+                            colinkSendUpdate(remote);
+                            OS_Free(remote);
+                        }
+                    }
                 }
                     break;
 
