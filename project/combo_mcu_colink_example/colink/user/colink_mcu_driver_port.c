@@ -139,6 +139,7 @@ static void ln_reset_factory(void)
     ln_kv_del((const char *)DEVICE_COLINK_PLUG_STATUS);
     ln_kv_del((const char *)DEVICE_COLINK_MENERGY_ALARM);
     ln_kv_del((const char *)DEVICE_COLINK_MCU_CFG);
+    ln_kv_del((const char *)DEVICE_COLINK_REMOTE_CTL);
     colink_energy_history_reset();
 
     OS_MsDelay(50);
@@ -275,7 +276,7 @@ static void ln_scan_key_tmr_cb(void *arg)
                     get_colink_handle()->stop_wifi_match();
                 }
             } else { //多击进入遥控器配对状态
-                uint8_t ch = key_click_count-2;
+                uint8_t ch = key_click_count-1;
                 colink_remote_msg_send(COLINK_REMOTE_MSG_STUDY, &ch, sizeof(ch));
             }
             key_click_count = 0;

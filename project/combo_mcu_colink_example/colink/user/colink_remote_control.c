@@ -23,9 +23,129 @@ typedef struct
 
 COLINK_REMOTE_DRIVER_ADAPTER s_colinkRemoteDrvAdapter = {0};
 
+
 COLINK_REMOTE_DRIVER_ADAPTER *colink_remote_get_info(void)
 {
     return &s_colinkRemoteDrvAdapter;
+}
+
+static uint8_t colink_remote_check_dev(remote_dev_t *rem_dev)
+{
+    COLINK_REMOTE_DRIVER_ADAPTER *p_remote_drv = colink_remote_get_info();
+    if(0xff == rem_dev->rem_ch)
+        return 1;
+    for(int i=0;i<COLINK_REMOTE_DEV_MAX;i++) {
+        if(p_remote_drv->remote[i].addr == rem_dev->addr
+                    && p_remote_drv->remote[i].en == rem_dev->en
+                    && p_remote_drv->remote[i].loc_ch == rem_dev->loc_ch
+                    && p_remote_drv->remote[i].rem_ch == rem_dev->rem_ch)
+            return 1;
+    }
+
+    return 0;
+}
+
+static uint8_t colink_remote_get_ch(remote_dev_t *rem_dev)
+{
+    COLINK_REMOTE_DRIVER_ADAPTER *p_remote_drv = colink_remote_get_info();
+    uint8_t ch = 0;
+
+    for(int i=0;i<COLINK_REMOTE_DEV_MAX;i++) {
+        if(p_remote_drv->remote[i].addr == rem_dev->addr \
+                    && p_remote_drv->remote[i].en == rem_dev->en) {
+            if(0xff == rem_dev->rem_ch)
+                ch = 0xff;
+            else if(p_remote_drv->remote[i].rem_ch == rem_dev->rem_ch)
+                ch = p_remote_drv->remote[i].loc_ch +1;
+        }
+    }
+
+    return ch;
+}
+
+static void colink_remote_plug_set(uint8_t op, uint8_t ch)
+{
+    uint8_t on_off_val[MAX_PLUG_OUTLET_NUM+2] = {0};
+    COLINK_PLUG_DRIVER_ADAPTER *plug_drv = colink_plug_get_info();
+
+    if(0xff != ch)
+        ch -= 1;
+
+    for(int i=0;i<MAX_PLUG_OUTLET_NUM;i++) {
+        on_off_val[i+2] = plug_drv->state[i].on_off;
+        switch(op)
+        {
+            case COLINK_REMOTE_CTL_OFF:
+                if(0xff == ch || i== ch)
+                    on_off_val[i+2] = 0;
+                break;
+            case COLINK_REMOTE_CTL_ON:
+                if(0xff == ch || i== ch)
+                    on_off_val[i+2] = 1;
+                break;
+            case COLINK_REMOTE_CTL_TOGGLE:
+                if(0xff == ch || i== ch)
+                    on_off_val[i+2] = !on_off_val[i+2];
+                break;
+            default:
+                break;
+        }
+    }
+    //hexdump(LOG_LVL_INFO, (const char *)"on_off", on_off_val, 6);
+    colink_plug_msg_send(COLINK_PLUG_MSG_ONOFF, on_off_val, sizeof(on_off_val));
+
+}
+
+static void colink_remote_cmd_parse_cbk(FrameContent *cmd)
+{
+    COLINK_REMOTE_DRIVER_ADAPTER *p_remote_drv = colink_remote_get_info();
+    COLINK_PLUG_DRIVER_ADAPTER *plug_drv = colink_plug_get_info();
+    remote_dev_t dev;
+
+    Log_i("type %d, version %d, count %d", cmd->type, cmd->version, cmd->count);
+    Log_i("addr %d, group %d, cmd %d", cmd->addr, cmd->group, cmd->cmd);
+    Log_i("study_ch %d", p_remote_drv->study_ch);
+
+    dev.en      = 1;
+    dev.addr    = cmd->addr;
+    dev.rem_ch  = cmd->param[1];
+
+    //学习模式
+    if(p_remote_drv->study_ch) {
+        //检查当前码值是否有效
+        if(!colink_remote_check_dev(&dev)) {
+            uint8_t cur_dev_num = p_remote_drv->remote_dev_num;
+            dev.loc_ch  = p_remote_drv->study_ch-1;
+            if(cur_dev_num < COLINK_REMOTE_DEV_MAX) {
+                memcpy(&p_remote_drv->remote[cur_dev_num], &dev, sizeof(remote_dev_t));
+
+                p_remote_drv->remote_dev_num = cur_dev_num+1;
+            } else {
+                memcpy(&p_remote_drv->remote[0], &p_remote_drv->remote[1], sizeof(remote_dev_t)*(COLINK_REMOTE_DEV_MAX-1));
+                memcpy(&p_remote_drv->remote[COLINK_REMOTE_DEV_MAX-1], &dev, sizeof(remote_dev_t));
+            }
+            Log_i("add dev addr %d, rem_ch %d, loc_ch %d", p_remote_drv->remote[cur_dev_num].addr, \
+                                                            p_remote_drv->remote[cur_dev_num].rem_ch, \
+                                                            p_remote_drv->remote[cur_dev_num].loc_ch);
+            ln_kv_set((const char *)DEVICE_COLINK_REMOTE_CTL, (void *)p_remote_drv->remote, sizeof(remote_dev_t)*COLINK_REMOTE_DEV_MAX);
+            p_remote_drv->study_ch = 0;
+        }
+    } else {
+        uint8_t ch = colink_remote_get_ch(&dev);
+        Log_i("op %d, ch %d", cmd->param[0], ch);
+
+        if(ch) {
+            colink_remote_plug_set(cmd->param[0], ch);
+        }
+    }
+    hexdump(LOG_LVL_INFO, (const char *)"param", cmd->param, 6);
+
+}
+
+static void colink_remote_timer_cbk(FrameContent *cmd)
+{
+    Log_i("type %d, version %d, count %d", cmd->type, cmd->version, cmd->count);
+    s_colinkRemoteDrvAdapter.study_ch = 0;
 }
 
 static void colink_remote_ctl_task_entry(void *params)
@@ -46,6 +166,7 @@ static void colink_remote_ctl_task_entry(void *params)
                 {
                     uint8_t ch = ((uint8_t *)msg.msg)[0];
                     Log_i("COLINK_REMOTE_MSG_STUDY %d", ch);
+                    p_remote_drv->study_ch = ch;
                     OS_TimerStart(&p_remote_drv->timer);
                 }
                     break;
@@ -86,120 +207,6 @@ void colink_remote_msg_send(uint16_t msg_id, void *msg, uint16_t length)
     OS_QueueSend(&s_colinkRemoteDrvAdapter.queue, &s_msg, OS_WAIT_FOREVER);
 }
 
-static uint8_t colink_remote_check_dev(remote_dev_t *rem_dev)
-{
-    COLINK_REMOTE_DRIVER_ADAPTER *p_remote_drv = colink_remote_get_info();
-    if(0xff == rem_dev->rem_ch)
-        return 1;
-    for(int i=0;i<COLINK_REMOTE_DEV_MAX;i++) {
-        if(p_remote_drv->remote[i].addr == rem_dev->addr
-                    && p_remote_drv->remote[i].en == rem_dev->en
-                    && p_remote_drv->remote[i].loc_ch == rem_dev->loc_ch
-                    && p_remote_drv->remote[i].rem_ch == rem_dev->rem_ch)
-            return 1;
-    }
-
-    return 0;
-}
-
-static uint8_t colink_remote_get_ch(remote_dev_t *rem_dev)
-{
-    COLINK_REMOTE_DRIVER_ADAPTER *p_remote_drv = colink_remote_get_info();
-    uint8_t ch = 0;
-
-    for(int i=0;i<COLINK_REMOTE_DEV_MAX;i++) {
-        if(p_remote_drv->remote[i].addr == rem_dev->addr \
-                    && p_remote_drv->remote[i].en == rem_dev->en) {
-            if(0xff == rem_dev->rem_ch)
-                ch = 0xff;
-            else if(p_remote_drv->remote[i].rem_ch == rem_dev->rem_ch)
-                ch = p_remote_drv->remote[i].loc_ch +1;
-        }
-    }
-
-    return ch;
-}
-
-
-static void colink_remote_plug_set(uint8_t op, uint8_t ch)
-{
-    uint8_t on_off_val[MAX_PLUG_OUTLET_NUM+2] = {0};
-    COLINK_PLUG_DRIVER_ADAPTER *plug_drv = colink_plug_get_info();
-
-    if(!ch)
-        return;
-
-    for(int i=0;i<MAX_PLUG_OUTLET_NUM;i++) {
-        on_off_val[i+2] = !plug_drv->state[i].on_off;
-        switch(op)
-        {
-            case COLINK_REMOTE_CTL_OFF:
-                if(0xff == ch || i== ch)
-                    on_off_val[i+2] = 0;
-                break;
-            case COLINK_REMOTE_CTL_ON:
-                if(0xff == ch || i== ch)
-                    on_off_val[i+2] = 1;
-                break;
-            case COLINK_REMOTE_CTL_TOGGLE:
-                if(0xff == ch || i== ch)
-                    on_off_val[i+2] = !on_off_val[i+2];
-                break;
-            default:
-                break;
-        }
-    }
-    colink_plug_msg_send(COLINK_PLUG_MSG_ONOFF, on_off_val, sizeof(on_off_val));
-
-}
-
-static void colink_remote_cmd_parse_cbk(FrameContent *cmd)
-{
-    COLINK_REMOTE_DRIVER_ADAPTER *p_remote_drv = colink_remote_get_info();
-    COLINK_PLUG_DRIVER_ADAPTER *plug_drv = colink_plug_get_info();
-    remote_dev_t dev;
-
-    Log_i("type %d, version %d, count %d", cmd->type, cmd->version, cmd->count);
-    Log_i("addr %d, group %d, cmd %d", cmd->addr, cmd->group, cmd->cmd);
-
-    dev.en      = 1;
-    dev.addr    = cmd->addr;
-    dev.rem_ch  = cmd->param[1];
-
-    //学习模式
-    if(p_remote_drv->study_ch) {
-        //检查当前码值是否有效
-        if(!colink_remote_check_dev(&dev)) {
-            uint8_t cur_dev_num = p_remote_drv->remote_dev_num;
-            dev.loc_ch  = p_remote_drv->study_ch-1;
-            if(cur_dev_num < COLINK_REMOTE_DEV_MAX) {
-                memcpy(&p_remote_drv->remote[cur_dev_num], &dev, sizeof(remote_dev_t));
-
-                p_remote_drv->remote_dev_num = cur_dev_num+1;
-            } else {
-                memcpy(&p_remote_drv->remote[0], &p_remote_drv->remote[1], sizeof(remote_dev_t)*(COLINK_REMOTE_DEV_MAX-1));
-                memcpy(&p_remote_drv->remote[COLINK_REMOTE_DEV_MAX-1], &dev, sizeof(remote_dev_t));
-            }
-            ln_kv_set((const char *)DEVICE_COLINK_REMOTE_CTL, (void *)p_remote_drv->remote, sizeof(remote_dev_t)*COLINK_REMOTE_DEV_MAX);
-            p_remote_drv->study_ch = 0;
-        }
-    } else {
-        uint8_t ch = colink_remote_get_ch(&dev);
-
-        if(ch) {
-            colink_remote_plug_set(cmd->param[0], (ch-1));
-        }
-    }
-    hexdump(LOG_LVL_INFO, (const char *)"param", cmd->param, 6);
-
-}
-
-static void colink_remote_timer_cbk(FrameContent *cmd)
-{
-    Log_i("type %d, version %d, count %d", cmd->type, cmd->version, cmd->count);
-    s_colinkRemoteDrvAdapter.study_ch = 0;
-}
-
 void colink_remote_control_init(void)
 {
     Log_i("colink_remote_control_init");
@@ -211,6 +218,7 @@ void colink_remote_control_init(void)
             if(s_colinkRemoteDrvAdapter.remote[i].en)
                 s_colinkRemoteDrvAdapter.remote_dev_num++;
         }
+        Log_i("remote dev %d", s_colinkRemoteDrvAdapter.remote_dev_num);
     }
 
     coolkitLightSmartInit(colink_remote_cmd_parse_cbk);

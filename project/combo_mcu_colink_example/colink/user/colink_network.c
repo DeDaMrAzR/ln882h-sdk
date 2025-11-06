@@ -15,6 +15,7 @@
 #include "colink_sysadapter.h"
 #include "colink_wifi_driver_port.h"
 #include "colink_light_control.h"
+#include "colink_plug_control.h"
 #include "coolkit_light.h"
 #include "colink_json_parse.h"
 #include "colink_light_timer.h"
@@ -133,7 +134,10 @@ static void colinkNotifyDevStatus(int32_t status)
         }
         colinkSendUTCRequest();
 
-        colink_light_set_mode(COLINK_LIGHT_MODE_NORMAL);
+        if(colink_plug_get_info()->plug_has_open())
+            colink_light_set_mode(COLINK_LIGHT_MODE_PLUG_ON);
+        else
+            colink_light_set_mode(COLINK_LIGHT_MODE_PLUG_OFF);
     }
     else if(status == DEVICE_OFFLINE)
     {
