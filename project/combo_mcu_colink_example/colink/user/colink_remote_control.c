@@ -35,17 +35,16 @@ COLINK_REMOTE_DRIVER_ADAPTER *colink_remote_get_info(void)
 static uint8_t colink_remote_check_dev(remote_dev_t *rem_dev)
 {
     COLINK_REMOTE_DRIVER_ADAPTER *p_remote_drv = colink_remote_get_info();
-    if(0xfe == rem_dev->rem_ch)
-        return 1;
+
     for(int i=0;i<COLINK_REMOTE_DEV_MAX;i++) {
         if(p_remote_drv->remote[i].addr == rem_dev->addr
                     && p_remote_drv->remote[i].en == rem_dev->en
                     && p_remote_drv->remote[i].loc_ch == rem_dev->loc_ch
                     && p_remote_drv->remote[i].rem_ch == rem_dev->rem_ch)
-            return 1;
+            return 0;
     }
 
-    return 0;
+    return 1;
 }
 
 static uint8_t colink_remote_get_ch(remote_dev_t *rem_dev)
@@ -116,8 +115,10 @@ static void colink_remote_cmd_parse_cbk(FrameContent *cmd)
 
     //学习模式
     if(p_remote_drv->study_ch) {
+        if(0xff == dev.rem_ch)
+            return ;
         //检查当前码值是否有效
-        if(!colink_remote_check_dev(&dev)) {
+        if(colink_remote_check_dev(&dev)) {
             uint8_t cur_dev_num = p_remote_drv->remote_dev_num;
 
             if(cur_dev_num < COLINK_REMOTE_DEV_MAX) {
@@ -170,8 +171,10 @@ static void colink_remote_ctl_task_entry(void *params)
                 {
                     uint8_t ch = ((uint8_t *)msg.msg)[0];
                     Log_i("COLINK_REMOTE_MSG_STUDY %d", ch);
-                    p_remote_drv->study_ch = ch;
-                    OS_TimerStart(&p_remote_drv->timer);
+                    if(ch < colink_plug_get_info()->max_outlet) {
+                        p_remote_drv->study_ch = (ch+1);
+                        OS_TimerStart(&p_remote_drv->timer);
+                    }
                 }
                     break;
 

@@ -720,7 +720,6 @@ static int colink_plug_set_learnMode(cJSON *obj, char **rsp)
 
     ch = learnMode->valueint;
     if(0xff != learnMode->valueint) {
-        ch +=1;
         colink_remote_msg_send(COLINK_REMOTE_MSG_STUDY, &ch, sizeof(ch));
     }
 
@@ -730,7 +729,7 @@ static int colink_plug_set_learnMode(cJSON *obj, char **rsp)
 static int colink_plug_set_remoteCtrlList(cJSON *obj, char **rsp)
 {
     cJSON *remoteCtrlList = NULL;
-    cJSON *dev_item = NULL;
+    cJSON *outlet_item = NULL;
     cJSON *outlet = NULL;
     cJSON *addr = NULL;
     int outlet_num = 0;
@@ -750,27 +749,25 @@ static int colink_plug_set_remoteCtrlList(cJSON *obj, char **rsp)
     outlet_num = cJSON_GetArraySize(remoteCtrlList);
     Log_i("outlet_num %d", outlet_num);
     for (int i = 0; i < outlet_num; i++) {
-        dev_item = cJSON_GetArrayItem(remoteCtrlList, i);
-        outlet = cJSON_GetObjectItem(dev_item, "outlet");
-        addr = cJSON_GetObjectItem(dev_item, "addr");
+        outlet_item = cJSON_GetArrayItem(remoteCtrlList, i);
+        outlet = cJSON_GetObjectItem(outlet_item, "outlet");
+        addr = cJSON_GetObjectItem(outlet_item, "addr");
 
         addr_num = cJSON_GetArraySize(addr);
         Log_i("addr_num %d", addr_num);
         for (int j=0;j<addr_num;j++) {
-            char tmp[16] = {0};
+            cJSON *addr_item = cJSON_GetArrayItem(addr, j);;
             uint32_t s_addr = 0;
             uint8_t s_ch;
 
-            strcpy(tmp, addr->string);
-            sscanf(&tmp[strlen(tmp)-2],"%0x", &s_ch);
-            tmp[strlen(tmp)-2] = '\0';
-            sscanf(tmp,"%0x", &s_addr);
-
+            Log_i("d_addr %s", addr_item->valuestring);
+            sscanf(addr_item->valuestring,"%08x%02x", &s_addr, &s_ch);
             Log_i("d_addr %0x,%0x", s_addr, s_ch);
             p_remote_drv->remote[remote_dev_num].en = 1;
             p_remote_drv->remote[remote_dev_num].addr = s_addr;
             p_remote_drv->remote[remote_dev_num].loc_ch = outlet->valueint;
             p_remote_drv->remote[remote_dev_num].rem_ch = s_ch;
+            remote_dev_num++;
         }
     }
     p_remote_drv->remote_dev_num = remote_dev_num;

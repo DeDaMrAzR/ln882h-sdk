@@ -275,8 +275,8 @@ static void ln_scan_key_tmr_cb(void *arg)
                 if(get_colink_mcu_handle()->wifi_match_en) {
                     get_colink_handle()->stop_wifi_match();
                 }
-            } else { //多击进入遥控器配对状态
-                uint8_t ch = key_click_count-1;
+            } else { //多击进入遥控器配对状态,双击配置通道0，依次类推
+                uint8_t ch = key_click_count-2;
                 colink_remote_msg_send(COLINK_REMOTE_MSG_STUDY, &ch, sizeof(ch));
             }
             key_click_count = 0;
