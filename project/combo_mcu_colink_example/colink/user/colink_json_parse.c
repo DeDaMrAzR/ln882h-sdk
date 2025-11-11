@@ -1175,7 +1175,7 @@ static int colink_plug_pkt_common(char **data)
 static int colink_plug_pkt_lan(char **data)
 {
     cJSON *root = NULL;
-    cJSON *data_payload = NULL;
+    //cJSON *data_payload = NULL;
     COLINK_LAN_DRIVER_ADAPTER* p_lan = get_colink_lan_handle();
     uint8_t  cipher[64];
     size_t olen = 0;

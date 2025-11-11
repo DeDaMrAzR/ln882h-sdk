@@ -32,9 +32,19 @@ typedef struct {
 } remote_dev_t;
 
 typedef struct {
+    uint8_t ch;
+    uint8_t op;
+    //uint16_t delay;
+    //uint32_t tick;
+} remote_delay_cfg_t;
+
+
+typedef struct {
     OS_Thread_t thread;
     OS_Queue_t queue;
     OS_Timer_t timer;
+    OS_Timer_t delay_timer;
+    remote_delay_cfg_t delay_cfg;
     uint8_t remote_dev_num;
     remote_dev_t remote[COLINK_REMOTE_DEV_MAX];
 

@@ -246,8 +246,8 @@ static void ln_scan_key_tmr_cb(void *arg)
     else if(key_count == 50)
     {
         Log_i("5s long press");
-        size_t r_len = 0;
-        uint8_t pair_state = 1;
+        //size_t r_len = 0;
+        //uint8_t pair_state = 1;
 
         if(!get_colink_mcu_handle()->wifi_match_en && !get_colink_wifi_handle()->switch_wifi)
         {
@@ -521,7 +521,7 @@ static uint32_t ln_utc_to_timep(char *time)
 {
     char * pch;
     struct tm p;
-    size_t r_len;
+    //size_t r_len;
 
     Log_i("UTC: %s", time);
 
@@ -551,7 +551,7 @@ static void ln_update_timep(char* _time)
 {
     char * pch;
     struct tm p;
-    size_t r_len;
+    //size_t r_len;
 
     Log_i("UTC: %s", _time);
 

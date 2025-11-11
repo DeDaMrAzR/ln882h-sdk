@@ -3,6 +3,7 @@
 #include "colink_light_control.h"
 
 #include "usr_app.h"
+#include "usr_ble_app.h"
 #include "ble_port.h"
 #include "usr_ble_app.h"
 

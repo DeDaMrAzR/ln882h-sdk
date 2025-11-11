@@ -1,6 +1,7 @@
 #include "utils/debug/log.h"
 #include "utils/system_parameter.h"
 #include "utils/reboot_trace/reboot_trace.h"
+#include "hal/hal_flash.h"
 
 #include <lwip/sockets.h>
 #include "lwip/inet.h"
@@ -159,10 +160,9 @@ ln_at_err_t colink_at_get_chip_id(const char *name)
     ln_at_printf("AT+CHIP_ID=LN882-%s\r\n", chip_id_str);
 
     return LN_AT_ERR_NONE;
-__exit:
-    ln_at_printf("AT+MAC=ERROR\r\n");
-    return LN_AT_ERR_COMMON;
-
+//__exit:
+    //ln_at_printf("AT+MAC=ERROR\r\n");
+    //return LN_AT_ERR_COMMON;
 }
 
 ln_at_err_t colink_at_get_dev_id(const char *name)

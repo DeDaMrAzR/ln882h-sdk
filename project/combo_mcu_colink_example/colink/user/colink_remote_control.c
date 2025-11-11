@@ -141,10 +141,17 @@ static void colink_remote_cmd_parse_cbk(FrameContent *cmd)
         colink_remote_msg_send(COLINK_REMOTE_MSG_IND_APP, NULL, 0);
     } else {
         uint8_t ch = colink_remote_get_ch(&dev);
-        Log_i("op %d, ch %d", cmd->param[0], ch);
+        uint32_t delay = (cmd->param[2]*5*60 + cmd->param[3])*1000;
+        Log_i("op %d, ch %d, delay %d", cmd->param[0], ch, delay);
 
         if(ch) {
-            colink_remote_plug_set(cmd->param[0], ch);
+            if(delay) {
+                p_remote_drv->delay_cfg.op = cmd->param[0];
+                p_remote_drv->delay_cfg.ch = ch;
+                OS_TimerChangePeriod(&p_remote_drv->delay_timer, delay);
+            } else {
+                colink_remote_plug_set(cmd->param[0], ch);
+            }
         }
     }
     hexdump(LOG_LVL_INFO, (const char *)"param", cmd->param, 6);
@@ -163,12 +170,20 @@ static void colink_remote_light_ind(uint8_t en)
     }
 }
 
-static void colink_remote_timer_cbk(FrameContent *cmd)
+static void colink_remote_pair_timer_cbk(void *arg)
 {
-    Log_i("type %d, version %d, count %d", cmd->type, cmd->version, cmd->count);
+    Log_i("timeout");
     s_colinkRemoteDrvAdapter.study_ch = 0;
     colink_remote_light_ind(0);
 }
+
+static void colink_remote_delay_timer_cbk(void *arg)
+{
+    COLINK_REMOTE_DRIVER_ADAPTER *p = colink_remote_get_info();
+    Log_i("timeout");
+    colink_remote_plug_set(p->delay_cfg.op, p->delay_cfg.ch);
+}
+
 
 static void colink_remote_ctl_task_entry(void *params)
 {
@@ -272,7 +287,12 @@ void colink_remote_control_init(void)
         LN_ASSERT(1);
     }
 
-    if(OS_OK != OS_TimerCreate(&s_colinkRemoteDrvAdapter.timer, OS_TIMER_ONCE, colink_remote_timer_cbk, NULL, 30*1000))
+    if(OS_OK != OS_TimerCreate(&s_colinkRemoteDrvAdapter.timer, OS_TIMER_ONCE, colink_remote_pair_timer_cbk, NULL, 30*1000))
+    {
+        LN_ASSERT(1);
+    }
+
+    if(OS_OK != OS_TimerCreate(&s_colinkRemoteDrvAdapter.delay_timer, OS_TIMER_ONCE, colink_remote_delay_timer_cbk, NULL, 5000))
     {
         LN_ASSERT(1);
     }
