@@ -87,5 +87,6 @@ struct user_svc_desc {
 void ble_creat_usr_app_task(void);
 void colink_ble_adv_start(void);
 struct user_svc_desc *ble_usr_svc_get_handle(void);
+void ble_trans_sem_release(void);
 
 #endif // _APP_GAP_H_

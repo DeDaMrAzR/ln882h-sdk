@@ -46,6 +46,7 @@ typedef struct {
 void colink_remote_control_init(void);
 
 COLINK_REMOTE_DRIVER_ADAPTER *colink_remote_get_info(void);
-
+void colink_remote_msg_send(uint16_t msg_id, void *msg, uint16_t length);
+void colink_remote_control_init(void);
 
 #endif

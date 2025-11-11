@@ -55,6 +55,7 @@ typedef struct
 static OS_Thread_t ble_g_usr_app_thread;
 static OS_Queue_t ble_usr_queue;
 static OS_Timer_t ble_usr_timer;
+static OS_Semaphore_t  ble_trans_sem;
 
 static uint8_t ext_adv_data[ADV_DATA_EXTEND_MAX] = {0};
 
@@ -477,6 +478,7 @@ static void ln_ble_connect_cb(void *arg)
     ble_evt_connected_t *data = blib_malloc(sizeof(ble_evt_connected_t));
     memcpy(data, evt_conn, sizeof(ble_evt_connected_t));
     usr_queue_msg_send(BLE_MSG_CONN_IND, sizeof(ble_evt_connected_t), data);
+    ln_ble_scan_stop();
 
     if(ble_role & BLE_ROLE_CENTRAL) {
 #if (BLE_DATA_TRANS_CLIENT)
@@ -500,6 +502,8 @@ static void ln_ble_disconnect_cb(void *arg)
         int macth_state = 0;
         ln_kv_set((const char *)DEVICE_MATCH_STATE, (void *)(&macth_state), sizeof(macth_state));
         get_colink_mcu_handle()->reset();
+    } else {
+        colink_ble_scan_restart(SCAN_INTERVAL_DEF, SCAN_WINDOW_DEF);
     }
 
     if((ble_role & BLE_ROLE_PERIPHERAL)) {
@@ -768,7 +772,7 @@ void ble_app_task_entry(void *params)
                 {
                     ble_evt_connected_t *p_param = (ble_evt_connected_t *)(usr_msg.msg);
 
-                    ln_gatt_exc_mtu(p_param->conn_idx);
+                    /*ln_gatt_exc_mtu(p_param->conn_idx);
 
                     ln_gap_set_le_pkt_size_t pkt_size;
                     pkt_size.tx_octets = 251;
@@ -782,7 +786,7 @@ void ble_app_task_entry(void *params)
                     conn_param.intv_max = 90;
                     conn_param.latency = 0;
                     conn_param.time_out = 3000;
-                    ln_ble_conn_param_update(p_param->conn_idx, &conn_param);
+                    ln_ble_conn_param_update(p_param->conn_idx, &conn_param);*/
                 }
                     break;
 
@@ -817,6 +821,7 @@ void ble_app_task_entry(void *params)
                     ln_trans_svr_send_t *svc_send_cmd = (ln_trans_svr_send_t *)(usr_msg.msg);
                     hexdump(LOG_LVL_INFO, "[COLINK_SEND_DATA]", (void *)svc_send_cmd->data, svc_send_cmd->len);
                     Log_i("notify conidx = %d , handle = %d\r\n", svc_send_cmd->conn_idx, svc_send_cmd->hdl);
+                    OS_SemaphoreWait(&ble_trans_sem, OS_WAIT_FOREVER);
                     ln_ble_trans_svr_ntf(svc_send_cmd);
                     blib_free(svc_send_cmd->data);
                     svc_send_cmd->data = NULL;
@@ -854,10 +859,18 @@ void colink_ble_scan_restart(uint16_t intv, uint16_t wd)
     ln_ble_scan_start(scan_p);
 }
 
+void ble_trans_sem_release(void)
+{
+    OS_SemaphoreRelease(&ble_trans_sem);
+}
+
 void ble_creat_usr_app_task(void)
 {
     if(OS_OK != OS_ThreadCreate(&ble_g_usr_app_thread, "BleUsrAPP", ble_app_task_entry, NULL, OS_PRIORITY_BELOW_NORMAL, BLE_USR_APP_TASK_STACK_SIZE)) 
     {
+        LN_ASSERT(1);
+    }
+    if (0 != OS_SemaphoreCreate(&ble_trans_sem, 5, 5)) {
         LN_ASSERT(1);
     }
 }

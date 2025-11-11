@@ -100,7 +100,7 @@ static void colink_stop_wifi_match(void)
         get_colink_wifi_handle()->stop();
     OS_TimerStop(&g_colink_match_timer);
     get_colink_mcu_handle()->wifi_match_en = 0;
-    colink_light_set_mode(COLINK_LIGHT_MODE_NO_SERVER);
+    //colink_light_set_mode(COLINK_LIGHT_MODE_NO_SERVER);
 }
 
 

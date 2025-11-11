@@ -178,6 +178,8 @@ static int ln_gatt_cmp_evt_handler(ke_msg_id_t const msgid,
     }
     if(GATTC_NOTIFY == param->operation)
     {
+        extern void ble_trans_sem_release(void);
+        ble_trans_sem_release();
         //LOG(LOG_LVL_TRACE,"ln gatt notify\r\n");
     }
     if(GATTC_WRITE_NO_RESPONSE == param->operation)

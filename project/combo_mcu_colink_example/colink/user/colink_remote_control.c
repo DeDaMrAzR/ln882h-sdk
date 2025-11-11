@@ -1,4 +1,5 @@
 #include "colink_plug_control.h"
+#include "colink_light_control.h"
 #include "colink_mcu_driver_port.h"
 #include "colink_remote_control.h"
 #include "coolkit_light_smart.h"
@@ -25,6 +26,8 @@ typedef struct
 
 
 COLINK_REMOTE_DRIVER_ADAPTER s_colinkRemoteDrvAdapter = {0};
+
+static void colink_remote_light_ind(uint8_t en);
 
 
 COLINK_REMOTE_DRIVER_ADAPTER *colink_remote_get_info(void)
@@ -134,6 +137,7 @@ static void colink_remote_cmd_parse_cbk(FrameContent *cmd)
             ln_kv_set((const char *)DEVICE_COLINK_REMOTE_CTL, (void *)p_remote_drv->remote, sizeof(remote_dev_t)*COLINK_REMOTE_DEV_MAX);
         }
         p_remote_drv->study_ch = 0;
+        colink_remote_light_ind(0);
         colink_remote_msg_send(COLINK_REMOTE_MSG_IND_APP, NULL, 0);
     } else {
         uint8_t ch = colink_remote_get_ch(&dev);
@@ -147,10 +151,23 @@ static void colink_remote_cmd_parse_cbk(FrameContent *cmd)
 
 }
 
+static void colink_remote_light_ind(uint8_t en)
+{
+    if(en){
+        colink_light_set_mode(COLINK_LIGHT_MODE_AP_PAIR);
+    } else {
+        if(colink_plug_get_info()->plug_has_open())
+            colink_light_set_mode(COLINK_LIGHT_MODE_PLUG_ON);
+        else
+            colink_light_set_mode(COLINK_LIGHT_MODE_PLUG_OFF);
+    }
+}
+
 static void colink_remote_timer_cbk(FrameContent *cmd)
 {
     Log_i("type %d, version %d, count %d", cmd->type, cmd->version, cmd->count);
     s_colinkRemoteDrvAdapter.study_ch = 0;
+    colink_remote_light_ind(0);
 }
 
 static void colink_remote_ctl_task_entry(void *params)
@@ -173,6 +190,7 @@ static void colink_remote_ctl_task_entry(void *params)
                     Log_i("COLINK_REMOTE_MSG_STUDY %d", ch);
                     if(ch < colink_plug_get_info()->max_outlet) {
                         p_remote_drv->study_ch = (ch+1);
+                        colink_remote_light_ind(1);
                         OS_TimerStart(&p_remote_drv->timer);
                     }
                 }
