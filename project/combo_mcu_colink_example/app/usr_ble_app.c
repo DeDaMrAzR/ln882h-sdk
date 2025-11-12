@@ -313,7 +313,6 @@ int user_timer_delete(void *timer)
     return 0;
 }
 
-#if (_LN882H_SDK_V1_8_)
 static void colink_ble_set_adv_data(void)
 {
     //adv data: adv length--adv type--adv string ASCII
@@ -347,7 +346,6 @@ static void colink_ble_set_adv_data(void)
     hexdump(LOG_LVL_INFO, (const char *)"legacy_adv", adv_data, adv_data_len);
     
 }
-#endif
 
 static void app_set_adv_data(void)
 {
@@ -504,27 +502,23 @@ static void ln_ble_gatt_write_req_cb(void *arg)
 {
     ble_evt_gatt_write_req_t *p_gatt_write = (ble_evt_gatt_write_req_t *)arg;
     LOG(LOG_LVL_TRACE, "ln_ble_gatt_write conn_id=%d,handle=%d\r\n",p_gatt_write->conidx,p_gatt_write->handle);
-    
-#if (_LN882H_SDK_V1_8_)
+
     hexdump(LOG_LVL_INFO, "[COLINK_RECV_DATA]", (void *)p_gatt_write->value, p_gatt_write->length);
-#else
-    hexdump(LOG_LVL_INFO, "[recv data]", (void *)p_gatt_write->value, p_gatt_write->length);
-#endif
 
 #if (_LN882H_SDK_V1_8_)
-    get_colink_ble_handle()->refresh(p_gatt_write->conidx, p_gatt_write->handle);
-    get_colink_ble_handle()->receive(p_gatt_write->value, p_gatt_write->length);
+    //get_colink_ble_handle()->refresh(p_gatt_write->conidx, p_gatt_write->handle);
+    //get_colink_ble_handle()->receive(p_gatt_write->value, p_gatt_write->length);
 #endif
-/*
+
     uint16_t len = sizeof(ble_evt_gatt_write_req_t) +  p_gatt_write->length;
     ble_evt_gatt_write_req_t *data = blib_malloc(len);
-	if (data == NULL) {
-		LOG(LOG_LVL_ERROR, "gatt_write_req malloc fail\r\n");
-		return;
-	}
+    if (data == NULL) {
+        LOG(LOG_LVL_ERROR, "gatt_write_req malloc fail\r\n");
+        return;
+    }
     memcpy(data, p_gatt_write, len);
     usr_queue_msg_send(BLE_MSG_GATT_WRITE_DATA, len, data);
-    */
+
 }
 #endif
 
@@ -683,25 +677,23 @@ void ble_app_task_entry(void *params)
             {
                 case BLE_MSG_CONN_IND:
                 {
-                    
                     ble_evt_connected_t *p_param = (ble_evt_connected_t *)(usr_msg.msg);
-                    
-                    ln_gatt_exc_mtu(p_param->conn_idx);
-                    
+
+                    /*ln_gatt_exc_mtu(p_param->conn_idx);
+
                     ln_gap_set_le_pkt_size_t pkt_size;
                     pkt_size.tx_octets = 251;
                     pkt_size.tx_time   = 2120;
                     ln_gap_set_le_pkt_size(p_param->conn_idx,  &pkt_size);
-                    
+
                     OS_MsDelay(1000);
-                    
+
                     ln_ble_conn_param_t conn_param;
                     conn_param.intv_min = 80;
                     conn_param.intv_max = 90;
                     conn_param.latency = 0;
                     conn_param.time_out = 3000;
-                    ln_ble_conn_param_update(p_param->conn_idx, &conn_param);
-                    
+                    ln_ble_conn_param_update(p_param->conn_idx, &conn_param);*/
                 }
                     break;
 
@@ -718,11 +710,17 @@ void ble_app_task_entry(void *params)
                 {
 #if (BLE_DATA_TRANS_SERVER)
                     ble_evt_gatt_write_req_t *p_param = (ble_evt_gatt_write_req_t *)(usr_msg.msg);
+                    bool w_ccc = false;
                     for(int i = 0;i<DATA_TRANS_SVR_MAX;i++) {
                         uint8_t ccc_handle = g_user_svc_desc_tab[i].desc.start_handle+DATA_TRANS_DECL_CHAR_TX_CCC;
                         if(ccc_handle == p_param->handle) {
                             g_user_svc_desc_tab[i].ccc = *((uint16_t *)p_param->value);
+                            w_ccc = true;
                         }
+                    }
+                    Log_i("w_ccc = %d\r\n", w_ccc);
+                    if(!w_ccc) {
+                        get_colink_ble_handle()->receive(p_param->value, p_param->length);
                     }
 #endif
                 }
@@ -771,11 +769,12 @@ int usr_ble_send_data(uint16_t hdl, uint8_t *data, uint16_t len)
 {
     ln_trans_svr_send_t send;
     uint16_t offset = 0;
+    hexdump(LOG_LVL_INFO, "[COLINK_SEND_DATA]", (void *)data, len);
 
     while(offset < len)
     {
         OS_SemaphoreWait(&ble_trans_sem, OS_WAIT_FOREVER);
-        LOG(LOG_LVL_TRACE, "OS_SemaphoreWait %d\r\n", OS_SemaphoreGetCount(&ble_trans_sem));
+        LOG(LOG_LVL_INFO, "OS_SemaphoreWait %d,%d\r\n", OS_SemaphoreGetCount(&ble_trans_sem),ln_gatt_get_mtu());
         send.len  = (len - offset) > ln_gatt_get_mtu() ? ln_gatt_get_mtu() : (len - offset);
         send.data = OS_Malloc(send.len);
         send.hdl  = hdl;
@@ -784,7 +783,7 @@ int usr_ble_send_data(uint16_t hdl, uint8_t *data, uint16_t len)
         memcpy(send.data, data+offset, send.len);
         offset += send.len;
 
-        LOG(LOG_LVL_TRACE, "usr_ble_send_data %d\r\n", send.len);
+        LOG(LOG_LVL_INFO, "usr_ble_send_data %d\r\n", send.len);
 
         ln_ble_trans_svr_ntf(&send);
 

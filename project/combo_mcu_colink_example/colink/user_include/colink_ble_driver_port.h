@@ -79,15 +79,11 @@ typedef struct
 
     uint8_t hidden_ap;
 
-    uint8_t bleConidx;
-    uint16_t bleHandle;
-
     COLINK_XCRYPT_DRIVER_ADAPTER *pXcrypt;
 
     void (*init)(void);
     void (*start)(void);
     void (*stop)(void);
-    void (*refresh)(uint8_t conidx, uint16_t hdl);
     int (*receive)(const uint8_t *_src, int _len);
     void (*send)(const uint8_t _cmd, const uint8_t _len, const uint8_t *_dta, const uint32_t _dtaLen);
 

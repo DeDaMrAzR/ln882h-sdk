@@ -62,13 +62,9 @@ static COLINK_BLE_DRIVER_ADAPTER s_colinkBleDrvAdapter = {
     .pDeviceSecretCode = NULL,
     .pAuthSrcCode = NULL,
 
-    .bleConidx = 0,
-    .bleHandle = 0,
-
     .init = ln_ble_adapter_init,
     .start = ln_ble_start,
     .stop = ln_ble_stop,
-    .refresh = ln_ble_refresh_handle,
     .receive = ln_ble_receive_colink_msg,
     .send = ln_ble_send_colink_msg,
 };
@@ -91,12 +87,6 @@ static void ln_ble_start(void)
 static void ln_ble_stop(void)
 {
     ln_ble_adv_stop();
-}
-
-static void ln_ble_refresh_handle(uint8_t conidx, uint16_t hdl)
-{
-    get_colink_ble_handle()->bleConidx = conidx;
-    get_colink_ble_handle()->bleHandle = hdl;
 }
 
 static unsigned char* ln_get_ble_send_buf()
@@ -122,6 +112,7 @@ static void ln_calc_colink_device_secret_code()
 {
     COLINK_BLE_DRIVER_ADAPTER* p = get_colink_ble_handle();
 
+    memset(p->pDeviceSrcCode, 0, AES_CBC_DEVICE_SRC_CODE_LENGTH);
     p->pXcrypt->uuid((char *)p->pDeviceSrcCode);
     //strcpy(p->pDeviceSrcCode, "31b913db-5b9a-4168-b4a3-9ee7714ceef9");
     p->pXcrypt->encrypt(p->pDeviceSrcCode, p->iv, p->pKeyMd5, p->pDeviceSecretCode);
@@ -133,14 +124,14 @@ static void ln_ble_send(void)
     uint16_t hdl = ble_usr_svc_get_handle()->desc.start_handle + DATA_TRANS_DECL_CHAR_TX_VAL;
 
     usr_ble_send_data(hdl, ln_get_ble_send_buf(), ln_get_ble_send_buf_len());
-    Log_d("ln_get_ble_send_buf_len == %d", ln_get_ble_send_buf_len());
+    Log_i("ln_get_ble_send_buf_len == %d", ln_get_ble_send_buf_len());
 }
 
 static int ln_ble_parse_colink_cmd(const uint8_t*_src, int _len)
 {
     COLINK_BLE_DRIVER_ADAPTER* p = get_colink_ble_handle();
     short *_cmd = (short *)p->recvBuf.cmd;
-    Log_d("cmd == %d", *_cmd);
+    Log_i("cmd == %d", *_cmd);
     short *pDtaLen = NULL;
 
     switch(*_cmd)
@@ -182,6 +173,7 @@ static int ln_ble_parse_colink_cmd(const uint8_t*_src, int _len)
 static int ln_ble_receive_colink_msg(const uint8_t*_src, int _len)
 {
     COLINK_BLE_DRIVER_ADAPTER* p = get_colink_ble_handle();
+    Log_i("_len == %d,state %d", _len, p->stat);
 
     switch(p->stat)
     {
@@ -221,6 +213,10 @@ static void ln_ble_send_colink_msg(const uint8_t _cmd, const uint8_t _len, const
 static void colink_ble_auth_response(uint8_t *pDta, uint16_t len)
 {
     COLINK_BLE_DRIVER_ADAPTER* p = get_colink_ble_handle();
+
+    //calc apikeymd5 & device
+    ln_calc_colink_apikey_md5();
+    ln_calc_colink_device_secret_code();
 
     //decrypt app_src_code
     p->pXcrypt->decrypt(pDta, p->iv, p->pKeyMd5, p->pAppSrcCode);
@@ -361,7 +357,7 @@ static void colink_ble_get_ip_response(uint8_t *pDta, uint16_t len)
     int8_t ssid[64 + 1] = {0};
     uint8_t bssid[8 + 1] = {0};
     COLINK_BLE_DRIVER_ADAPTER* p = get_colink_ble_handle();
-    tcpip_ip_info_t *ip_info = NULL;
+    tcpip_ip_info_t ip_info;
     netdev_get_ip_info(netdev_get_active(), &ip_info);
 
     if(get_colink_ble_handle()->hidden_ap)
@@ -390,19 +386,19 @@ static void colink_ble_get_ip_response(uint8_t *pDta, uint16_t len)
     //ip
     for (int i = 0; i < 4; i++)
     {
-        pDtaBuf[ofst++] =   *((uint8_t *) &ip_info->ip + i);
+        pDtaBuf[ofst++] =   *((uint8_t *) &ip_info.ip + i);
     }
 
     //mask
     for (int i = 0; i < 4; i++)
     {
-        pDtaBuf[ofst++] =   *((uint8_t *) &ip_info->netmask + i);
+        pDtaBuf[ofst++] =   *((uint8_t *) &ip_info.netmask + i);
     }
 
     //mask
     for (int i = 0; i < 4; i++)
     {
-        pDtaBuf[ofst++] =   *((uint8_t *) &ip_info->gw + i);
+        pDtaBuf[ofst++] =   *((uint8_t *) &ip_info.gw + i);
     }
 
     get_colink_wifi_handle()->scan_list_release();
@@ -592,11 +588,11 @@ static void ln_ble_adapter_init()
     memset(p->sendBuf.cmd, 0, sizeof(p->sendBuf));
     memset(p->recvBuf.cmd, 0, sizeof(p->recvBuf));
 
-    //calc apikeymd5 & device
-    ln_calc_colink_apikey_md5();
-    ln_calc_colink_device_secret_code();
-
-    if(OS_OK != OS_ThreadCreate(&p->thread, "colinkBleDrv", colink_ble_drv_task, NULL, OS_PRIORITY_BELOW_NORMAL, 1024*2))
+    if(OS_OK != OS_ThreadCreate(&p->thread, "colinkBleDrv", colink_ble_drv_task, NULL, OS_PRIORITY_BELOW_NORMAL, 1024*4))
+    {
+        LN_ASSERT(1);
+    }
+    if(OS_OK != OS_QueueCreate(&p->queue, 64, sizeof(colink_ble_msg_t)))
     {
         LN_ASSERT(1);
     }
@@ -605,18 +601,18 @@ static void ln_ble_adapter_init()
 
 void colink_ble_msg_send(uint16_t msg_id, void *msg, uint16_t length)
 {
-    COLINK_BLE_DRIVER_ADAPTER* p = get_colink_ble_handle();
     colink_ble_msg_t s_msg;
     s_msg.id = msg_id;
     s_msg.len = length;
     if(length) {
-        LN_COLINK_MALLOC(s_msg.msg, length+1, 0);
-        //s_msg.msg = OS_Malloc(length+1);
+        s_msg.msg = OS_Malloc(length+1);
+        memset(s_msg.msg, 0, length+1);
         memcpy(s_msg.msg, msg, length);
     } else {
         s_msg.msg = NULL;
     }
+    //Log_e("msg id %d", s_msg.id);
 
-    OS_QueueSend(&p->queue, &s_msg, OS_WAIT_FOREVER);
+    OS_QueueSend(&s_colinkBleDrvAdapter.queue, &s_msg, OS_WAIT_FOREVER);
 }
 

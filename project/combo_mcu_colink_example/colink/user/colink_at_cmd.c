@@ -170,8 +170,8 @@ ln_at_err_t colink_at_get_dev_id(const char *name)
     LN_UNUSED(name);
     COLINK_XCRYPT_DRIVER_ADAPTER *p_xcrypt = get_colink_xcrypt_handle();
 
-    if(0 == strcmp(p_xcrypt->colinkId, COLINK_TEST_PID) || !strlen(p_xcrypt->colinkId))
-        goto __exit;
+    //if(0 == strcmp(p_xcrypt->colinkId, COLINK_TEST_PID) || !strlen(p_xcrypt->colinkId))
+        //goto __exit;
 
     ln_at_printf("AT+DEV_ID=%s\r\n", p_xcrypt->colinkId);
 
@@ -367,8 +367,8 @@ static void colink_set_license_rcv_cbk(const char *lic, int len)
         sprintf(&lic_cat[i*2], "%02x", lic_sha256[i]);
     }*/
 
-    if(0 != strncmp((const char *)p_xcrypt->colinkModel, COLINK_TEST_MODEL, strlen(COLINK_TEST_MODEL)))
-        goto  __exit;
+    //if(0 != strncmp((const char *)p_xcrypt->colinkModel, COLINK_TEST_MODEL, strlen(COLINK_TEST_MODEL)))
+        //goto  __exit;
     ret = ln_kv_set((const char *)DEVICE_COLINK_ID, (void *)(p_xcrypt->colinkId), COLINK_ID_LEN);
     if(ret)
         goto  __exit;
