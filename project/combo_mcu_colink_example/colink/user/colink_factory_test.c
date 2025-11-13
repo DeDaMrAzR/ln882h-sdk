@@ -572,6 +572,7 @@ static int colink_mdev_bl0937_verify(void)
 
 __exit:
     colink_plug_msg_send(COLINK_PLUG_MSG_ONOFF, off, MAX_PLUG_OUTLET_NUM+2);
+    OS_MsDelay(500);
 
     if(result) {
         bl0937_ratio_t ratio;
@@ -579,6 +580,7 @@ __exit:
         ln_kv_set((const char *)DEVICE_COLINK_BL_RATIO, (void *)&ratio, sizeof(ratio));
         colink_light_set_mode(COLINK_LIGHT_MODE_POWER_VERIFY_OK);
         get_colink_factory_test_handle()->bl0937_verify = 0;
+        get_colink_mcu_handle()->bl0937_verified = 1;
 
         return 0;
     } else {

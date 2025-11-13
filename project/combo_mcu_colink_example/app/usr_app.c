@@ -50,7 +50,6 @@ static OS_Thread_t g_temp_cal_thread;
 static void usr_app_task_entry(void *params)
 {
     LN_UNUSED(params);
-    int fac_mode = 0;
     ln_pm_sleep_mode_set(ACTIVE);
 
     wifi_manager_init();
@@ -85,13 +84,14 @@ static void usr_app_task_entry(void *params)
 
     if(COLINK_DEV_TYPE_MPS == get_colink_usr_cfg()->type)
     {
+        int mdev_en = 0;
         colink_energy_init();
 
-        fac_mode = fac_drv->check_mdev_enter();
-        while(fac_mode)
+        mdev_en = fac_drv->check_mdev_enter();
+        while(mdev_en)
         {
             OS_MsDelay(5000);
-            Log_i("factory mode!!!");
+            Log_i("mdev test!!!");
         }
     }
 

@@ -187,7 +187,7 @@ static void colink_plug_ctl_task_entry(void *params)
                             ln_mdns_update_plug();
                         }
                     }
-                    if(!get_colink_factory_test_handle()->enable) {
+                    if(!get_colink_factory_test_handle()->enable && !get_colink_factory_test_handle()->bl0937_verify) {
                         if(colink_plug_has_open())
                             colink_light_set_mode(COLINK_LIGHT_MODE_PLUG_ON);
                         else
