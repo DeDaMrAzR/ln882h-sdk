@@ -33,6 +33,7 @@
 
 #include "colink_light_control.h"
 #include "colink_light_timer.h"
+#include "colink_user_config.h"
 
 
 static OS_Thread_t g_usr_app_thread;
@@ -59,6 +60,8 @@ static void usr_app_task_entry(void *params)
     Log_i("cJSON_Hooks init");
     cJSON_Hooks hooks = { pvPortMalloc, vPortFree };
     cJSON_InitHooks(&hooks);
+
+    colink_usr_cfg_init();
 
     OS_MsDelay(50);//需要等wifi先初始化完
     colink_light_timer_init();

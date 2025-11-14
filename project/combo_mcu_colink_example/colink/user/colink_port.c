@@ -17,6 +17,7 @@
 #include "colink_lan.h"
 #include "colink_light_control.h"
 #include "colink_factory_test.h"
+#include "colink_user_config.h"
 
 #include "usr_ble_app.h"
 
@@ -30,7 +31,7 @@ static void colink_connect_ap(void *pDta);
 #define DEFAULT_EXIT_MATCH_TIMEOUT                  (180)
 #define DEFAULT_ENTER_MATCH_TIMEOUT                 (10)
 
-int colink_match_timeout = DEFAULT_EXIT_MATCH_TIMEOUT;
+
 
 typedef enum{
 	COLINK_EVENT_CHECK_ID = 1,
@@ -124,6 +125,11 @@ static uint8_t colink_read_match_mode_para(void)
 static void colink_match_tmr_cb(void *arg)
 {
     int match_state = COLINK_PAIR_IDLE;
+    int colink_match_timeout = DEFAULT_EXIT_MATCH_TIMEOUT;
+    if(-1 != get_colink_usr_cfg()->int_cfg[int_type_pair_timeout])
+        colink_match_timeout = get_colink_usr_cfg()->int_cfg[int_type_pair_timeout] * 60;
+    //LOG(LOG_LVL_INFO, "pair_timeout %d\r\n", colink_match_timeout);
+
     g_colink_match_timer_count++;
     if(DEFAULT_ENTER_MATCH_TIMEOUT == g_colink_match_timer_count)
     {
@@ -447,9 +453,10 @@ static void colink_connect_ap(void *pDta)
         ln_kv_del((const char *)DEVICE_MATCH_STATE);
     }
     OS_TimerStop(&g_colink_match_timer);
-
+#ifdef COLINK_BLE_CTRL_EN
     if(!get_colink_ble_handle()->pair_en)
         colink_ble_adv_start();
+#endif
 #if COLINK_MDNS_SUPPORT
     get_colink_wifi_handle()->mdns_init();
 #endif

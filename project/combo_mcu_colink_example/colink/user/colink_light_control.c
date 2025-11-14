@@ -13,7 +13,8 @@
 #include "colink_profile.h"
 #include "colink_json_parse.h"
 #include "colink_lan.h"
-#include "json/cJSON.h"
+#include "colink_user_config.h"
+//#include "json/cJSON.h"
 #include "i2c_gpio.h"
 
 static OS_Thread_t g_light_ctl_thread;
@@ -34,45 +35,6 @@ struct hw_int_cfg_arr {
     const char *key;
 };
 
-enum {
-    int_type_pair_onoff_count = 0,
-    int_type_pair_timeout,
-    int_type_current_cw,
-    int_type_current_rgb,
-    int_type_white_balance_r,
-    int_type_white_balance_g,
-    int_type_white_balance_b,
-    int_type_low_br,
-    int_type_max_br_cw,
-    int_type_max_br_rgb,
-    int_type_power_cw,
-    int_type_power_rgb,
-    int_type_change_time,
-    int_type_slowly_on_time,
-    int_type_slowly_off_time,
-    int_type_max
-};
-
-extern     int g_match_change_thed_times;
-extern     int colink_match_timeout;
-
-struct hw_int_cfg_arr g_hw_int_cfg_arr[15] = {
-    {-1, "pair_onoff_count"},
-    {-1, "pair_timeout"},
-    {-1, "current_cw"},
-    {-1, "current_rgb"},
-    {-1, "white_balance_r"},
-    {-1, "white_balance_g"},
-    {-1, "white_balance_b"},
-    {-1, "low_br"},
-    {-1, "max_br_cw"},
-    {-1, "max_br_rgb"},
-    {-1, "power_cw"},
-    {-1, "power_rgb"},
-    {-1, "change_time"},
-    {-1, "slowly_on_time"},
-    {-1, "slowly_off_time"},
-};
 
 CoolkitLightInfo light_info_p = {
     .device_type = DEVICE_INIT_TYPE,
@@ -1032,259 +994,66 @@ static void colink_light_rhythm_task(void *params)
     }
 }
 
-static void colink_light_hw_int_cfg_init(void)
+
+static void colink_light_hw_cfg_init(void)
 {
-    if(-1 != g_hw_int_cfg_arr[int_type_pair_onoff_count].value)
-        g_match_change_thed_times = g_hw_int_cfg_arr[int_type_pair_onoff_count].value;
-    LOG(LOG_LVL_INFO, "pair_onoff_count %d\r\n", g_match_change_thed_times);
+    colink_usr_config *usr_cfg = get_colink_usr_cfg();
 
-    if(-1 != g_hw_int_cfg_arr[int_type_pair_timeout].value)
-        colink_match_timeout = g_hw_int_cfg_arr[int_type_pair_timeout].value * 60;
-    LOG(LOG_LVL_INFO, "pair_timeout %d\r\n", colink_match_timeout);
+    light_info_p.driver_mode = usr_cfg->driver_mode;
+    memcpy(light_info_p.output_chl, usr_cfg->output_chl,DEVICE_CHANNEL_NUM_MAX);
+    light_info_p.pwm_freq = usr_cfg->pwm_freq;
 
-    if(-1 != g_hw_int_cfg_arr[int_type_current_cw].value)
-        light_info_p.current.cw = g_hw_int_cfg_arr[int_type_current_cw].value;
-    LOG(LOG_LVL_INFO, "current_cw %d\r\n", light_info_p.current.cw);
+    if(-1 != usr_cfg->int_cfg[int_type_current_cw])
+        light_info_p.current.cw = usr_cfg->int_cfg[int_type_current_cw];
+    //LOG(LOG_LVL_INFO, "current_cw %d\r\n", light_info_p.current.cw);
 
-    if(-1 != g_hw_int_cfg_arr[int_type_current_rgb].value)
-        light_info_p.current.rgb = g_hw_int_cfg_arr[int_type_current_rgb].value;
-    LOG(LOG_LVL_INFO, "current_rgb %d\r\n", light_info_p.current.rgb);
+    if(-1 != usr_cfg->int_cfg[int_type_current_rgb])
+        light_info_p.current.rgb = usr_cfg->int_cfg[int_type_current_rgb];
+    //LOG(LOG_LVL_INFO, "current_rgb %d\r\n", light_info_p.current.rgb);
 
-    if(-1 != g_hw_int_cfg_arr[int_type_white_balance_r].value)
-        light_info_p.white_balance.r = g_hw_int_cfg_arr[int_type_white_balance_r].value;
-    LOG(LOG_LVL_INFO, "white_balance_r %d\r\n", light_info_p.white_balance.r);
+    if(-1 != usr_cfg->int_cfg[int_type_white_balance_r])
+        light_info_p.white_balance.r = usr_cfg->int_cfg[int_type_white_balance_r];
+    //LOG(LOG_LVL_INFO, "white_balance_r %d\r\n", light_info_p.white_balance.r);
 
-    if(-1 != g_hw_int_cfg_arr[int_type_white_balance_g].value)
-        light_info_p.white_balance.g = g_hw_int_cfg_arr[int_type_white_balance_g].value;
-    LOG(LOG_LVL_INFO, "white_balance_g %d\r\n", light_info_p.white_balance.g);
+    if(-1 != usr_cfg->int_cfg[int_type_white_balance_g])
+        light_info_p.white_balance.g = usr_cfg->int_cfg[int_type_white_balance_g];
+    //LOG(LOG_LVL_INFO, "white_balance_g %d\r\n", light_info_p.white_balance.g);
 
-    if(-1 != g_hw_int_cfg_arr[int_type_white_balance_b].value)
-        light_info_p.white_balance.b = g_hw_int_cfg_arr[int_type_white_balance_b].value;
-    LOG(LOG_LVL_INFO, "white_balance_b %d\r\n", light_info_p.white_balance.b);
+    if(-1 != usr_cfg->int_cfg[int_type_white_balance_b])
+        light_info_p.white_balance.b = usr_cfg->int_cfg[int_type_white_balance_b];
+    //LOG(LOG_LVL_INFO, "white_balance_b %d\r\n", light_info_p.white_balance.b);
 
-    if(-1 != g_hw_int_cfg_arr[int_type_low_br].value)
-        light_info_p.low_br = g_hw_int_cfg_arr[int_type_low_br].value;
-    LOG(LOG_LVL_INFO, "low_br %d\r\n", light_info_p.low_br);
+    if(-1 != usr_cfg->int_cfg[int_type_low_br])
+        light_info_p.low_br = usr_cfg->int_cfg[int_type_low_br];
+    //LOG(LOG_LVL_INFO, "low_br %d\r\n", light_info_p.low_br);
 
-    if(-1 != g_hw_int_cfg_arr[int_type_max_br_cw].value)
-        light_info_p.max_br.cw = g_hw_int_cfg_arr[int_type_max_br_cw].value;
-    LOG(LOG_LVL_INFO, "max_br_cw %d\r\n", light_info_p.max_br.cw);
+    if(-1 != usr_cfg->int_cfg[int_type_max_br_cw])
+        light_info_p.max_br.cw = usr_cfg->int_cfg[int_type_max_br_cw];
+    //LOG(LOG_LVL_INFO, "max_br_cw %d\r\n", light_info_p.max_br.cw);
 
-    if(-1 != g_hw_int_cfg_arr[int_type_max_br_rgb].value)
-        light_info_p.max_br.rgb = g_hw_int_cfg_arr[int_type_max_br_rgb].value;
-    LOG(LOG_LVL_INFO, "max_br_rgb %d\r\n", light_info_p.max_br.rgb);
+    if(-1 != usr_cfg->int_cfg[int_type_max_br_rgb])
+        light_info_p.max_br.rgb = usr_cfg->int_cfg[int_type_max_br_rgb];
+    //LOG(LOG_LVL_INFO, "max_br_rgb %d\r\n", light_info_p.max_br.rgb);
 
-    if(-1 != g_hw_int_cfg_arr[int_type_power_cw].value)
-        light_info_p.power_cw = g_hw_int_cfg_arr[int_type_power_cw].value;
-    LOG(LOG_LVL_INFO, "power_cw %d\r\n", light_info_p.power_cw);
+    if(-1 != usr_cfg->int_cfg[int_type_power_cw])
+        light_info_p.power_cw = usr_cfg->int_cfg[int_type_power_cw];
+    //LOG(LOG_LVL_INFO, "power_cw %d\r\n", light_info_p.power_cw);
 
-    if(-1 != g_hw_int_cfg_arr[int_type_power_rgb].value)
-        light_info_p.power_rgb = g_hw_int_cfg_arr[int_type_power_rgb].value;
-    LOG(LOG_LVL_INFO, "power_rgb %d\r\n", light_info_p.power_rgb);
+    if(-1 != usr_cfg->int_cfg[int_type_power_rgb])
+        light_info_p.power_rgb = usr_cfg->int_cfg[int_type_power_rgb];
+    //LOG(LOG_LVL_INFO, "power_rgb %d\r\n", light_info_p.power_rgb);
 
-    if(-1 != g_hw_int_cfg_arr[int_type_change_time].value)
-        light_info_p.change_time = g_hw_int_cfg_arr[int_type_change_time].value;
-    LOG(LOG_LVL_INFO, "change_time %d\r\n", light_info_p.change_time);
+    if(-1 != usr_cfg->int_cfg[int_type_change_time])
+        light_info_p.change_time = usr_cfg->int_cfg[int_type_change_time];
+    //LOG(LOG_LVL_INFO, "change_time %d\r\n", light_info_p.change_time);
 
-    if(-1 != g_hw_int_cfg_arr[int_type_slowly_on_time].value)
-        light_info_p.slowly_on_time = g_hw_int_cfg_arr[int_type_slowly_on_time].value;
-    LOG(LOG_LVL_INFO, "slowly_on_time %d\r\n", light_info_p.slowly_on_time);
+    if(-1 != usr_cfg->int_cfg[int_type_slowly_on_time])
+        light_info_p.slowly_on_time = usr_cfg->int_cfg[int_type_slowly_on_time];
+    //LOG(LOG_LVL_INFO, "slowly_on_time %d\r\n", light_info_p.slowly_on_time);
 
-    if(-1 != g_hw_int_cfg_arr[int_type_slowly_off_time].value)
-        light_info_p.slowly_off_time = g_hw_int_cfg_arr[int_type_slowly_off_time].value;
-    LOG(LOG_LVL_INFO, "slowly_off_time %d\r\n", light_info_p.slowly_off_time);
-}
-
-static int conlink_light_hw_cfg_parse(char *data)
-{
-    int ret = -1;
-    cJSON *json_root = NULL;
-    cJSON *dev_type = NULL;
-    cJSON *ch_cfg = NULL;
-    cJSON *ch_num = NULL;
-    cJSON *iic_cfg = NULL;
-    cJSON *pwm_cfg = NULL;
-    cJSON *int_cfg = NULL;
-
-    json_root = cJSON_Parse(data);
-    if (!json_root)
-    {
-        LOG(LOG_LVL_INFO, "parse json failed\r\n");
-        goto __exit;
-    }
-
-    dev_type    = cJSON_GetObjectItem(json_root, "dev_type");
-    ch_cfg      = cJSON_GetObjectItem(json_root, "ch_cfg");
-    iic_cfg     = cJSON_GetObjectItem(json_root, "iic_cfg");
-    pwm_cfg     = cJSON_GetObjectItem(json_root, "pwm_cfg");
-
-    if (!dev_type || !ch_cfg)
-    {
-        goto __exit;
-    }
-
-    if(0 == colinkStrcmp(dev_type->valuestring, "IIC"))
-    {
-        light_info_p.driver_mode = DEVICE_DRIVER_IIC_BP5758D;
-    }
-    else if(0 == colinkStrcmp(dev_type->valuestring, "PWM"))
-    {
-        light_info_p.driver_mode = DEVICE_DRIVER_PWM_05;
-    }
-    else
-    {
-        LOG(LOG_LVL_INFO, "parse mode failed\r\n");
-        goto __exit;
-    }
-
-    for(int i=0; i<DEVICE_CHANNEL_NUM_MAX; i++)
-    {
-        char item[10];
-        memset(item, 0, 10);
-        sprintf(item, "ch_%d", i);
-
-        ch_num = cJSON_GetObjectItem(ch_cfg, item);
-        if (!ch_num)
-        {
-            LOG(LOG_LVL_INFO, "parse ch %d failed\r\n", i);
-            goto __exit;
-        }
-        light_info_p.output_chl[i] = ch_num->valuestring[0];
-    }
-
-    if(pwm_cfg)
-    {
-        g_pwm_hw_cfg.ext_cfg_en = 1;
-        for(int i=0; i<DEVICE_CHANNEL_NUM_MAX; i++)
-        {
-            cJSON *pin = NULL;
-            cJSON *freq = NULL;
-            char item[10];
-            memset(item, 0, 10);
-            sprintf(item, "pwm%d", i);
-
-            ch_num  = cJSON_GetObjectItem(pwm_cfg, item);
-            pin     = cJSON_GetObjectItem(ch_num, "pin");
-            freq    = cJSON_GetObjectItem(ch_num, "freq");
-            if (!ch_num)
-            {
-                LOG(LOG_LVL_INFO, "parse ch %d failed\r\n", i);
-                g_pwm_hw_cfg.ext_cfg_en = 0;
-                break;
-            }
-            if(pin->valuestring[0] == 'A')
-                g_pwm_hw_cfg.pin[i] = atoi(&pin->valuestring[1]);
-            else if(pin->valuestring[0] == 'B')
-                g_pwm_hw_cfg.pin[i] = atoi(&pin->valuestring[1]) + 15;
-            if(g_pwm_hw_cfg.pin[i] < 0 || g_pwm_hw_cfg.pin[i] > 31)
-            {
-                g_pwm_hw_cfg.ext_cfg_en = 0;
-                break;
-            }
-            g_pwm_hw_cfg.freq[i] = freq->valueint;
-            if(g_pwm_hw_cfg.freq[i] < 1000 || g_pwm_hw_cfg.freq[i] > 16000)
-            {
-                g_pwm_hw_cfg.ext_cfg_en = 0;
-                break;
-            }
-            LOG(LOG_LVL_INFO, "pwm_cfg ch%d pin%d, freq %d\r\n", i, g_pwm_hw_cfg.pin[i], g_pwm_hw_cfg.freq[i]);
-        }
-    }
-
-    if(g_pwm_hw_cfg.ext_cfg_en)
-    {
-        for(int j=0;j< DEVICE_CHANNEL_NUM_MAX;j++)
-        {
-            if(light_info_p.output_chl[j] == 'C')
-                light_info_p.pwm_freq.cw = g_pwm_hw_cfg.freq[j];
-            if(light_info_p.output_chl[j] == 'R')
-                light_info_p.pwm_freq.rgb = g_pwm_hw_cfg.freq[j];
-        }
-    }
-
-    if(iic_cfg)
-    {
-        cJSON *sda = NULL;
-        cJSON *scl = NULL;
-        g_iic_hw_cfg.ext_cfg_en = 1;
-        scl     = cJSON_GetObjectItem(iic_cfg, "scl");
-        sda     = cJSON_GetObjectItem(iic_cfg, "sda");
-
-        if(scl->valuestring[0] == 'A')
-            g_iic_hw_cfg.pin_scl = atoi(&scl->valuestring[1]);
-        else if(scl->valuestring[0] == 'B')
-            g_iic_hw_cfg.pin_scl = atoi(&scl->valuestring[1]) + 15;
-        if(g_iic_hw_cfg.pin_scl < 0 || g_iic_hw_cfg.pin_scl > 31)
-        {
-            g_iic_hw_cfg.ext_cfg_en = 0;
-        }
-
-        if(sda->valuestring[0] == 'A')
-            g_iic_hw_cfg.pin_sda = atoi(&sda->valuestring[1]);
-        else if(sda->valuestring[0] == 'B')
-            g_iic_hw_cfg.pin_sda = atoi(&sda->valuestring[1]) + 15;
-        if(g_iic_hw_cfg.pin_sda < 0 || g_iic_hw_cfg.pin_sda > 31)
-        {
-            g_iic_hw_cfg.ext_cfg_en = 0;
-        }
-        LOG(LOG_LVL_INFO, "iic_cfg scl pin%d,sda pin%d\r\n", g_iic_hw_cfg.pin_scl, g_iic_hw_cfg.pin_sda);
-    }
-
-    for(int k=0;k<int_type_max;k++)
-    {
-        int_cfg =  cJSON_GetObjectItem(json_root, g_hw_int_cfg_arr[k].key);
-
-        if(int_cfg)
-        {
-            if(int_cfg->valueint > 0)
-                g_hw_int_cfg_arr[k].value = int_cfg->valueint;
-        }
-    }
-    colink_light_hw_int_cfg_init();
-
-    ret = 0;
-__exit:
-    cJSON_Delete(json_root);
-
-    return ret;
-}
-
-static int colink_light_hw_cfg_init(void)
-{
-    uint8_t ch_cfg_arr[6] = {0};
-    uint8_t drv_mode = 0;
-    char *cfg = OS_Malloc(COLINK_LIGHT_CFG_LEN);
-    char *cfg_end_flag = NULL;
-
-    if (cfg == NULL)
-    {
-        return -1;
-    }
-    memset(cfg, 0, COLINK_LIGHT_CFG_LEN);
-#if (defined(FLASH_XIP) && (FLASH_XIP == 1))
-    hal_flash_read_by_cache(COLINK_USR_CFG_FLASH_ADDRESS, COLINK_LIGHT_CFG_LEN, cfg);
-#else
-    hal_flash_read(COLINK_USR_CFG_FLASH_ADDRESS, COLINK_LIGHT_CFG_LEN, cfg);
-#endif
-
-    cfg[COLINK_LIGHT_CFG_LEN-1] = '\0';
-    //LOG(LOG_LVL_INFO, "light_hw_cfg:\r\n%s\r\n" , cfg);
-
-    if(strlen(cfg))
-    {
-        if(0 == conlink_light_hw_cfg_parse(cfg))
-        {
-            LOG(LOG_LVL_INFO, "read light config ok\r\n");
-        }
-        else
-        {
-            LOG(LOG_LVL_INFO, "read light config err\r\n");
-        }
-    }
-
-    OS_Free(cfg);
-
-    return 0;
+    if(-1 != usr_cfg->int_cfg[int_type_slowly_off_time])
+        light_info_p.slowly_off_time = usr_cfg->int_cfg[int_type_slowly_off_time];
+    //LOG(LOG_LVL_INFO, "slowly_off_time %d\r\n", light_info_p.slowly_off_time);
 }
 
 int colink_light_control_init(void)

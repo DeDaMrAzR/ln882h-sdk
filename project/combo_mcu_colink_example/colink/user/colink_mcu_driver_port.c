@@ -15,6 +15,7 @@
  */
 
 #include "colink_mcu_driver_port.h"
+#include "colink_user_config.h"
 #include "FreeRTOS.h"
 #include "task.h"
 #include "timers.h"
@@ -548,6 +549,9 @@ static void ln_mcu_init(void)
     ln_start_key_scan();
     ln_start_led_scan();
 #endif
+    if(get_colink_usr_cfg()->int_cfg[int_type_pair_onoff_count] > 0)
+        g_match_change_thed_times = get_colink_usr_cfg()->int_cfg[int_type_pair_onoff_count];
+    LOG(LOG_LVL_INFO, "pair_onoff_count %d\r\n", g_match_change_thed_times);
 
     p_mcu_drv->check_reset_result = p_mcu_drv->check_reset(g_match_change_thed_times-1);
 

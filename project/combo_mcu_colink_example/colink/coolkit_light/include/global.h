@@ -2,6 +2,7 @@
 #define __GLOBAL_H__
 
 #include <stdint.h>
+#include <stdbool.h>
 
 /**
  * @defgroup lightMode

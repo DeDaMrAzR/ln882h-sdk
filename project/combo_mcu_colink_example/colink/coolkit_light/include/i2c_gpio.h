@@ -33,14 +33,6 @@
 #include <stdint.h>
 #include "coolkit_light.h"
 
-struct iic_hw_cfg_t {
-    int ext_cfg_en;
-    int pin_scl;
-    int pin_sda;
-};
-
-extern struct iic_hw_cfg_t g_iic_hw_cfg;
-
 void i2c_start(void);
 void i2c_stop(void);
 uint8_t i2c_ack_wait(void);

@@ -90,9 +90,11 @@ static void ln_ble_start(void)
 static void ln_ble_stop(void)
 {
     get_colink_ble_handle()->pair_en = 0;
+#ifdef COLINK_BLE_CTRL_EN
     colink_ble_adv_start();
-
-    //ln_ble_adv_stop();
+#else
+    ln_ble_adv_stop();
+#endif
 }
 
 static unsigned char* ln_get_ble_send_buf()

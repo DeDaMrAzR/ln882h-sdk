@@ -444,7 +444,9 @@ static void ln_ble_disconnect_cb(void *arg)
     }
 
     get_colink_ble_handle()->pair_en = 0;
+#ifdef COLINK_BLE_CTRL_EN
     colink_ble_adv_start();
+#endif
 
     if((ble_role & BLE_ROLE_PERIPHERAL)) {
         if(BLE_CONFIG_AUTO_ADV)
