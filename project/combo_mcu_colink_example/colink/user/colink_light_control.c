@@ -12,6 +12,7 @@
 #include "colink_network.h"
 #include "colink_profile.h"
 #include "colink_json_parse.h"
+#include "colink_lan.h"
 #include "json/cJSON.h"
 #include "i2c_gpio.h"
 
@@ -127,7 +128,7 @@ CoolkitLightInfo light_info_p = {
 
 LightState light_state_p = {0};
 
-static usr_colink_rgb_test()
+static void usr_colink_rgb_test(void)
 {
     log_printf("coolkit light lib test start!!\r\n");
 
@@ -313,7 +314,7 @@ static int colink_light_update(void)
 
     if(DEVICE_ONLINE == colinkGetNetStatus())
     {
-        colink_light_json_packet(&light_data);
+        colink_cmd_json_packet("switch", &light_data);
         if(light_data){
             colinkSendUpdate(light_data);
             ln_mdns_update(light_data, strlen(light_data));

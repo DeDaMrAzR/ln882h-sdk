@@ -57,7 +57,7 @@ err_t httpd_post_begin(void *connection, const char *uri, const char *http_reque
                        u16_t http_request_len, int content_len, char *response_uri,
                        u16_t response_uri_len, u8_t *post_auto_wnd)
 {
-    struct http_state *hs = (struct http_state *)connection;
+    //struct http_state *hs = (struct http_state *)connection;
     COLINK_LAN_DRIVER_ADAPTER *p_lan = get_colink_lan_handle();
 
     memset(p_lan->uri, 0, LWIP_HTTPD_POST_MAX_URI_LEN);
@@ -79,7 +79,7 @@ err_t httpd_post_receive_data(void *connection, struct pbuf *p)
 {
     struct http_state *hs = (struct http_state *)connection;
     struct pbuf *q = p;
-    int count;
+    //int count;
     u32_t http_post_payload_full_flag = 0;
     COLINK_LAN_DRIVER_ADAPTER *p_lan = get_colink_lan_handle();
 
@@ -115,7 +115,7 @@ err_t httpd_post_receive_data(void *connection, struct pbuf *p)
 
 void httpd_post_finished(void *connection, char *response_uri, u16_t response_uri_len)
 {
-    struct http_state *hs = (struct http_state *)connection;
+    //struct http_state *hs = (struct http_state *)connection;
     strcpy(response_uri, "/index.shtml");
 }
 
@@ -129,7 +129,7 @@ static u16_t ln_ssi_handler(const char *ssi_tag_name, char *pcInsert, int iInser
     // 当iInsertLen空间不够时snprintf返回的是欲写入的字符个数，不是真正写入的个数
     if (strcmp(ssi_tag_name, "data") == 0) {
         char * data = NULL;
-        colink_lan_json_packet(&data);
+        colink_cmd_json_packet("lan", &data);
 
         if(data && strlen(data)) {
             len = strlen(data);
@@ -195,9 +195,9 @@ int resolve_dns(const char *host, struct sockaddr_in *ip)
 static int udp_connect(void)
 {
     COLINK_LAN_DRIVER_ADAPTER *p = get_colink_lan_handle();
-    struct sockaddr_in remote_ip;
+    //struct sockaddr_in remote_ip;
     struct sockaddr_in server;
-    tcpip_ip_info_t  ip_info = {0};
+    //tcpip_ip_info_t  ip_info = {0};
 
     p->udp_sock = socket(AF_INET, SOCK_DGRAM, 0);
 
@@ -281,7 +281,7 @@ static void colink_lan_udp_data_handle(uint8_t *data, uint16_t len)
     {
         data[len-4] = '\0';
         char *payload = (char *)&data[6];
-        colink_rhythm_json_parse(payload);
+        colink_cmd_json_parse(payload, COLINK_APP_CMD_UDP);
     }
 }
 
@@ -403,6 +403,8 @@ int colink_mdns_get_value(char *item, char *txt)
     sprintf(txt, "%s=%s", item, value);
     LOG(LOG_LVL_DEBUG, "colink_mdns_get_value:%s\r\n", txt);
     OS_Free(value);
+
+    return 0;
 }
 
 #define COLINK_MDNS_TXT_ENTRY(obj)     {#obj, colink_mdns_get_value}
@@ -597,7 +599,7 @@ void ln_mdns_init(void)
     mdns_resp_add_netif(netif_default, host, 3600);
     mdns_resp_add_service(netif_default, host, "_ewelink", DNSSD_PROTO_TCP, HTTPD_SERVER_PORT, 3600, srv_txt, NULL);
 
-    colink_light_json_packet(&light_data);
+    colink_cmd_json_packet("switch", &light_data);
     if(light_data){
         ln_mdns_update(light_data, strlen(light_data));
         OS_Free(light_data);
@@ -653,6 +655,8 @@ static int colink_lan_init(void)
     {
         LN_ASSERT(1);
     }
+
+    return 0;
 }
 
 void colink_lan_msg_send(uint16_t msg_id, void *msg, uint16_t length)

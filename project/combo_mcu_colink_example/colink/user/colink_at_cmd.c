@@ -159,10 +159,6 @@ ln_at_err_t colink_at_get_chip_id(const char *name)
     ln_at_printf("AT+CHIP_ID=LN882-%s\r\n", chip_id_str);
 
     return LN_AT_ERR_NONE;
-__exit:
-    ln_at_printf("AT+MAC=ERROR\r\n");
-    return LN_AT_ERR_COMMON;
-
 }
 
 ln_at_err_t colink_at_get_dev_id(const char *name)
@@ -176,10 +172,6 @@ ln_at_err_t colink_at_get_dev_id(const char *name)
     ln_at_printf("AT+DEV_ID=%s\r\n", p_xcrypt->colinkId);
 
     return LN_AT_ERR_NONE;
-
-__exit:
-    ln_at_printf("AT+MAC=ERROR\r\n");
-    return LN_AT_ERR_COMMON;
 }
 
 ln_at_err_t colink_at_get_mac(const char *name)
@@ -483,10 +475,6 @@ ln_at_err_t colink_at_get_wifi(const char *name)
     ln_at_printf("AT+WIFI=%d,%s,%d,%d\r\n", state, ip_str, rssi, p_fact->conn_time_count);
 
     return LN_AT_ERR_NONE;
-
-__exit:
-    ln_at_printf("AT+WIFI=ERROR\r\n");
-    return LN_AT_ERR_COMMON;
 }
 
 ln_at_err_t colink_at_get_model(const char *name)

@@ -205,8 +205,6 @@ static bool colink_get_id_info(void)
         sprintf(p_xcrypt->colinkCtlBleName, "%s%s",BLE_NAME_CTL_PRE, (char*)p_xcrypt->colinkId);
         sprintf(p_xcrypt->colinkSoftapName, "%s%s",SOFTAP_NAME_PRE, (char*)p_xcrypt->colinkId);
 
-        //ln_kv_ble_name_update(p_xcrypt->colinkBleName, strlen(p_xcrypt->colinkBleName));
-
         ln_kv_get((const char *)DEVICE_COLINK_APIKEY, (void *)(p_xcrypt->colinkApikey), COLINK_APIKEY_LEN, &r_len);
 
         Log_i("Apikey: %s", p_xcrypt->colinkApikey);
@@ -260,7 +258,6 @@ static bool colink_get_id_info(void)
         sprintf(p_xcrypt->colinkCtlBleName, "%s%s",BLE_NAME_CTL_PRE, (char*)p_xcrypt->colinkId);
         sprintf(p_xcrypt->colinkSoftapName, "%s%s",SOFTAP_NAME_PRE, (char*)p_xcrypt->colinkId);
 
-        //ln_kv_ble_name_update(p_xcrypt->colinkBleName, strlen(p_xcrypt->colinkBleName));
         return true;
 #else
         return false;
@@ -451,6 +448,8 @@ static void colink_connect_ap(void *pDta)
     }
     OS_TimerStop(&g_colink_match_timer);
 
+    if(!get_colink_ble_handle()->pair_en)
+        colink_ble_adv_start();
 #if COLINK_MDNS_SUPPORT
     get_colink_wifi_handle()->mdns_init();
 #endif

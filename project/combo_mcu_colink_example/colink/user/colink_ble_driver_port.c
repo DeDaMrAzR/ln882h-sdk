@@ -1,6 +1,7 @@
 #include "colink_ble_driver_port.h"
 #include "colink_wifi_driver_port.h"
 #include "colink_light_control.h"
+#include "colink_json_parse.h"
 
 #include "usr_app.h"
 #include "ble_port.h"
@@ -79,6 +80,8 @@ static void ln_ble_start(void)
     //fix bug, so need to start wifi
     get_colink_wifi_handle()->init_sta();
 
+    get_colink_ble_handle()->pair_en = 1;
+
     //start ble usr app
     //ble_creat_usr_app_task();
     colink_ble_adv_start();
@@ -86,7 +89,10 @@ static void ln_ble_start(void)
 
 static void ln_ble_stop(void)
 {
-    ln_ble_adv_stop();
+    get_colink_ble_handle()->pair_en = 0;
+    colink_ble_adv_start();
+
+    //ln_ble_adv_stop();
 }
 
 static unsigned char* ln_get_ble_send_buf()
@@ -489,9 +495,22 @@ static void colink_ble_server_info_response(uint8_t *pDta, uint16_t len)
     OS_SemaphoreRelease(&get_colink_wifi_handle()->GetIpSemaphore);
 }
 
+static void colink_ble_ctrl_response(uint8_t *pDta, uint16_t len)
+{
+    COLINK_BLE_DRIVER_ADAPTER* p = get_colink_ble_handle();
+    char *dst_code = NULL;
+    LN_COLINK_MALLOC(dst_code, 1024, 0);
+    Log_d("%p", pDta);
+    p->pXcrypt->decrypt(pDta, p->pXcrypt->iv, p->pXcrypt->pKeyMd5, dst_code);
 
+    colink_cmd_json_parse(dst_code, COLINK_APP_CMD_BLE);
 
+    memset(dst_code, 0, 1024);
 
+    p->pXcrypt->encrypt(pDta, p->pXcrypt->iv, p->pXcrypt->pKeyMd5, dst_code);
+    LN_COLINK_FREE(dst_code);
+
+}
 
 static void colink_ble_drv_task(void *params)
 {
@@ -558,6 +577,12 @@ static void colink_ble_drv_task(void *params)
                 case COLINK_BLE_EVENT_GET_IP:
                 {
                     colink_ble_get_ip_response(pData, msg.len);
+                }
+                    break;
+
+                case COLINK_BLE_EVENT_CTL_REQ:
+                {
+                    colink_ble_ctrl_response(pData, msg.len);
                 }
                     break;
 

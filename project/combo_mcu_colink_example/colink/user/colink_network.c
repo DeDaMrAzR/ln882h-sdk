@@ -17,6 +17,7 @@
 #include "colink_light_control.h"
 #include "coolkit_light.h"
 #include "colink_json_parse.h"
+#include "colink_light_timer.h"
 
 #include "ln_kv_api.h"
 
@@ -38,7 +39,7 @@ static void colinkRecvUpdate(char* data)
 
     if(colinkGetUpgradeState())
         return;
-    colink_net_json_parse(data);
+    colink_cmd_json_parse(data, COLINK_APP_CMD_NET_UPD);
 }
 
 static void colinkRecvUpdateWithSeq(char* data, char* sequence)
@@ -74,14 +75,14 @@ static void colinkNotifyDevStatus(int32_t status)
         colink_light_msg_send(COLINK_LIGHT_MSG_CLOUD_CONN, NULL, 0);
 
         //send software version
-        colink_fw_ver_json_packet(&fw_ver);
+        colink_cmd_json_packet("fwVersion", &fw_ver);
         if(fw_ver)
         {
             colinkSendUpdate(fw_ver);
             OS_Free(fw_ver);
         }
 
-        colink_startup_json_packet(&startup);
+        colink_cmd_json_packet("startup", &startup);
         if(startup)
         {
             colinkSendUpdate(startup);
@@ -89,7 +90,7 @@ static void colinkNotifyDevStatus(int32_t status)
         }
 
         //send light status
-        colink_light_json_packet(&light);
+        colink_cmd_json_packet("switch", &light);
         if(light)
         {
             colinkSendUpdate(light);

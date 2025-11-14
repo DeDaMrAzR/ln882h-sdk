@@ -32,7 +32,8 @@ enum{
     COLINK_BLE_EVENT_DEVICE_INFO_REQUEST    = 0x0009,
     COLINK_BLE_EVENT_SERVER_INFO_REQUEST    = 0x000B,
     COLINK_BLE_EVENT_REQ_HIDDEN_AP_CONNECT  = 0x000D,
-    COLINK_BLE_EVENT_GET_IP                 = 0x000E
+    COLINK_BLE_EVENT_GET_IP                 = 0x000E,
+    COLINK_BLE_EVENT_CTL_REQ                = 0x000F
 };
 
 enum {
@@ -44,7 +45,8 @@ enum {
     COLINK_BLE_CONNECT_RESP                 = 0x0008,
     COLINK_BLE_DEVICE_INFO_RESPONSE         = 0x000A,
     COLINK_BLE_SERVER_INFO_RESPONSE         = 0x000C,
-    COLINK_BLE_GET_IP_RESP                  = 0x000E
+    COLINK_BLE_GET_IP_RESP                  = 0x000E,
+    COLINK_BLE_EVENT_CTL_RSP                = 0x0010
 };
 
 enum
@@ -78,6 +80,7 @@ typedef struct
     uint8_t *iv;
 
     uint8_t hidden_ap;
+    uint8_t pair_en;
 
     COLINK_XCRYPT_DRIVER_ADAPTER *pXcrypt;
 

@@ -323,8 +323,15 @@ static void colink_ble_set_adv_data(void)
     char *name = NULL;
     uint16_t name_len = 0;
 
-    name = get_colink_xcrypt_handle()->colinkBleName;
-    name_len = strlen(get_colink_xcrypt_handle()->colinkBleName);
+    if(get_colink_ble_handle()->pair_en) {
+        name = get_colink_xcrypt_handle()->colinkBleName;
+        name_len = strlen(get_colink_xcrypt_handle()->colinkBleName);
+    } else {
+        name = get_colink_xcrypt_handle()->colinkCtlBleName;
+        name_len = strlen(get_colink_xcrypt_handle()->colinkCtlBleName);
+    }
+
+    LOG(LOG_LVL_INFO, "name %s,len %d\r\n", name, name_len);
 
     ln_kv_ble_name_update(name, name_len);
     if(name_len)
@@ -428,13 +435,16 @@ static void ln_ble_disconnect_cb(void *arg)
     uint8_t ble_role = ln_ble_conn_get_role(evt_disconn->conn_idx);
     LOG(LOG_LVL_TRACE, "ln_ble_disconnect conn_id=%d\r\n", evt_disconn->conn_idx);
 
-    if (!ln_kv_has_key((const char *)DEVICE_CONFIG_PARA))
+    if (get_colink_ble_handle()->pair_en && !ln_kv_has_key((const char *)DEVICE_CONFIG_PARA))
     {
         Log_w("ln kv can not find DEVICE_CONFIG_PARA");
         int macth_state = 0;
         ln_kv_set((const char *)DEVICE_MATCH_STATE, (void *)(&macth_state), sizeof(macth_state));
         get_colink_mcu_handle()->reset();
     }
+
+    get_colink_ble_handle()->pair_en = 0;
+    colink_ble_adv_start();
 
     if((ble_role & BLE_ROLE_PERIPHERAL)) {
         if(BLE_CONFIG_AUTO_ADV)
@@ -635,16 +645,8 @@ static void ln_ble_app_init(void)
         adv_param->adv_type = GAPM_ADV_TYPE_LEGACY;
         adv_param->adv_prop = GAPM_ADV_PROP_UNDIR_CONN_MASK;
         ln_ble_adv_actv_creat(adv_param);
-#if 0
-        /*set advertising data*/
-#if (_LN882H_SDK_V1_8_)
-        colink_ble_set_adv_data();
-#else
-        app_set_adv_data();
-#endif
-        /*set scan respond data*/
-        app_set_scan_resp_data();
-#endif
+
+        //colink_ble_adv_start();
 #else
         adv_param->adv_type = GAPM_ADV_TYPE_EXTENDED;
         adv_param->adv_prop = GAPM_EXT_ADV_PROP_UNDIR_CONN_MASK;
