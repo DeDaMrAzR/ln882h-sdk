@@ -183,7 +183,6 @@ static int colink_light_set_switch(cJSON *obj, char **rsp)
     }
 
     ltype = cJSON_GetObjectItem(obj, "ltype");
-#if 1
     if(ltype) {
         for(int i=0; strlen(colink_light_state_map[i]); i++) {
             item_obj = cJSON_GetObjectItem(obj, colink_light_state_map[i]);
@@ -195,34 +194,6 @@ static int colink_light_set_switch(cJSON *obj, char **rsp)
             }
         }
     }
-#else
-    if(ltype)
-    {
-        for(int i=0;i<COLINK_LIGHT_STATE_MAP_SIZE;i++)
-        {
-            if(0 == colinkStrcmp(ltype->valuestring, colink_light_state_map[i].item))
-            {
-                state->mode = i+1;
-                Log_e("ltype %d", state->mode);
-                break;
-            }
-        }
-        find = true;
-    }
-
-    for(int i=0; i < COLINK_LIGHT_STATE_MAP_SIZE; i++)
-    {
-        item_obj = cJSON_GetObjectItem(obj, colink_light_state_map[i].item);
-        if (item_obj)
-        {
-            state->mode = i+1;
-            Log_e("ltype %d", state->mode);
-            Log_e("item [%s] handle", colink_light_state_map[i].item);
-            colink_light_state_map[i].set_func(item_obj, state);
-            find = true;
-        }
-    }
-#endif
 
     colink_light_state_hton(&usr_state, p_state);
     colink_light_msg_send(COLINK_LIGHT_MSG_UPDATE, NULL, 0);
@@ -256,7 +227,6 @@ static int colink_light_set_ltype(cJSON *obj, char **rsp)
     }
 
     ltype = cJSON_GetObjectItem(obj, "ltype");
-#if 1
     if(ltype) {
         for(int i=0; strlen(colink_light_state_map[i]); i++) {
             item_obj = cJSON_GetObjectItem(obj, colink_light_state_map[i]);
@@ -268,34 +238,6 @@ static int colink_light_set_ltype(cJSON *obj, char **rsp)
             }
         }
     }
-#else
-    if(ltype)
-    {
-        for(int i=0;i<COLINK_LIGHT_STATE_MAP_SIZE;i++)
-        {
-            if(0 == colinkStrcmp(ltype->valuestring, colink_light_state_map[i].item))
-            {
-                state->mode = i+1;
-                Log_e("ltype %d", state->mode);
-                break;
-            }
-        }
-        find = true;
-    }
-
-    for(int i=0; i < COLINK_LIGHT_STATE_MAP_SIZE; i++)
-    {
-        item_obj = cJSON_GetObjectItem(obj, colink_light_state_map[i].item);
-        if (item_obj)
-        {
-            state->mode = i+1;
-            Log_e("ltype %d", state->mode);
-            Log_e("item [%s] handle", colink_light_state_map[i].item);
-            colink_light_state_map[i].set_func(item_obj, state);
-            find = true;
-        }
-    }
-#endif
 
     colink_light_state_hton(&usr_state, p_state);
     colink_light_msg_send(COLINK_LIGHT_MSG_UPDATE, NULL, 0);
@@ -317,25 +259,22 @@ static int colink_light_set_timers(cJSON *obj, char **rsp)
     uint8_t i = 0;
     LightState state;
     colink_light_timer cfg_timer;
-    bool find = false;
 
     if (!json_root)
     {
         colinkPrintf("parse json failed\r\n");
-        return find;
+        return -1;
     }
     timers_p = cJSON_GetObjectItem(json_root, "timers");
 
     if (!timers_p)
     {
         colinkPrintf("no timer item\r\n");
-        return find;
+        return -1;
     }
 
     timer_num = cJSON_GetArraySize(timers_p);
-    if(timer_num) {
-        find = true;
-    }
+
     colink_light_tmr_clear();
 
     for (i = 0; i < timer_num; i++)
@@ -384,7 +323,9 @@ static int colink_light_set_timers(cJSON *obj, char **rsp)
         colinkPrintf("timer at: %d\r\n", cfg_timer.time);
     }
 
-    return find;
+    colink_light_tmr_save();
+
+    return 0;
 }
 
 static int colink_light_set_startup(cJSON *obj, char **rsp)
@@ -392,19 +333,17 @@ static int colink_light_set_startup(cJSON *obj, char **rsp)
     cJSON *startup = NULL;
     int startup_sta = COLINK_LIGHT_STARTUP_ON;
 
-    bool find = false;
-
     if (!obj)
     {
         colinkPrintf("parse json failed\r\n");
-        return find;
+        return -1;
     }
     startup = cJSON_GetObjectItem(obj, "startup");
 
     if(startup)
     {
          colinkPrintf("startup %s\r\n", startup->valuestring);
-            find = true;
+
         if(!colinkStrcmp(startup->valuestring, "off"))
             startup_sta = COLINK_LIGHT_STARTUP_OFF;
         else if(!colinkStrcmp(startup->valuestring, "on"))
@@ -416,7 +355,8 @@ static int colink_light_set_startup(cJSON *obj, char **rsp)
 
         ln_kv_set((const char *)DEVICE_COLINK_LIGHT_STARTUP, (void *)(&startup_sta), sizeof(startup_sta));
     }
-    return find;
+
+    return 0;
 }
 
 int colink_light_set_rd(cJSON *obj, char **rsp)
