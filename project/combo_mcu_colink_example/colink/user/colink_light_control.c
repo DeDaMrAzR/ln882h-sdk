@@ -247,7 +247,7 @@ int colink_light_control_init(void)
 {
     colink_light_pio_init();
 
-    if(OS_OK != OS_ThreadCreate(&g_light_ctl_thread, "ColinkLe", colink_light_app_task_entry, NULL, OS_PRIORITY_BELOW_NORMAL, 6 * 1024))
+    if(OS_OK != OS_ThreadCreate(&g_light_ctl_thread, "ColinkLe", colink_light_app_task_entry, NULL, OS_PRIORITY_BELOW_NORMAL, 1024))
     {
         LN_ASSERT(1);
     }
