@@ -39,6 +39,7 @@ typedef struct
     char *pwd;
 
     int ip_got;
+    char ip_str[20];
     int8_t rssi;
     int8_t rssi_thd;
     int conn_time_count;

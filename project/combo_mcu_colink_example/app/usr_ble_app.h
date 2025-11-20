@@ -86,6 +86,7 @@ struct user_svc_desc {
 
 void ble_creat_usr_app_task(void);
 void colink_ble_adv_start(void);
+void colink_ble_scan_restart(uint16_t intv, uint16_t wd);
 struct user_svc_desc *ble_usr_svc_get_handle(void);
 void ble_trans_sem_release(void);
 

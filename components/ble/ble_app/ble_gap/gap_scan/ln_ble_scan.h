@@ -20,8 +20,11 @@
 #include "osal/osal.h"
 #include "ln_ble_app_defines.h"
 
-#define SCAN_INTERVAL_DEF        (0xc8)
-#define SCAN_WINDOW_DEF          (0x20)
+#define SCAN_INTERVAL_DEF        (0x80)//(0xc8)
+#define SCAN_WINDOW_DEF          (0x40)//(0x20)
+
+#define SCAN_INTERVAL_FAST       (0x80)//(0xc8)
+#define SCAN_WINDOW_FAST         (0x50)//(0x20)
 
 #define SCAN_RPT_DATA_MAX_LENGTH    31
 
@@ -164,6 +167,8 @@ void ln_ble_scan_start(le_scan_parameters_t *param);
  ****************************************************************************************
  */
 void ln_ble_scan_stop(void);
+
+void ln_ble_scan_restart(uint16_t intv, uint16_t wd);
 
 /**
  ****************************************************************************************

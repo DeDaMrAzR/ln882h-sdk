@@ -148,8 +148,6 @@ static void ln_ble_start(void)
     //fix bug, so need to start wifi
     get_colink_wifi_handle()->init_sta();
 
-    //colink_ble_scan_restart(0xc0,0x20);
-
     //start ble usr app
     colink_ble_adv_start();
     //ble_creat_usr_app_task();
@@ -158,7 +156,6 @@ static void ln_ble_start(void)
 static void ln_ble_stop(void)
 {
     ln_ble_adv_stop();
-    //colink_ble_scan_restart(0xc8,0x30);
 }
 
 static void ln_ble_refresh_handle(uint8_t conidx, uint16_t hdl)

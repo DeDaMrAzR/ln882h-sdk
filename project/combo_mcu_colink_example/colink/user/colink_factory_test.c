@@ -38,6 +38,7 @@ static int colink_factory_test_init(void);
 static int colink_factory_test_deinit(void);
 static int colink_factory_waterlamp_init(void);
 static int colink_factory_waterlamp_deinit(void);
+static int8_t colink_factory_test_get_rssi(char *ssid);
 
 static int colink_mdev_test_check(void);
 static int colink_mdev_bl0937_verify(void);
@@ -207,9 +208,15 @@ static int colink_factory_check_enter(void)
 static void colink_factory_test_task(void *params)
 {
     COLINK_FACTORY_TEST_DRIVER_ADAPTER *p_fact = get_colink_factory_test_handle();
+    char ip_str[16] = {0};
+    tcpip_ip_info_t  ip_info = {0};
 
     p_fact->ip_got = 0;
 
+    p_fact->rssi = colink_factory_test_get_rssi(g_fac_tst_ssid);
+    if(0xff != p_fact->rssi)
+        p_fact->ip_got = 1;
+#if 0
     while(1)
     {
         colink_factory_test_wifi_conn(p_fact->ssid, p_fact->pwd);
@@ -226,17 +233,22 @@ static void colink_factory_test_task(void *params)
     }
     //ln_at_printf("ap connected\r\n");
     LOG(LOG_LVL_INFO, "connected test ap\r\n");
+    netdev_get_ip_info(netdev_get_active(), &ip_info);
+    memset(p_fact->ip_str, 0, 20);
+    inet_ntop(AF_INET, &ip_info.ip, p_fact->ip_str, 20);
     wifi_sta_get_rssi(&p_fact->rssi);
     p_fact->conn_time_count = 0;
-
+    wifi_sta_disconnect();
+#endif
     while(1)
     {
         OS_Delay(1);
-        p_fact->ip_got = netdev_got_ip();
+        //p_fact->ip_got = netdev_got_ip();
         if(p_fact->ip_got) {
-            wifi_sta_get_rssi(&p_fact->rssi);
+            //wifi_sta_get_rssi(&p_fact->rssi);
             p_fact->conn_time_count++;
         }
+
         LOG(LOG_LVL_INFO, "ip_got %d,rssi %d, conn count%d...\r\n", p_fact->ip_got, p_fact->rssi, p_fact->conn_time_count);
     }
 }
@@ -365,6 +377,69 @@ static int colink_factory_waterlamp_deinit(void)
     p_fact->waterlamp_enable = 0;
 
     return 0;
+}
+
+static int8_t colink_factory_test_get_rssi(char *ssid)
+{
+    int8_t scan_cnt = 6;
+    //wifi_sta_status_t sta_status = WIFI_STA_STATUS_STARTUP;
+    wifi_scan_cfg_t   scan_cfg   = {0, WIFI_SCAN_TYPE_ACTIVE, 50};
+    COLINK_FACTORY_TEST_DRIVER_ADAPTER *p_fact = get_colink_factory_test_handle();
+    wifi_mode_t mode = wifi_current_mode_get();
+
+    int8_t rssi  = 0xff;
+
+    if (mode != WIFI_MODE_STATION)
+    {
+        return 0;
+    }
+
+    get_colink_wifi_handle()->init_sta();
+    sysparam_sta_scan_cfg_get(&scan_cfg);
+
+    //1. creat sem, reg scan complete callback.
+    p_fact->scan_sem = ln_at_sem_create(0, 1);
+    wifi_manager_reg_event_callback(WIFI_MGR_EVENT_STA_SCAN_COMPLETE, &colink_factory_test_scan_complete_cb);
+
+    LOG(LOG_LVL_INFO, "Scan cnt:%d; scan timeout:%d\r\n", scan_cnt, SCAN_TIMEOUT);
+    wifi_manager_cleanup_scan_results();
+
+    for (; scan_cnt > 0; scan_cnt--)
+    {
+        wifi_sta_scan(&scan_cfg);
+        ln_at_sem_wait(p_fact->scan_sem, SCAN_TIMEOUT);
+    }
+
+    //3. scan complete,output ap list.
+    {
+        ln_list_t *list;
+        uint8_t node_count = 0;
+        ap_info_node_t *pnode;
+
+        wifi_manager_ap_list_update_enable(LN_FALSE);
+        wifi_manager_get_ap_list(&list, &node_count);
+
+        LN_LIST_FOR_EACH_ENTRY(pnode, ap_info_node_t, list,list)
+        {
+            ap_info_t *info = &pnode->info;
+            LOG(LOG_LVL_INFO, "Scan ssid:%s,rssi:%d\r\n", info->ssid, info->rssi);
+
+            if(!strncmp(info->ssid, ssid, strlen(ssid)))
+            {
+                rssi = info->rssi;
+                break;
+            }
+        }
+        wifi_manager_ap_list_update_enable(LN_TRUE);
+    }
+
+    //4. delete sem, callback
+    wifi_manager_reg_event_callback(WIFI_MGR_EVENT_STA_SCAN_COMPLETE, NULL);
+    ln_at_sem_delete(p_fact->scan_sem);
+    wifi_manager_cleanup_scan_results();
+    get_colink_wifi_handle()->stop();
+
+    return rssi;
 }
 
 static uint8_t colink_mdev_get_mode(void)

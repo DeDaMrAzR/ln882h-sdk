@@ -473,7 +473,7 @@ static void ln_ble_connect_cb(void *arg)
     ble_evt_connected_t * evt_conn = (ble_evt_connected_t *)arg;
     uint8_t ble_role = ln_ble_conn_get_role(evt_conn->conn_idx);
 
-    LOG(LOG_LVL_TRACE, "ln_ble_connect conn_id=%d\r\n", evt_conn->conn_idx);
+    LOG(LOG_LVL_INFO, "ln_ble_connect conn_id=%d\r\n", evt_conn->conn_idx);
 
     ble_evt_connected_t *data = blib_malloc(sizeof(ble_evt_connected_t));
     memcpy(data, evt_conn, sizeof(ble_evt_connected_t));
@@ -494,7 +494,7 @@ static void ln_ble_disconnect_cb(void *arg)
 {
     ble_evt_disconnected_t *evt_disconn = (ble_evt_disconnected_t *)arg;
     uint8_t ble_role = ln_ble_conn_get_role(evt_disconn->conn_idx);
-    LOG(LOG_LVL_TRACE, "ln_ble_disconnect conn_id=%d\r\n", evt_disconn->conn_idx);
+    LOG(LOG_LVL_INFO, "ln_ble_disconnect conn_id=%d\r\n", evt_disconn->conn_idx);
 
     if (!ln_kv_has_key((const char *)DEVICE_CONFIG_PARA))
     {
@@ -503,7 +503,7 @@ static void ln_ble_disconnect_cb(void *arg)
         ln_kv_set((const char *)DEVICE_MATCH_STATE, (void *)(&macth_state), sizeof(macth_state));
         get_colink_mcu_handle()->reset();
     } else {
-        colink_ble_scan_restart(SCAN_INTERVAL_DEF, SCAN_WINDOW_DEF);
+        ln_ble_scan_restart(SCAN_INTERVAL_FAST, SCAN_WINDOW_FAST);
     }
 
     if((ble_role & BLE_ROLE_PERIPHERAL)) {
@@ -846,17 +846,6 @@ void colink_ble_adv_start(void)
     app_set_scan_resp_data();
 
     ln_ble_adv_start();
-}
-
-void colink_ble_scan_restart(uint16_t intv, uint16_t wd)
-{
-    le_scan_parameters_t *scan_p = &le_scan_mgr_info_get()->scan_param;
-    ln_ble_scan_stop();
-
-    scan_p->scan_intv = intv;
-    scan_p->scan_wd = wd;
-
-    ln_ble_scan_start(scan_p);
 }
 
 void ble_trans_sem_release(void)

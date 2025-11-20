@@ -249,6 +249,9 @@ static void colink_remote_ctl_task_entry(void *params)
 void colink_remote_msg_send(uint16_t msg_id, void *msg, uint16_t length)
 {
     colink_remote_msg_t s_msg;
+
+    if(!s_colinkRemoteDrvAdapter.queue.handle)
+        return;
     s_msg.id = msg_id;
     s_msg.len = length;
     if(length) {

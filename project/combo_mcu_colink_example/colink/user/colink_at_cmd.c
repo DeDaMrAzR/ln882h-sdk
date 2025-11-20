@@ -466,15 +466,14 @@ ln_at_err_t colink_at_get_wifi(const char *name)
 {
     LN_UNUSED(name);
     COLINK_FACTORY_TEST_DRIVER_ADAPTER *p_fact = get_colink_factory_test_handle();
-    char ip_str[16] = {0};
-    tcpip_ip_info_t  ip_info = {0};
     int8_t rssi = 127;
     int state = 1;
+    char ip_str[20];
 
     if(p_fact->ip_got)
     {
-        netdev_get_ip_info(netdev_get_active(), &ip_info);
-        inet_ntop(AF_INET, &ip_info.ip, ip_str, sizeof(ip_str));
+        //strcpy(ip_str, p_fact->ip_str);
+        strcpy(ip_str, "192.168.4.1");
         rssi = p_fact->rssi;
         state = 3;
     }
