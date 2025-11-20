@@ -240,3 +240,38 @@ int ln_ble_scan_mgr_init(void)
 
     return ret;
 }
+
+static uint8_t is_ble_scan_en = 0;
+uint8_t is_ble_scan_enable(void) {
+    return is_ble_scan_en;
+}
+
+void __scan_enable(uint8_t type, uint16_t interval, uint16_t wind)
+{
+    if(type) {
+        if(le_scan_state_get() > LE_SCAN_STATE_STARTED || le_scan_state_get() == LE_SCAN_STATE_INITIALIZED) {
+            
+            le_scan_mgr_info_get()->scan_param.scan_intv    = interval;//123;//123;//64; //  //N *0.625 = xxx ms
+            le_scan_mgr_info_get()->scan_param.scan_wd      = wind;//53;//50;//53; //32; //  //N *0.625 = xxx ms
+            le_scan_mgr_info_get()->scan_param.dup_filt_pol = GAPM_DUP_FILT_DIS;//GAPM_DUP_FILT_EN;//GAPM_DUP_FILT_DIS;
+		    le_scan_mgr_info_get()->scan_param.prop         = GAPM_SCAN_PROP_PHY_1M_BIT;
+            le_scan_mgr_info_get()->scan_param.type         = GAPM_SCAN_TYPE_OBSERVER;
+
+            ln_ble_scan_start(&le_scan_mgr_info_get()->scan_param);
+            is_ble_scan_en = 1;
+            printf("scan_enable=>ln_ble_scan_start");
+        }
+            
+    } else {
+        if(LE_SCAN_STATE_STARTING == le_scan_state_get() || LE_SCAN_STATE_STARTED == le_scan_state_get()) {
+            ln_ble_scan_stop();
+            is_ble_scan_en = 0;
+            printf("scan_enable=>ln_ble_scan_stop");
+        }
+    }
+}
+
+//static void scan_enable(uint8_t type)
+//{
+//    __scan_enable(type, 128, 64);
+//}

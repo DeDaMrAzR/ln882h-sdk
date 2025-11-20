@@ -26,14 +26,14 @@ typedef enum
 
 #define COLINK_FW_VERSION               "2.0.3"
 #define COLINK_HW_VERSION               "1.0.0"
-//#define COLINK_DEVELOP_MODE             (1)
+#define COLINK_DEVELOP_MODE             (1)
 
 //mps #1
-//#define COLINK_TEST_PID                 "10026b37d3"
-//#define COLINK_TEST_APIKEY              "bfe85cd9-3abd-4647-b754-ee8c3f5b250e"
-//#define COLINK_TEST_CHIPID              "03000d845a875401"
-//#define COLINK_TEST_MODEL               "LN-882-MPS"//Metered power strip
-//#define COLINK_TEST_UIID                (182)
+#define COLINK_TEST_PID                 "10026b37d3"
+#define COLINK_TEST_APIKEY              "bfe85cd9-3abd-4647-b754-ee8c3f5b250e"
+#define COLINK_TEST_CHIPID              "03000d845a875401"
+#define COLINK_TEST_MODEL               "LN-882-MPS"//Metered power strip
+#define COLINK_TEST_UIID                (182)
 
 //mps #2
 //#define COLINK_TEST_PID                 "10026b37d5"
