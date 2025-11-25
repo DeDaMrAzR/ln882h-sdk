@@ -18,17 +18,25 @@
 static colink_usr_config g_colink_usr_cfg;
 
 static gpio_config_t g_key_cfg_arr = {
-    COLINK_KEY_PORT,    COLINK_KEY_PIN
+    GPIOA_BASE,    GPIO_PIN_10
+};
+
+static gpio_config_t g_key_mps_cfg_arr = {
+    GPIOA_BASE,    GPIO_PIN_7
 };
 
 static gpio_config_t g_led_cfg_arr = {
-    COLINK_LED_PORT,    COLINK_LED_PIN
+    GPIOA_BASE,    GPIO_PIN_6
+};
+
+static gpio_config_t g_led_mps_cfg_arr = {
+    GPIOA_BASE,    GPIO_PIN_6
 };
 
 static gpio_config_t g_mps_cfg_arr[COLINK_MPS_PIN_MAX] = {
-    {COLINK_CF_PORT,    COLINK_CF_PIN},
-    {COLINK_CF1_PORT,   COLINK_CF1_PIN},
-    {COLINK_SEL_PORT,   COLINK_SEL_PIN},
+    {GPIOB_BASE,    GPIO_PIN_4},
+    {GPIOB_BASE,    GPIO_PIN_5},
+    {GPIOB_BASE,    GPIO_PIN_6},
 };
 
 static gpio_config_t g_sw_outlet_cfg_arr[MAX_PLUG_OUTLET_NUM] = {
@@ -44,6 +52,14 @@ static gpio_config_t g_plug_outlet_cfg_arr[MAX_PLUG_OUTLET_NUM] = {
     {COLINK_RELAY3_PORT,    COLINK_RELAY3_PIN},
     {COLINK_RELAY4_PORT,    COLINK_RELAY4_PIN},
 };
+
+static gpio_config_t g_plug_mps_outlet_cfg_arr[MAX_PLUG_OUTLET_NUM] = {
+    {GPIOB_BASE,    GPIO_PIN_3},
+    {COLINK_RELAY2_PORT,    COLINK_RELAY2_PIN},
+    {COLINK_RELAY3_PORT,    COLINK_RELAY3_PIN},
+    {COLINK_RELAY4_PORT,    COLINK_RELAY4_PIN},
+};
+
 
 static int str_to_iocfg(char *val_str, gpio_config_t *cfg)
 {
@@ -145,6 +161,7 @@ int conlin_usr_cfg_parse(char *data)
     }
     else if(0 == colinkStrcmp(dev_type->valuestring, "PS"))
     {
+        sw = cJSON_GetObjectItem(json_root, "switch");
         g_colink_usr_cfg.type = COLINK_DEV_TYPE_PS;
         if(sw) {
             switch_count = cJSON_GetArraySize(sw);
@@ -226,17 +243,35 @@ int colink_usr_cfg_init(void)
         }
         else
         {
+            size_t r_len = 0;
+            int uiid = 0;
             memset(&g_colink_usr_cfg, 0, sizeof(g_colink_usr_cfg));
 
-            memcpy(&g_colink_usr_cfg.key, &g_key_cfg_arr, sizeof(gpio_config_t));
-            memcpy(&g_colink_usr_cfg.led, &g_led_cfg_arr, sizeof(gpio_config_t));
-            memcpy(g_colink_usr_cfg.mps, g_mps_cfg_arr, sizeof(gpio_config_t)*COLINK_MPS_PIN_MAX);
-            memcpy(g_colink_usr_cfg.sw, g_sw_outlet_cfg_arr, sizeof(gpio_config_t)*MAX_PLUG_OUTLET_NUM);
-            memcpy(g_colink_usr_cfg.relay, g_plug_outlet_cfg_arr, sizeof(gpio_config_t)*MAX_PLUG_OUTLET_NUM);
+            ln_kv_get((const char *)DEVICE_COLINK_UIID, (void *)(&uiid), sizeof(int), &r_len);
 
-            g_colink_usr_cfg.type = COLINK_USR_CFG_DEV_TYPE;
-            g_colink_usr_cfg.switch_num = COLINK_HW_SWITCH_NUM;
-            g_colink_usr_cfg.relay_num = COLINK_HW_RELAY_NUM;
+            LOG(LOG_LVL_INFO, "uiid %d\r\n", uiid);
+
+            if(182 == uiid) {
+                memcpy(&g_colink_usr_cfg.key, &g_key_mps_cfg_arr, sizeof(gpio_config_t));
+                memcpy(&g_colink_usr_cfg.led, &g_led_mps_cfg_arr, sizeof(gpio_config_t));
+                memcpy(g_colink_usr_cfg.mps, g_mps_cfg_arr, sizeof(gpio_config_t)*COLINK_MPS_PIN_MAX);
+                //memcpy(g_colink_usr_cfg.sw, g_sw_outlet_cfg_arr, sizeof(gpio_config_t)*MAX_PLUG_OUTLET_NUM);
+                memcpy(g_colink_usr_cfg.relay, g_plug_mps_outlet_cfg_arr, sizeof(gpio_config_t)*MAX_PLUG_OUTLET_NUM);
+
+                g_colink_usr_cfg.type = COLINK_DEV_TYPE_MPS;
+                g_colink_usr_cfg.switch_num = 0;
+                g_colink_usr_cfg.relay_num = 1;
+            } else if (138 == uiid) {
+                memcpy(&g_colink_usr_cfg.key, &g_key_cfg_arr, sizeof(gpio_config_t));
+                memcpy(&g_colink_usr_cfg.led, &g_led_cfg_arr, sizeof(gpio_config_t));
+                //memcpy(g_colink_usr_cfg.mps, g_mps_cfg_arr, sizeof(gpio_config_t)*COLINK_MPS_PIN_MAX);
+                //memcpy(g_colink_usr_cfg.sw, g_sw_outlet_cfg_arr, sizeof(gpio_config_t)*MAX_PLUG_OUTLET_NUM);
+                memcpy(g_colink_usr_cfg.relay, g_plug_outlet_cfg_arr, sizeof(gpio_config_t)*MAX_PLUG_OUTLET_NUM);
+
+                g_colink_usr_cfg.type = COLINK_DEV_TYPE_PS;
+                g_colink_usr_cfg.switch_num = 0;
+                g_colink_usr_cfg.relay_num = 1;
+            }
             LOG(LOG_LVL_INFO, "read usrcfg fail\r\n");
         }
     }

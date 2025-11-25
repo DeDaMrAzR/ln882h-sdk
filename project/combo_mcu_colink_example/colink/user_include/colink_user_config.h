@@ -7,10 +7,10 @@
 
 
 #define COLINK_LED_PORT             (GPIOA_BASE)
-#define COLINK_LED_PIN              (GPIO_PIN_10)
+#define COLINK_LED_PIN              (GPIO_PIN_6)
 
 #define COLINK_KEY_PORT             (GPIOA_BASE)
-#define COLINK_KEY_PIN              (GPIO_PIN_2)
+#define COLINK_KEY_PIN              (GPIO_PIN_10)
 
 #define COLINK_CF_PORT              (GPIOA_BASE)
 #define COLINK_CF_PIN               (GPIO_PIN_6)
@@ -34,7 +34,7 @@
 #define COLINK_SW4_PIN              (GPIO_PIN_2)
 
 #define COLINK_RELAY1_PORT          (GPIOA_BASE)
-#define COLINK_RELAY1_PIN           (GPIO_PIN_5)
+#define COLINK_RELAY1_PIN           (GPIO_PIN_4)
 
 #define COLINK_RELAY2_PORT          (GPIOA_BASE)
 #define COLINK_RELAY2_PIN           (GPIO_PIN_2)
@@ -85,9 +85,9 @@ colink_usr_config * get_colink_usr_cfg(void);
 * COLINK_DEV_TYPE_MPS，计量插座
 * COLINK_DEV_TYPE_PS，不计量插座，通断器等
 */
-#define COLINK_USR_CFG_DEV_TYPE      (COLINK_DEV_TYPE_UNKNOWN)
+#define COLINK_USR_CFG_DEV_TYPE      (COLINK_DEV_TYPE_PS)
 
-#define COLINK_HW_SWITCH_NUM         (1)
+#define COLINK_HW_SWITCH_NUM         (0)
 #define COLINK_HW_RELAY_NUM          (1)
 
 uint8_t gpio_to_pin_num(gpio_config_t *pio_cfg);
