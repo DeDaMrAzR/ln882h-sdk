@@ -478,7 +478,8 @@ static void ln_ble_connect_cb(void *arg)
     ble_evt_connected_t *data = blib_malloc(sizeof(ble_evt_connected_t));
     memcpy(data, evt_conn, sizeof(ble_evt_connected_t));
     usr_queue_msg_send(BLE_MSG_CONN_IND, sizeof(ble_evt_connected_t), data);
-    ln_ble_scan_stop();
+    //ln_ble_scan_stop();
+    __scan_enable(0, 0, 0);
 
     if(ble_role & BLE_ROLE_CENTRAL) {
 #if (BLE_DATA_TRANS_CLIENT)
@@ -503,7 +504,8 @@ static void ln_ble_disconnect_cb(void *arg)
         ln_kv_set((const char *)DEVICE_MATCH_STATE, (void *)(&macth_state), sizeof(macth_state));
         get_colink_mcu_handle()->reset();
     } else {
-        ln_ble_scan_restart(SCAN_INTERVAL_FAST, SCAN_WINDOW_FAST);
+        __scan_enable(1, SCAN_INTERVAL_FAST, SCAN_WINDOW_FAST);
+        //ln_ble_scan_restart(SCAN_INTERVAL_FAST, SCAN_WINDOW_FAST);
     }
 
     if((ble_role & BLE_ROLE_PERIPHERAL)) {

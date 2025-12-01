@@ -270,13 +270,13 @@ void __scan_enable(uint8_t type, uint16_t interval, uint16_t wind)
 
             ln_ble_scan_start(&le_scan_mgr_info_get()->scan_param);
             is_ble_scan_en = 1;
-            printf("scan_enable=>ln_ble_scan_start");
+            //printf("scan_enable=>ln_ble_scan_start");
         }
     } else {
         if(LE_SCAN_STATE_STARTING == le_scan_state_get() || LE_SCAN_STATE_STARTED == le_scan_state_get()) {
             ln_ble_scan_stop();
             is_ble_scan_en = 0;
-            printf("scan_enable=>ln_ble_scan_stop");
+            //printf("scan_enable=>ln_ble_scan_stop");
         }
     }
 }

@@ -173,11 +173,11 @@ static void ln_wifi_get_ip_cb(struct netif *nif)
 	{
 		Log_i("Got IP success!");
         wifi_sta_set_powersave(WIFI_MAX_POWERSAVE);
-        ln_ble_scan_restart(SCAN_INTERVAL_FAST, SCAN_WINDOW_FAST);
-        /*if (is_ble_scan_enable()) {
+        //ln_ble_scan_restart(SCAN_INTERVAL_FAST, SCAN_WINDOW_FAST);
+        if (is_ble_scan_enable()) {
             __scan_enable(0, 0, 0);
-            __scan_enable(1, 128, 80);
-        }*/
+            __scan_enable(1, SCAN_INTERVAL_FAST, SCAN_WINDOW_FAST);
+        }
 		OS_SemaphoreRelease(&get_colink_wifi_handle()->GetIpSemaphore);
 	}
 }
@@ -211,11 +211,12 @@ static void ln_wifi_disconnected_cb(void * arg)
 	get_colink_wifi_handle()->bGetIpSuc = false;
     wifi_sta_set_powersave(WIFI_NO_POWERSAVE);
     *(volatile int *)(0x400121EC) = 0x22D4;
-    ln_ble_scan_restart(SCAN_INTERVAL_DEF, SCAN_WINDOW_DEF);
-    /*if (is_ble_scan_enable()) {
+    
+    //ln_ble_scan_restart(SCAN_INTERVAL_DEF, SCAN_WINDOW_DEF);
+    if (is_ble_scan_enable()) {
         __scan_enable(0, 0, 0);
-        __scan_enable(1, 128, 64);
-    }*/
+        __scan_enable(1, SCAN_INTERVAL_DEF, SCAN_WINDOW_DEF);
+    }
 }
 
 static void ln_wifi_init_sta(void)
@@ -377,11 +378,11 @@ static void ln_connect_to_ap()
             hexdump(LOG_LVL_INFO, "psk value ", psk_value, sizeof(psk_value));
         }
     }
-    /*if (is_ble_scan_enable()) {
+    if (is_ble_scan_enable()) {
         __scan_enable(0, 0, 0);
-        __scan_enable(1, 128, 64);
-    }*/
-    ln_ble_scan_restart(SCAN_INTERVAL_DEF, SCAN_WINDOW_DEF);
+        __scan_enable(1, SCAN_INTERVAL_DEF, SCAN_WINDOW_DEF);
+    }
+    //ln_ble_scan_restart(SCAN_INTERVAL_DEF, SCAN_WINDOW_DEF);
     *(volatile int *)(0x400121F8) = 0x003F; // BLE default PTI == 0, wifi first
 	s_scanCfg.scan_time = 20;
 	if ( WIFI_ERR_NONE !=  wifi_sta_connect(&staCfg, &s_scanCfg))
