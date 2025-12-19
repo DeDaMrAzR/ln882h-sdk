@@ -28,13 +28,15 @@ static int flash_erase(uint32_t offset, uint32_t len)
     return 0;
 }
 
+
 kv_err_t ln_kv_port_init(uint32_t flash_start, uint32_t flash_end)
 {
-    flash_drv.read  = flash_read;
-    flash_drv.write = flash_write;
-    flash_drv.erase = flash_erase;
+    // flash_drv.read  = flash_read;
+    // flash_drv.write = flash_write;
+    // flash_drv.erase = flash_erase;
 
-    flash_prop.sector_size_log2 = KV_CONFIG_FLASH_SECT_SIZE_LOG2;
+    // flash_prop.sector_size_log2 = KV_CONFIG_FLASH_SECT_SIZE_LOG2;
 
     return ln_kv_init(flash_start, flash_end, &flash_drv, &flash_prop);
+
 }
