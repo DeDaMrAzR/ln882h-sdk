@@ -34,7 +34,7 @@
 #include "colink_light_control.h"
 #include "colink_light_timer.h"
 #include "colink_user_config.h"
-
+#include "colink_factory_test.h"
 
 static OS_Thread_t g_usr_app_thread;
 #define USR_APP_TASK_STACK_SIZE   8*256 //Byte
@@ -67,6 +67,16 @@ static void usr_app_task_entry(void *params)
     colink_light_timer_init();
     colink_light_control_init();
     OS_MsDelay(50);
+
+    COLINK_FACTORY_TEST_DRIVER_ADAPTER *fac_drv = get_colink_factory_test_handle();
+
+    //检查是否进入工厂模式
+    fac_drv->check_factory_enter();
+    while(fac_drv->enable)
+    {
+        OS_MsDelay(5000);
+        Log_i("factory mode!!!");
+    }
 
     get_colink_handle()->start();
 

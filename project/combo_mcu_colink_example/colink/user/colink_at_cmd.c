@@ -462,8 +462,8 @@ ln_at_err_t colink_at_get_wifi(const char *name)
 
     if(p_fact->ip_got)
     {
-        netdev_get_ip_info(netdev_get_active(), &ip_info);
-        inet_ntop(AF_INET, &ip_info.ip, ip_str, sizeof(ip_str));
+        //strcpy(ip_str, p_fact->ip_str);
+        strcpy(ip_str, "192.168.4.1");
         rssi = p_fact->rssi;
         state = 3;
     }

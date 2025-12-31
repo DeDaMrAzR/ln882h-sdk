@@ -63,8 +63,8 @@ static void  colink_factory_test_scan_complete_cb(void * arg)
 
 static int8_t colink_factory_test_get_ap_rssi(char *ssid)
 {
-    int8_t scan_cnt = DEFAULT_SCAN_TIMES;
-    int8_t rssi = 0x7f;
+    int8_t scan_cnt = 6;
+    int8_t rssi = 0xff;
     wifi_sta_status_t sta_status = WIFI_STA_STATUS_STARTUP;
     wifi_scan_cfg_t   scan_cfg   = {0, WIFI_SCAN_TYPE_ACTIVE, 50};
     COLINK_FACTORY_TEST_DRIVER_ADAPTER *p_fact = get_colink_factory_test_handle();
@@ -343,6 +343,19 @@ static int colink_factory_check_enter(void)
 {
     COLINK_FACTORY_TEST_DRIVER_ADAPTER *p_fact = get_colink_factory_test_handle();
 
+#ifndef COLINK_DEVELOP_MODE
+        int has_devid = ln_kv_has_key((const char *)DEVICE_COLINK_ID);
+        int has_apikey = ln_kv_has_key((const char *)DEVICE_COLINK_APIKEY);
+        int has_model = ln_kv_has_key((const char *)DEVICE_COLINK_MODEL);
+        int has_uiid = ln_kv_has_key((const char *)DEVICE_COLINK_UIID);
+
+        //没有licence 直接进入工厂模式
+        if(!has_apikey || !has_devid || !has_model || !has_uiid) {
+            p_fact->init();
+            return 0;
+        }
+#endif
+
     for(int i=0;i<3;i++) {
         ln_at_printf("factory?\r\n");
         OS_MsDelay(20);
@@ -380,6 +393,11 @@ static void colink_factory_test_task(void *params)
 
     get_colink_wifi_handle()->init_sta();
 
+    p_fact->rssi = colink_factory_test_get_ap_rssi(g_fac_tst_ssid);
+    if(0xff != p_fact->rssi)
+        p_fact->ip_got = 1;
+
+#if 0
     while(1)
     {
         p_fact->rssi = colink_factory_test_get_ap_rssi(p_fact->ssid);
@@ -406,13 +424,17 @@ static void colink_factory_test_task(void *params)
     LOG(LOG_LVL_INFO, "connected test ap\r\n");
 
     p_fact->conn_time_count = 0;
-
+#endif
     while(1)
     {
         OS_Delay(1);
-        p_fact->ip_got = netdev_got_ip();
-        p_fact->conn_time_count++;
-        LOG(LOG_LVL_INFO, "factory test mode...\r\n");
+        //p_fact->ip_got = netdev_got_ip();
+        if(p_fact->ip_got) {
+            //wifi_sta_get_rssi(&p_fact->rssi);
+            p_fact->conn_time_count++;
+        }
+
+        LOG(LOG_LVL_INFO, "ip_got %d,rssi %d, conn count%d...\r\n", p_fact->ip_got, p_fact->rssi, p_fact->conn_time_count);
     }
 }
 

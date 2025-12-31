@@ -50,13 +50,12 @@ enum {
 
 
 static usr_stat_transf s_stateTran[] = {
-		{DEVICE_MODE_INVALID,		COLINK_EVENT_INIT,			DEVICE_MODE_INIT,			colink_init},
-		{DEVICE_MODE_INIT,			COLINK_EVENT_CHECK_ID,		DEVICE_MODE_GET_DEVICEID,	colink_check_id},
-		{DEVICE_MODE_GET_DEVICEID,	COLINK_EVENT_CHECK_FACTORY,	DEVICE_MODE_FACTORY,		colink_check_factory_mode},
-		{DEVICE_MODE_FACTORY,	    COLINK_EVENT_CHECK_PARA,	DEVICE_MODE_START,			colink_check_para},
-		{DEVICE_MODE_START,			COLINK_EVENT_NO_PARA,		DEVICE_MODE_SETTING,		colink_match_mode},
-		{DEVICE_MODE_START,			COLINK_EVENT_HAS_PARA,		DEVICE_MODE_WORK_NORMAL,	colink_connect_ap},
-		{DEVICE_MODE_SETTING,		COLINK_EVENT_CONNECT_AP,	DEVICE_MODE_WORK_NORMAL,	colink_connect_ap}
+    {DEVICE_MODE_INVALID,       COLINK_EVENT_INIT,          DEVICE_MODE_INIT,           colink_init},
+    {DEVICE_MODE_INIT,          COLINK_EVENT_CHECK_ID,      DEVICE_MODE_GET_DEVICEID,   colink_check_id},
+    {DEVICE_MODE_GET_DEVICEID,  COLINK_EVENT_CHECK_PARA,    DEVICE_MODE_START,          colink_check_para},
+    {DEVICE_MODE_START,         COLINK_EVENT_NO_PARA,       DEVICE_MODE_SETTING,        colink_match_mode},
+    {DEVICE_MODE_START,         COLINK_EVENT_HAS_PARA,      DEVICE_MODE_WORK_NORMAL,    colink_connect_ap},
+    {DEVICE_MODE_SETTING,       COLINK_EVENT_CONNECT_AP,    DEVICE_MODE_WORK_NORMAL,    colink_connect_ap}
 };
 
 static usr_fsm_t s_colinkFsm = {
@@ -273,42 +272,17 @@ static bool colink_get_id_info(void)
 
 static void colink_check_id(void *pDta)
 {
-#if 0
-	while (!colink_get_id_info())
-	{
-		OS_MsDelay(1000);
-		Log_i("wait for get colink id info ... ");
-	}
-#endif
-    COLINK_FACTORY_TEST_DRIVER_ADAPTER *p_fact =  get_colink_factory_test_handle();
+    COLINK_XCRYPT_DRIVER_ADAPTER *p_xcrypt = get_colink_xcrypt_handle();
 
-    p_fact->get_id_info = colink_get_id_info();
-    if(p_fact->get_id_info) {
-        COLINK_XCRYPT_DRIVER_ADAPTER *p_xcrypt = get_colink_xcrypt_handle();
-        memset(p_xcrypt->pKeyMd5, 0, AES_CBC_KEY_MD5_LENGTH);
-        p_xcrypt->md5(p_xcrypt->colinkApikey, p_xcrypt->pKeyMd5);
-    }
-    colink_start_fsm(get_colink_fsm(), COLINK_EVENT_CHECK_FACTORY, NULL);
-}
-
-static void colink_check_factory_mode(void *pDta)
-{
-    COLINK_FACTORY_TEST_DRIVER_ADAPTER *p_fact =  get_colink_factory_test_handle();
-
-    if(!p_fact->get_id_info)
+    while (!colink_get_id_info())
     {
-        p_fact->init();
-    }
-    else
-    {
-        p_fact->check_factory_enter();
+        OS_MsDelay(1000);
+        Log_i("wait for get colink id info ... ");
     }
 
-    Log_i("colink_check_factory_mode %d\n", p_fact->enable);
-    while (p_fact->enable)
-    {
-        OS_Delay(1);
-    }
+    memset(p_xcrypt->pKeyMd5, 0, AES_CBC_KEY_MD5_LENGTH);
+    p_xcrypt->md5(p_xcrypt->colinkApikey, p_xcrypt->pKeyMd5);
+
     colink_start_fsm(get_colink_fsm(), COLINK_EVENT_CHECK_PARA, NULL);
 }
 
