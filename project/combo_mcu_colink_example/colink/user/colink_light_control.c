@@ -3,7 +3,7 @@
 #include "utils/debug/ln_assert.h"
 #include "ln_misc.h"
 #include "ln_utils.h"
-#include "ln_kv.h"
+#include "ln_kv_api.h"
 #include "hal/hal_flash.h"
 #include "flash_partition_table.h"
 #include "ln_pwm.h"
@@ -506,10 +506,12 @@ static void colink_light_app_task_entry(void *params)
                     break;
 
                 case COLINK_LIGHT_MSG_PAIR_SUCCESS:
+                {
                     int startup_sta = COLINK_LIGHT_STARTUP_ON;
                     ln_kv_set((const char *)DEVICE_COLINK_LIGHT_STARTUP, (void *)(&startup_sta), sizeof(startup_sta));
                     coolkitLightSetWhiteMode(100, 0);
                     coolkitLightGetState(&light_state_p);
+                }
                     break;
 
                 case COLINK_LIGHT_MSG_WIFI_CONN:

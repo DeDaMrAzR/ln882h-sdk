@@ -278,7 +278,7 @@ static void colink_set_license_rcv_cbk(const char *lic, int len)
     memcpy(data_payload, lic, len);
     end = strstr(data_payload, "\r\n");
     if(end)
-        end = '\0';
+        *end = '\0';
     else
         data_payload[len] = '\0';
 
@@ -456,7 +456,7 @@ ln_at_err_t colink_at_get_wifi(const char *name)
     LN_UNUSED(name);
     COLINK_FACTORY_TEST_DRIVER_ADAPTER *p_fact = get_colink_factory_test_handle();
     char ip_str[16] = {0};
-    tcpip_ip_info_t  ip_info = {0};
+    //tcpip_ip_info_t  ip_info = {0};
     int8_t rssi = 127;
     int state = 1;
 

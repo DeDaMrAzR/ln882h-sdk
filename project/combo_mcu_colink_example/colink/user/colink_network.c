@@ -219,7 +219,8 @@ static void colinkProcessTask(void* pData)
 
     while(1)
     {
-        if(ret = colinkProcess())
+        ret = colinkProcess();
+        if(ret)
         {
             os_printf("colinkProcess ret=%d\r\n", ret);
         }

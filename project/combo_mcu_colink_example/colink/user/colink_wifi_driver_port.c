@@ -153,7 +153,6 @@ static void wifi_scan_complete_handle(void)
 
     wifi_manager_ap_list_update_enable(LN_TRUE);
 
-    EXIT_SCAN:
     //end send ble response
     wifi_manager_reg_event_callback(WIFI_MGR_EVENT_STA_SCAN_COMPLETE, NULL);
 

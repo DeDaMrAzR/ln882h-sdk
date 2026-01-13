@@ -115,6 +115,7 @@ uint16_t hal_flash_read_device_id(void);
 uint8_t  hal_flash_read_sr1(void);
 uint8_t  hal_flash_read_sr2(void);
 uint16_t hal_flash_read_status(void);
+void     hal_flash_read_unique_id(uint8_t *unique_id);
 void     hal_flash_program_erase_suspend(void);
 void     hal_flash_program_erase_resume(void);
 void     hal_flash_write_enable(void);

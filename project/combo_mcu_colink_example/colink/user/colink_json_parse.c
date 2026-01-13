@@ -9,6 +9,7 @@
 #include "colink_light_timer.h"
 #include "colink_lan.h"
 #include "app_rhythm.h"
+#include "ln_kv_api.h"
 
 
 typedef struct
@@ -257,7 +258,7 @@ static int colink_light_set_timers(cJSON *obj, char **rsp)
     cJSON *json_temp_p = NULL;
     uint8_t timer_num = 0;
     uint8_t i = 0;
-    LightState state;
+    //LightState state;
     colink_light_timer cfg_timer;
 
     if (!json_root)

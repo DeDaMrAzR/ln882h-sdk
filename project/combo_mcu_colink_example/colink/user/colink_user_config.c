@@ -10,6 +10,7 @@
 #include "json/cJSON.h"
 #include "colink_user_config.h"
 #include "colink_define.h"
+#include "colink_sysadapter.h"
 
 #define COLINK_USR_CFG_SIZE                   (4 * 1024)
 #define COLINK_USR_CFG_LEN                    (2048)
@@ -236,7 +237,7 @@ int colink_usr_cfg_init(void)
     memset(cfg, 0, COLINK_USR_CFG_LEN);
 
 #if (defined(FLASH_XIP) && (FLASH_XIP == 1))
-    hal_flash_read_by_cache(COLINK_USR_CFG_FLASH_ADDRESS, COLINK_USR_CFG_LEN, cfg);
+    hal_flash_read_by_cache(COLINK_USR_CFG_FLASH_ADDRESS, COLINK_USR_CFG_LEN, (uint8_t *)cfg);
 #else
     hal_flash_read(COLINK_USR_CFG_FLASH_ADDRESS, COLINK_USR_CFG_LEN, cfg);
 #endif

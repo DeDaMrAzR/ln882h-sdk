@@ -23,10 +23,12 @@ typedef enum
 
 #define DEVICE_CONFIG_START_SEC (0x37C)
 
+//#define COLINK_BLE_CTRL_EN              (1)
+
 
 #define COLINK_FW_VERSION               "1.3.0"
 #define COLINK_HW_VERSION               "1.0.0"
-#define COLINK_DEVELOP_MODE             (1)
+//#define COLINK_DEVELOP_MODE             (1)
 
 //my
 //#define COLINK_TEST_PID                 "100243eaf6"

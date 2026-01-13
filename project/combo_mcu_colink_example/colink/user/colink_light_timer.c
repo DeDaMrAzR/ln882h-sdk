@@ -3,7 +3,7 @@
 #include "utils/debug/ln_assert.h"
 #include "ln_misc.h"
 #include "ln_utils.h"
-#include "ln_kv.h"
+#include "ln_kv_api.h"
 #include "hal/hal_flash.h"
 #include "usr_ctrl.h"
 

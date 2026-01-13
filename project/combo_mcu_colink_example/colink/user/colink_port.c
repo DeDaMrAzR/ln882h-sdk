@@ -1,4 +1,5 @@
 #include "colink_port.h"
+#include "hal/hal_flash.h"
 
 #include "usr_app.h"
 #include "usr_ctrl.h"
@@ -23,7 +24,6 @@
 
 static void colink_init(void *pDta);
 static void colink_check_id(void *pDta);
-static void colink_check_factory_mode(void *pDta);
 static void colink_check_para(void *pDta);
 static void colink_match_mode(void *pDta);
 static void colink_connect_ap(void *pDta);
@@ -231,7 +231,7 @@ static bool colink_get_id_info(void)
 
             hal_flash_read_unique_id(colink_chip_id);
             for(int i=0;i<16;i++) {
-                sprintf(&p_xcrypt->colinkChipid[i*2], "%02x", colink_chip_id[i]);
+                sprintf((char *)(&p_xcrypt->colinkChipid[i*2]), "%02x", colink_chip_id[i]);
             }
             p_xcrypt->colinkChipid[32] = '\0';
             ln_kv_set((const char *)DEVICE_COLINK_CHIPID, (void *)(p_xcrypt->colinkChipid), COLINK_CHIPID_LEN);

@@ -39,7 +39,6 @@ typedef struct
 static void colink_ble_auth_response(uint8_t *pDta, uint16_t len);
 static void colink_ble_token_response(uint8_t *pDta, uint16_t len);
 static void colink_ble_scan_start(uint8_t *pDta, uint16_t len);
-static void colink_ble_scan_response(uint8_t *pDta, uint16_t len);
 static void colink_ble_scan_response_end(uint8_t *pDta, uint16_t len);
 static void colink_ble_connect_response(uint8_t *pDta, uint16_t len);
 static void colink_ble_connect_hidden_ap_response(uint8_t *pDta, uint16_t len);
@@ -51,7 +50,6 @@ static void colink_ble_server_info_response(uint8_t *pDta, uint16_t len);
 static void ln_ble_adapter_init(void);
 static void ln_ble_start(void);
 static void ln_ble_stop(void);
-static void ln_ble_refresh_handle(uint8_t conidx, uint16_t hdl);
 static int ln_ble_receive_colink_msg(const uint8_t*_src, int _len);
 static void ln_ble_send_colink_msg(const uint8_t _cmd, const uint8_t _len, const uint8_t *_dta, const uint32_t _dtaLen);
 
@@ -276,15 +274,6 @@ static void colink_ble_scan_start(uint8_t *pDta, uint16_t len)
     //show_hidden  scan_type  scan_time
     get_colink_wifi_handle()->scan_cfg(pDta);
     get_colink_wifi_handle()->scan();
-}
-
-static void colink_ble_scan_response(uint8_t *pDta, uint16_t len)
-{
-    COLINK_BLE_DRIVER_ADAPTER* p = get_colink_ble_handle();
-    uint8_t *pScanDta = pDta;
-
-    //send scan msg
-    p->send(COLINK_BLE_SCAN_RESP, *pScanDta + 10, pDta, *pScanDta + 10);
 }
 
 static void colink_ble_scan_response_end(uint8_t *pDta, uint16_t len)
