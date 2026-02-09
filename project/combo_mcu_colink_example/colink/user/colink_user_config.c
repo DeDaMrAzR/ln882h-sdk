@@ -209,6 +209,35 @@ uint8_t gpio_to_pin_num(gpio_config_t *pio_cfg)
 
     return port_num*10 + pin_num;
 }
+//提前初始化pio，防止继电器抖动
+static void colink_usr_pre_init(void)
+{
+    gpio_config_t *relay = g_colink_usr_cfg.relay;
+    gpio_config_t *led = &g_colink_usr_cfg.led;
+
+    LOG(LOG_LVL_INFO, "colink_usr_pre_init\r\n");
+
+    //1. led display io init
+    gpio_init_t_def gpio_init;
+    for(int i=0;i<g_colink_usr_cfg.relay_num;i++) {
+        memset(&gpio_init, 0, sizeof(gpio_init));
+        gpio_init.dir   = GPIO_OUTPUT;
+        gpio_init.speed = GPIO_NORMAL_SPEED;
+        gpio_init.mode  = GPIO_MODE_DIGITAL;
+        gpio_init.pull  = GPIO_PULL_DOWN;
+        gpio_init.pin   = relay[i].pin;
+        hal_gpio_init(relay[i].port, &gpio_init);
+        //hal_gpio_pin_set(plug_outlet_config_arr[i].port,plug_outlet_config_arr[i].pin);
+    }
+
+    memset(&gpio_init, 0, sizeof(gpio_init));
+    gpio_init.dir   = GPIO_OUTPUT;
+    gpio_init.speed = GPIO_NORMAL_SPEED;
+    gpio_init.mode  = GPIO_MODE_DIGITAL;
+    gpio_init.pull  = GPIO_PULL_UP;
+    gpio_init.pin   = led->pin;
+    hal_gpio_init(led->port, &gpio_init);
+}
 
 int colink_usr_cfg_init(void)
 {
@@ -219,6 +248,8 @@ int colink_usr_cfg_init(void)
     {
         return -1;
     }
+    cJSON_Hooks hooks = { pvPortMalloc, vPortFree };
+    cJSON_InitHooks(&hooks);
 
     memset(&g_colink_usr_cfg, 0, sizeof(g_colink_usr_cfg));
     memset(cfg, 0, COLINK_USR_CFG_LEN);
@@ -276,8 +307,12 @@ int colink_usr_cfg_init(void)
         }
     }
 
+    colink_usr_pre_init();
+
     OS_Free(cfg);
 
     return 0;
 }
+
+
 

@@ -60,7 +60,7 @@ static void usr_app_task_entry(void *params)
     Log_i("cJSON_Hooks init");
     cJSON_Hooks hooks = { pvPortMalloc, vPortFree };
     cJSON_InitHooks(&hooks);
-    colink_usr_cfg_init();
+    //colink_usr_cfg_init();
 
     OS_MsDelay(50);//需要等wifi先初始化完
     get_colink_mcu_handle()->init();
