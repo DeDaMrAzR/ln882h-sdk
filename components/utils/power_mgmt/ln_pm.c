@@ -99,7 +99,7 @@ __STATIC_INLINE void soc_ext_config(uint8_t ext_pin,uint8_t pin_mode)
 
 __STATIC_INLINE void soc_frozen_config()
 {
-    sysc_awo_lp_mode_awo_setf(1);
+    sysc_awo_lp_mode_awo_setf(0);
     sysc_awo_en_bod_setf(0);
     sysc_awo_o_cpu_lockup_rst_mask_setf(0);
     
