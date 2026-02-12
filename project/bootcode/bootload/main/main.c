@@ -12,6 +12,7 @@
 #include "ln_nvds.h"
 #include "ota_agent.h"
 
+
 typedef void (*jump_func_t)(uint32_t r0, uint32_t r1, uint32_t r2, uint32_t r3);
 extern uint32_t boot_header_info_init(void);
 
@@ -29,7 +30,10 @@ static void jump_to_application(uint32_t app_offset)
     //Prepare for jump
     {
         log_deinit();                 //clear log uart isr
-        hal_flash_quad_mode_enable(1);//Enable QSPI 4bit mode
+        if(QUAD_MODE == flash_cache_get_read_mode()){
+            hal_flash_quad_mode_enable(1);
+        }
+        //hal_flash_quad_mode_enable(1);//Enable QSPI 4bit mode
         flash_cache_init(0);          //Init Flash cache
     }
 
@@ -63,7 +67,7 @@ int main (int argc, char* argv[])
     log_init();
     hal_flash_init();
     
-    uint32_t flash_id = hal_flash_read_id();
+    hal_flash_switch_read_mode_by_id();
     
     flash_cache_disable();
 

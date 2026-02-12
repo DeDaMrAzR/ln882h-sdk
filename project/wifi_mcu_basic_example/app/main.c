@@ -14,12 +14,14 @@
 #include "ln_at.h"
 #include "ln_utils.h"
 #include "flash_partition_table.h"
+#include "hal/hal_flash.h"
 
 
 int main (int argc, char* argv[])
 {
     LN_UNUSED(argc);
     LN_UNUSED(argv);
+    hal_flash_switch_read_mode_by_id();
 
     //0. check reboot cause
     ln_chip_get_reboot_cause();

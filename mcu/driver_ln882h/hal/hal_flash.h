@@ -138,7 +138,7 @@ void     hal_flash_security_area_erase(uint32_t offset);
 uint8_t  hal_flash_security_area_program(uint32_t offset, uint32_t len, uint8_t * buf);
 void     hal_flash_security_area_read(uint32_t offset, uint32_t len, uint8_t * buf);
 
-
+void     hal_flash_switch_read_mode_by_id(void);
 
 #ifdef __cplusplus
 }

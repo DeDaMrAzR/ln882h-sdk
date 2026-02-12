@@ -57,7 +57,17 @@ typedef enum
     LEFT_JUSTIFIED               = 1,
 } cmd_addr_alignment_t;
 
+static flash_cache_read_mode_t flash_read_mode = QUAD_MODE;
 
+
+void  flash_cache_set_read_mode(flash_cache_read_mode_t mdoe)
+{
+    flash_read_mode = mdoe;
+}
+flash_cache_read_mode_t  flash_cache_get_read_mode()
+{
+    return flash_read_mode;
+}
 
 void flash_cache_init(uint32_t flash_base_addr)
 {
@@ -65,6 +75,7 @@ void flash_cache_init(uint32_t flash_base_addr)
     #define QSPI_BOTH_STANDARD_SPI_MODE     (0)
 
     #define FLASH_QUAD_READ_CMD             (0x6b)
+    #define FLASH_DUAL_READ_CMD             (0x3B)
     #define FLASH_STANDARD_READ_CMD         (0x03)
     #define CACHE_LINE_SIZE_IN_BYTES        (32)
 
@@ -72,7 +83,10 @@ void flash_cache_init(uint32_t flash_base_addr)
     qspi_sckdv_setf( 2 );
     qspi_rsd_setf(1);//QSPI_RxSampleDlySet(1);
 
-    qspi_ctrlr0_pack( QSPI_QUAD, DFS_32_32_BITS, 0, 0, 0, QSPI_RX_ONLY, CLK_INACTIVE_LOW, CLK_TOGGLE_IN_MIDDLE, QSPI_MOTOROLA);
+    if(flash_read_mode == QUAD_MODE)
+        qspi_ctrlr0_pack( QSPI_QUAD, DFS_32_32_BITS, 0, 0, 0, QSPI_RX_ONLY, CLK_INACTIVE_LOW, CLK_TOGGLE_IN_MIDDLE, QSPI_MOTOROLA);
+    else if(flash_read_mode == DUAL_MODE)
+        qspi_ctrlr0_pack( QSPI_DUAL, DFS_32_32_BITS, 0, 0, 0, QSPI_RX_ONLY, CLK_INACTIVE_LOW, CLK_TOGGLE_IN_MIDDLE, QSPI_MOTOROLA);
     qspi_ctrlr1_pack( (CACHE_LINE_SIZE_IN_BYTES / sizeof(uint32_t)) - 1 );
 
     qspi_spi_ctrlr0_pack( 8, QSPI_INSTRUCTION_LEN_8_BITS, 6, QSPI_BOTH_STANDARD_SPI_MODE );
@@ -83,7 +97,11 @@ void flash_cache_init(uint32_t flash_base_addr)
 
     cache_flash_base_addr_setf( flash_base_addr );
     cache_qspi_dr_addr_setf( (uint32_t)&(hwp_qspi->dr) );
-    cache_reg_flash_cmd_pack( 0, 2, RIGHT_JUSTIFIED, FLASH_LITTLE_ENDIAN, RIGHT_JUSTIFIED, FLASH_QUAD_READ_CMD );
+    if(flash_read_mode == QUAD_MODE)
+        cache_reg_flash_cmd_pack( 0, 2, RIGHT_JUSTIFIED, FLASH_LITTLE_ENDIAN, RIGHT_JUSTIFIED, FLASH_QUAD_READ_CMD );
+    else if(flash_read_mode == DUAL_MODE)
+        cache_reg_flash_cmd_pack( 0, 2, RIGHT_JUSTIFIED, FLASH_LITTLE_ENDIAN, RIGHT_JUSTIFIED, FLASH_DUAL_READ_CMD );
+    
     cache_cache_en_setf( CACHE_ENABLE );
     cache_flush_all_setf( 1 );
     cache_flush_en_setf( CACHE_FLUSH_ENABLE );

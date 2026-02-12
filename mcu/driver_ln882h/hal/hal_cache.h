@@ -22,11 +22,18 @@
 #include "reg_cache.h"
 #include "reg_qspi.h"
 
+typedef enum
+{
+    QUAD_MODE              = 0,
+    DUAL_MODE              = 1,
+} flash_cache_read_mode_t;
+
 void  flash_cache_init(uint32_t flash_base_addr);
 void  flash_cache_disable(void);
 void  flash_cache_flush(uint32_t low_addr,uint32_t high_addr);
 void  flash_cache_flush_all(void);
-
+void  flash_cache_set_read_mode(flash_cache_read_mode_t mdoe);
+flash_cache_read_mode_t  flash_cache_get_read_mode(void);
 #ifdef __cplusplus
 }
 #endif // __cplusplus

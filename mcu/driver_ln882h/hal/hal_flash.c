@@ -9,6 +9,7 @@
  * 
  */
 
+#include "hal/hal_cache.h"
 #include "hal/hal_flash.h"
 
 #if (defined(OS_TICK_COMPENSATE))
@@ -568,6 +569,37 @@ uint32_t hal_flash_read_id(void)
 
     value = (read_back[0] << 16) | (read_back[1] << 8) | (read_back[2]);
     return value;
+}
+
+void hal_flash_switch_read_mode_by_id(void)
+{
+    #define TH25D40HB_FLASH_ID_1  0xCD7013
+    #define TH25D40HB_FLASH_ID_2  0xCD7113
+    
+    uint8_t cmd;
+    uint8_t read_back[3];
+    uint32_t value = 0;
+
+    cmd = FLASH_READ_ID;
+    read_back[0] = 0; // Manufacturer ID
+    read_back[1] = 0; // Memory Type (device identification high 8 bit)
+    read_back[2] = 0; // Capacity    (device identification low 8 bit)
+
+#if (FLASH_XIP == 1)
+    GLOBAL_INT_DISABLE();
+    flash_cache_disable();
+#endif
+
+    hal_qspi_standard_read_byte(read_back, sizeof(read_back), &cmd, sizeof(cmd));
+    value = (read_back[0] << 16) | (read_back[1] << 8) | (read_back[2]);
+    
+    if(value == TH25D40HB_FLASH_ID_1 || value == TH25D40HB_FLASH_ID_2){
+        flash_cache_set_read_mode(DUAL_MODE);
+    }
+#if (FLASH_XIP == 1)
+    flash_cache_init(0);
+    GLOBAL_INT_RESTORE();
+#endif
 }
 
 /**
