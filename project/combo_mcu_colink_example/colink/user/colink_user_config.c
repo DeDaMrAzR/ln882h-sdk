@@ -162,19 +162,21 @@ int conlin_usr_cfg_parse(char *data)
     else if(0 == colinkStrcmp(dev_type->valuestring, "PS"))
     {
         sw = cJSON_GetObjectItem(json_root, "switch");
+        uint8_t arr_count = 0;
         g_colink_usr_cfg.type = COLINK_DEV_TYPE_PS;
         if(sw) {
-            switch_count = cJSON_GetArraySize(sw);
-            g_colink_usr_cfg.switch_num = switch_count;
-            LOG(LOG_LVL_INFO, "switch num %d\r\n" , switch_count);
-            for(int i=0;i<switch_count;i++) {
+            arr_count = cJSON_GetArraySize(sw);
+            g_colink_usr_cfg.switch_num = 0;
+            for(int i=0;i<arr_count;i++) {
                 item = cJSON_GetArrayItem(sw, i);
                 if (cJSON_IsString(item)) {
-                    if(str_to_iocfg(item->valuestring, &g_colink_usr_cfg.sw[i]))
-                        goto __exit;
+                    if(!str_to_iocfg(item->valuestring, &g_colink_usr_cfg.sw[i]))
+                        g_colink_usr_cfg.switch_num++;
+                        //goto __exit;
                 }
             }
         }
+        LOG(LOG_LVL_INFO, "switch num %d\r\n" , g_colink_usr_cfg.switch_num);
     }
     else
     {
