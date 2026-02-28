@@ -88,6 +88,21 @@ static int colink_plug_has_open(void)
     return has_open;
 }
 
+static int colink_plug_mutex_check(uint8_t ch)
+{
+    COLINK_PLUG_DRIVER_ADAPTER *p_plug_drv = colink_plug_get_info();
+
+    for(int i=0;i<MAX_PLUG_MUTEX_NUM;i++) {
+        for(int j=0;j<p_plug_drv->lock[i].num;j++) {
+            if(ch == p_plug_drv->lock[i].ch[j])
+                return i;
+        }
+    }
+
+    return -1;
+}
+
+
 static void colink_plug_pluse_tmr_cb(void *arg)
 {
     COLINK_PLUG_DRIVER_ADAPTER *p_plug_drv = colink_plug_get_info();
@@ -217,6 +232,37 @@ static void colink_plug_ctl_task_entry(void *params)
                         p_plug_drv->plug_trg_type =  0;
                         ln_mdns_update_plug();
                     }
+                }
+                    break;
+                case COLINK_PLUG_BUTTON_PRESS:
+                {
+                    uint8_t on_off_val[MAX_PLUG_OUTLET_NUM+2] = {0};
+                    uint8_t key_idx = ((uint8_t *)msg.msg)[0];
+                    //colink_usr_config *usr_cfg = get_colink_usr_cfg();
+                    int is_open = colink_plug_has_open();
+
+                    memset(on_off_val, 0, MAX_PLUG_OUTLET_NUM+2);
+
+                    //非总控按键
+                    if(key_idx) {
+                        uint8_t ch = key_idx-1;
+                        int ret = colink_plug_mutex_check(ch);
+                        on_off_val[ch+2] = !p_plug_drv->state[ch].on_off;
+                        if(ret >= 0) {
+                            for(int j=0;j<p_plug_drv->lock[ret].num;j++) {
+                                if(ch != p_plug_drv->lock[ret].ch[j])
+                                    on_off_val[p_plug_drv->lock[ret].ch[j]+2] = 0;
+                            }
+                        }
+                    } else {
+                        for(int i=0;i<p_plug_drv->max_outlet;i++) {
+                            if(is_open)
+                                on_off_val[i+2] = 0;
+                            else
+                                on_off_val[i+2] = 1;
+                        }
+                    }
+                    colink_plug_msg_send(COLINK_PLUG_MSG_ONOFF, on_off_val, MAX_PLUG_OUTLET_NUM+2);
                 }
                     break;
 

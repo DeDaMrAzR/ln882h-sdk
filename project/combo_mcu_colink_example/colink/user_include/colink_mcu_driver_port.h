@@ -32,6 +32,11 @@ enum {
     POWERON_SWITCH_ON,
 };
 
+enum {
+    COLINK_SW_TYPE_OFF = 0,
+    COLINK_SW_TYPE_ON,
+};
+
 typedef struct  {
     int led_online;
     int dst_mode; //夏令时模式
@@ -47,6 +52,24 @@ typedef struct  {
     uint8_t hold_tmr_count;
 } mcu_switch_sta_t;
 
+typedef struct  {
+    uint8_t state;
+    uint8_t active_level;
+    uint8_t debounce;
+
+    uint16_t hold_tmr;
+
+    //button key
+    uint16_t click_count;
+    uint16_t click_tmr;
+    gpio_config_t pio_cfg;
+} mcu_button_sta_t;
+
+typedef struct {
+    uint8_t swMode;
+    uint8_t swCtrlReverse;
+} mcu_sw_cfg_t;
+
 typedef struct
 {
     uint32_t timep;
@@ -55,13 +78,14 @@ typedef struct
     mcu_usr_config_t cfg;
     uint32_t dst_delay_query; //查询下一次夏令时的时间
     mcu_switch_sta_t switch_sta[MAX_PLUG_OUTLET_NUM];
-
-    //int net_led_sta;
+    mcu_button_sta_t button_sta[MAX_PLUG_OUTLET_NUM];
+    mcu_sw_cfg_t sw_cfg;
 
     int bl0937_verified;
 
-    int usr_led_en;
-    int usr_led_sta;
+    //int usr_led_en;
+    //int usr_led_sta;
+    uint8_t backlight_en;
 
     void (*init)(void);
     void (*key_gpio_init)(void);

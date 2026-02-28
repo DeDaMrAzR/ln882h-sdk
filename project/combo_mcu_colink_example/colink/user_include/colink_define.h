@@ -26,7 +26,7 @@ typedef enum
 
 #define COLINK_FW_VERSION               "2.1.0"
 #define COLINK_HW_VERSION               "1.0.0"
-//#define COLINK_DEVELOP_MODE             (1)
+#define COLINK_DEVELOP_MODE             (1)
 
 //mps #1
 //#define COLINK_TEST_PID                 "10026b37d3"
@@ -68,11 +68,11 @@ typedef enum
 
 
 //ps 4 outlet
-//#define COLINK_TEST_PID                 "10026b37ce"
-//#define COLINK_TEST_APIKEY              "6efab394-2113-4302-b065-70d4f9e02a65"
-//#define COLINK_TEST_CHIPID              "03020d845a875401"
-//#define COLINK_TEST_MODEL               "LN-882-PS"//Metered power strip
-//#define COLINK_TEST_UIID                (141)
+#define COLINK_TEST_PID                 "10026b37ce"
+#define COLINK_TEST_APIKEY              "6efab394-2113-4302-b065-70d4f9e02a65"
+#define COLINK_TEST_CHIPID              "03020d845a875401"
+#define COLINK_TEST_MODEL               "LN-882-PS"//Metered power strip
+#define COLINK_TEST_UIID                (141)
 
 #define SDK_VERSION		"git-a26d881cb35261b001ed86b1fec75731796e6933"
 
@@ -106,6 +106,9 @@ typedef enum
 #define DEVICE_COLINK_MENERGY_ALARM     ("kv_device_colink_energy_alarm")
 #define DEVICE_COLINK_BL_RATIO          ("kv_device_colink_bl_ratio")
 #define DEVICE_COLINK_REMOTE_CTL        ("kv_device_colink_remote_control")
+#define DEVICE_COLINK_PLUG_MUTEX        ("kv_device_colink_plug_mutex")
+#define DEVICE_COLINK_BACK_LIGHT        ("kv_device_colink_back_light")
+#define DEVICE_COLINK_SW_MODE           ("kv_device_colink_sw_mode")
 
 //#define DEVICE_COLINK_TIME_ZONE         ("kv_device_colink_time_zone")
 //#define DEVICE_COLINK_LED_ONLINE        ("kv_device_colink_led_Online")

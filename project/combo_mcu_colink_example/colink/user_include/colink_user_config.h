@@ -56,7 +56,14 @@ enum {
 enum {
     COLINK_DEV_TYPE_UNKNOWN = 0,
     COLINK_DEV_TYPE_MPS,
-    COLINK_DEV_TYPE_PS
+    COLINK_DEV_TYPE_PS,
+    COLINK_DEV_TYPE_SW_ONOFF,
+    COLINK_DEV_TYPE_GW,
+};
+
+enum {
+    COLINK_KEY_TYPE_SW = 0,
+    COLINK_KEY_TYPE_BTN,
 };
 
 typedef struct {
@@ -68,9 +75,12 @@ typedef struct colink_usr_config_t {
     uint8_t type;
     uint8_t has;
     uint8_t switch_num;
+    uint8_t btn_type;
     uint8_t relay_num;
+    uint8_t backlight_en;
     gpio_config_t key;
     gpio_config_t led;
+    gpio_config_t backlight;
     gpio_config_t mps[COLINK_MPS_PIN_MAX];
     gpio_config_t sw[MAX_PLUG_OUTLET_NUM];
     gpio_config_t relay[MAX_PLUG_OUTLET_NUM];

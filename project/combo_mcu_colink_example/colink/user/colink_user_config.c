@@ -97,6 +97,8 @@ int conlin_usr_cfg_parse(char *data)
     cJSON *cf = NULL;
     cJSON *relay = NULL;
     cJSON *sw = NULL;
+    cJSON *btn_type = NULL;
+    cJSON *backlight = NULL;
     int relay_count = 0;
     int switch_count = 0;
     cJSON *item = NULL;
@@ -177,6 +179,34 @@ int conlin_usr_cfg_parse(char *data)
             }
         }
         LOG(LOG_LVL_INFO, "switch num %d\r\n" , g_colink_usr_cfg.switch_num);
+    }
+    else if(0 == colinkStrcmp(dev_type->valuestring, "SW_ONOFF"))
+    {
+        sw = cJSON_GetObjectItem(json_root, "switch");
+        btn_type = cJSON_GetObjectItem(json_root, "btn_type");
+        backlight = cJSON_GetObjectItem(json_root, "backlight");
+        uint8_t arr_count = 0;
+        g_colink_usr_cfg.type = COLINK_DEV_TYPE_SW_ONOFF;
+        if(!colinkStrcmp(dev_type->valuestring, "sw"))
+            g_colink_usr_cfg.btn_type = COLINK_KEY_TYPE_SW;
+        else if(!colinkStrcmp(dev_type->valuestring, "btn"))
+            g_colink_usr_cfg.btn_type = COLINK_KEY_TYPE_BTN;
+        LOG(LOG_LVL_INFO, "btn_type %d\r\n" , g_colink_usr_cfg.btn_type);
+        if(sw) {
+            arr_count = cJSON_GetArraySize(sw);
+            g_colink_usr_cfg.switch_num = 0;
+            for(int i=0;i<arr_count;i++) {
+                item = cJSON_GetArrayItem(sw, i);
+                if (cJSON_IsString(item)) {
+                    if(!str_to_iocfg(item->valuestring, &g_colink_usr_cfg.sw[i]))
+                        g_colink_usr_cfg.switch_num++;
+                        //goto __exit;
+                }
+            }
+        }
+        if(backlight && !str_to_iocfg(backlight->valuestring, &g_colink_usr_cfg.backlight))
+            g_colink_usr_cfg.backlight_en = 1;
+        LOG(LOG_LVL_INFO, "switch num %d,backlight_en %d\r\n" , g_colink_usr_cfg.switch_num, g_colink_usr_cfg.backlight_en);
     }
     else
     {

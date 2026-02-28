@@ -218,16 +218,26 @@ void colink_light_msg_send(uint16_t msg_id, void *msg, uint16_t length)
 
 static int colink_light_pio_init(void)
 {
-    gpio_config_t *led = &get_colink_usr_cfg()->led;
+    colink_usr_config *usr_cfg = get_colink_usr_cfg();
 
     gpio_init_t_def B3Config;
     B3Config.dir = GPIO_OUTPUT;
     B3Config.speed = GPIO_HIGH_SPEED;
     B3Config.mode  = GPIO_MODE_DIGITAL;
     B3Config.pull  = GPIO_PULL_UP;
-    B3Config.pin   = led->pin;
-    hal_gpio_init(led->port, &B3Config);
+    B3Config.pin   = usr_cfg->led.pin;
+    hal_gpio_init(usr_cfg->led.port, &B3Config);
 
+
+    if(usr_cfg->backlight_en) {
+        gpio_init_t_def B3Config;
+        B3Config.dir = GPIO_OUTPUT;
+        B3Config.speed = GPIO_HIGH_SPEED;
+        B3Config.mode  = GPIO_MODE_DIGITAL;
+        B3Config.pull  = GPIO_PULL_UP;
+        B3Config.pin   = usr_cfg->backlight.pin;
+        hal_gpio_init(usr_cfg->backlight.port, &B3Config);
+    }
     //hal_gpio_pin_set(port, COLINK_NET_LED_PIN);
 }
 
@@ -238,6 +248,21 @@ int colink_light_set_mode(uint8_t mode)
     Log_i("led mode: %d", mode);
 
     g_led_mode_state = mode;
+
+    return 0;
+}
+
+int colink_light_set_backlight(uint8_t on_off)
+{
+    colink_usr_config *usr_cfg = get_colink_usr_cfg();
+
+    if(usr_cfg->backlight_en)
+        return -1;
+    Log_i("backlight: %d", on_off);
+    if(!on_off)
+        hal_gpio_pin_set(usr_cfg->backlight.port, usr_cfg->backlight.port);
+    else
+        hal_gpio_pin_reset(usr_cfg->backlight.port, usr_cfg->backlight.port);
 
     return 0;
 }

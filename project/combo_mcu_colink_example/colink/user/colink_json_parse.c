@@ -52,7 +52,9 @@ static int colink_plug_set_ssid(cJSON *obj, char **rsp);
 static int colink_plug_set_TZ(cJSON *obj, char **rsp);
 static int colink_plug_set_learnMode(cJSON *obj, char **rsp);
 static int colink_plug_set_remoteCtrlList(cJSON *obj, char **rsp);
-
+static int colink_plug_set_swMode(cJSON *obj, char **rsp);
+static int colink_plug_set_backlight(cJSON *obj, char **rsp);
+static int colink_plug_set_locks(cJSON *obj, char **rsp);
 
 static int colink_plug_pkt_switches(char **data);
 static int colink_plug_pkt_configure(char **data);
@@ -89,6 +91,9 @@ colink_item_parse_entry_t colink_plug_cmd_map[] = {
     COLINK_LIGHT_SET_ENTRY(TZ),
     COLINK_LIGHT_SET_ENTRY(learnMode),
     COLINK_LIGHT_SET_ENTRY(remoteCtrlList),
+    COLINK_LIGHT_SET_ENTRY(swMode),
+    COLINK_LIGHT_SET_ENTRY(backlight),
+    COLINK_LIGHT_SET_ENTRY(locks),
 };
 
 colink_item_pkt_entry_t colink_plug_pkt_map[] = {
@@ -133,7 +138,7 @@ static void colink_plug_parse_swtiches(cJSON *switches, uint8_t *on_off)
         p_switch = cJSON_GetObjectItem(dev_item, "switch");
 
         outlet = cJSON_GetObjectItem(dev_item, "outlet");
-        Log_i("outlet %d, switch %s", outlet->valueint, p_switch->valuestring);
+        //Log_i("outlet %d, switch %s", outlet->valueint, p_switch->valuestring);
 
         outlet_idx = outlet->valueint;
         if(outlet_idx < MAX_PLUG_OUTLET_NUM)
@@ -172,7 +177,7 @@ static int colink_plug_set_switches(cJSON *obj, char **rsp)
         colink_plug_msg_send(COLINK_PLUG_MSG_ONOFF, on_off_val, sizeof(on_off_val));
         //ln_kv_set((const char *)DEVICE_COLINK_PLUG_STATUS, (void *)sta, sizeof(usrPlugState)*MAX_PLUG_OUTLET_NUM);
     }
-    colink_plug_pkt_common(rsp);
+    //colink_plug_pkt_common(rsp);
 
     return 0;
 }
@@ -219,7 +224,7 @@ static int colink_plug_set_configure(cJSON *obj, char **rsp)
         }
         ln_kv_set((const char *)DEVICE_COLINK_PLUG_STATUS, (void *)sta, sizeof(usrPlugState)*MAX_PLUG_OUTLET_NUM);
     }
-    colink_plug_pkt_common(rsp);
+    //colink_plug_pkt_common(rsp);
 
     return 0;
 }
@@ -334,7 +339,7 @@ static int colink_plug_set_timers(cJSON *obj, char **rsp)
     }
 
     colink_light_tmr_save();
-    colink_plug_pkt_common(rsp);
+    //colink_plug_pkt_common(rsp);
 
     return 0;
 }
@@ -396,7 +401,7 @@ static int colink_plug_set_alarmType(cJSON *obj, char **rsp)
     }
 
     ln_kv_set((const char *)DEVICE_COLINK_MENERGY_ALARM, (void *)plug_alarm, sizeof(colink_energy_alarm_t));
-    colink_plug_pkt_common(rsp);
+    //colink_plug_pkt_common(rsp);
 
     return 0;
 }
@@ -503,7 +508,7 @@ static int colink_plug_set_pulses(cJSON *obj, char **rsp)
         }
         ln_kv_set((const char *)DEVICE_COLINK_PLUG_STATUS, (void *)sta, sizeof(usrPlugState)*MAX_PLUG_OUTLET_NUM);
     }
-    colink_plug_pkt_common(rsp);
+    //colink_plug_pkt_common(rsp);
 
     return 0;
 }
@@ -570,7 +575,7 @@ static int colink_plug_set_oneKwh(cJSON *obj, char **rsp)
 
     if(!is_get) {
         colink_energy_msg_send(COLINK_ENERGY_MSG_STORE_FORCE, NULL, 0);
-        colink_plug_pkt_common(rsp);
+        //colink_plug_pkt_common(rsp);
     } else {
         colink_plug_pkt_oneKwh(rsp);
     }
@@ -633,7 +638,7 @@ static int colink_plug_set_timeZone(cJSON *obj, char **rsp)
 
     Log_i("time_zone %f", get_colink_mcu_handle()->cfg.time_zone);
 
-    colink_plug_pkt_common(rsp);
+    //colink_plug_pkt_common(rsp);
 
     return 0;
 }
@@ -660,7 +665,7 @@ static int colink_plug_set_ssid(cJSON *obj, char **rsp)
     colink_lan_msg_send(COLINK_LAN_MSG_WIFI_CHANGE, 0, NULL);
     Log_i("ssid=%s,pwd=%s\r\n",p_lan->ssid,p_lan->wifi_pwd);
 
-    colink_plug_pkt_common(rsp);
+    //colink_plug_pkt_common(rsp);
 
     return 0;
 }
@@ -774,6 +779,109 @@ static int colink_plug_set_remoteCtrlList(cJSON *obj, char **rsp)
     ln_kv_set((const char *)DEVICE_COLINK_REMOTE_CTL, (void *)p_remote_drv->remote, sizeof(remote_dev_t)*COLINK_REMOTE_DEV_MAX);
 
 }
+
+static int colink_plug_set_swMode(cJSON *obj, char **rsp)
+{
+    cJSON *swMode = NULL;
+    cJSON *swCtrlReverse = NULL;
+    uint8_t remote_dev_num = 0;
+    //COLINK_PLUG_DRIVER_ADAPTER *pPlugDrv = colink_plug_get_info();
+    COLINK_MCU_DRIVER_ADAPTER *p_mcu_drv = get_colink_mcu_handle();
+
+    if (!obj)
+    {
+        Log_e("parse json failed\r\n");
+        return -1;
+    }
+
+    swMode = cJSON_GetObjectItem(obj, "swMode");
+    swCtrlReverse = cJSON_GetObjectItem(obj, "swCtrlReverse");
+    if(swMode && swCtrlReverse) {
+        p_mcu_drv->sw_cfg.swMode = swMode->valueint;
+        if(!colinkStrcmp(swCtrlReverse->valuestring, "off"))
+            p_mcu_drv->sw_cfg.swCtrlReverse = COLINK_SW_TYPE_OFF;
+        else if(!colinkStrcmp(swCtrlReverse->valuestring, "on"))
+            p_mcu_drv->sw_cfg.swCtrlReverse = COLINK_SW_TYPE_ON;
+        ln_kv_set((const char *)DEVICE_COLINK_SW_MODE, (void *)&p_mcu_drv->sw_cfg, sizeof(mcu_sw_cfg_t));
+    }
+    //colink_plug_pkt_common(rsp);
+}
+
+static int colink_plug_set_backlight(cJSON *obj, char **rsp)
+{
+    cJSON *backlight = NULL;
+    COLINK_MCU_DRIVER_ADAPTER *mcu_drv =  get_colink_mcu_handle();
+
+    if (!obj)
+    {
+        Log_e("parse json failed\r\n");
+        return -1;
+    }
+
+    backlight = cJSON_GetObjectItem(obj, "backlight");
+
+    if(backlight) {
+        if(!colinkStrcmp(backlight->valuestring, "off"))
+            mcu_drv->backlight_en = 0;
+        else if(!colinkStrcmp(backlight->valuestring, "on"))
+            mcu_drv->backlight_en = 1;
+        colink_light_set_backlight(mcu_drv->backlight_en);
+        ln_kv_set((const char *)DEVICE_COLINK_BACK_LIGHT, (void *)&mcu_drv->backlight_en, sizeof(uint8_t));
+    }
+
+    //colink_plug_pkt_common(rsp);
+}
+
+static int colink_plug_set_locks(cJSON *obj, char **rsp)
+{
+    cJSON *locks = NULL;
+    usrPlugState *sta = colink_plug_get_info()->state;
+    COLINK_PLUG_DRIVER_ADAPTER *pPlugDrv = colink_plug_get_info();
+
+    if (!obj)
+    {
+        Log_e("parse json failed\r\n");
+        return -1;
+    }
+    locks = cJSON_GetObjectItem(obj, "locks");
+
+    if(locks)
+    {
+        uint8_t locks_num = 0;
+        cJSON *lock_item = NULL;
+        cJSON *outlets = NULL;
+        cJSON *enabled = NULL;
+
+        locks_num = cJSON_GetArraySize(locks);
+        for (int i = 0; i < locks_num; i++)
+        {
+            uint8_t outlet_idx = 0;
+            lock_item = cJSON_GetArrayItem(locks, i);
+            uint8_t outlets_num = 0;
+
+            outlets = cJSON_GetObjectItem(lock_item, "outlets");
+            enabled = cJSON_GetObjectItem(lock_item, "enabled");
+
+            if(!lock_item || !outlets || !enabled)
+                continue;
+
+            outlets_num = cJSON_GetArraySize(outlets);
+            pPlugDrv->lock[i].num = outlets_num;
+            for (int j = 0; j < outlets_num; j++)
+            {
+                cJSON * outlets_item = cJSON_GetArrayItem(outlets, j);
+                pPlugDrv->lock[i].ch[j] = outlets_item->valueint;
+            }
+            if(!enabled->valueint)
+                pPlugDrv->lock[i].num = 0;
+        }
+        ln_kv_set((const char *)DEVICE_COLINK_PLUG_MUTEX, (void *)sta, sizeof(usrPlugMutex)*MAX_PLUG_MUTEX_NUM);
+    }
+    //colink_plug_pkt_common(rsp);
+
+    return 0;
+}
+
 
 /*-------------------------------------------------------------*/
 int colink_plug_pkt_switches(char **data)
@@ -1369,7 +1477,7 @@ int colink_cmd_json_parse(char *data, char *seq, uint8_t type)
         {
             Log_i("item [%s] handle", colink_plug_cmd_map[i].item);
             colink_plug_cmd_map[i].func_entry(json_root, &rsp);
-            break;
+            //break;
         }
     }
 
@@ -1377,8 +1485,10 @@ int colink_cmd_json_parse(char *data, char *seq, uint8_t type)
 
     Log_i("type %d, rsp %p", type, rsp);
 
-    if(rsp && COLINK_APP_CMD_NET_UPDATE == type)
+    if(COLINK_APP_CMD_NET_UPDATE == type)
     {
+        if(!rsp)
+            colink_plug_pkt_common(&rsp);
         colinkSendResponse(rsp);
     }
     if(rsp && COLINK_APP_CMD_NET_PWR_GET == type) {

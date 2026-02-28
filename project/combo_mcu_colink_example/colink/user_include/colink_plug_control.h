@@ -7,11 +7,19 @@
 #include "colink_user_config.h"
 
 
+#define MAX_PLUG_MUTEX_NUM          (2)
+
+enum {
+    PLUG_ALARM_MASK_PV = 1ul << 0,
+    PLUG_ALARM_MASK_VV = 1ul << 1,
+    PLUG_ALARM_MASK_CV = 1ul << 2,
+};
 
 enum {
     COLINK_PLUG_MSG_ONOFF = 0,
     COLINK_PLUG_MSG_ALARM,
     COLINK_PLUG_MSG_UPD_DST,
+    COLINK_PLUG_BUTTON_PRESS,
     COLINK_PLUG_MSG_MAX,
 };
 
@@ -51,11 +59,10 @@ typedef struct {
     uint32_t pluse_start;
 } usrPlugState;
 
-enum {
-    PLUG_ALARM_MASK_PV = 1ul << 0,
-    PLUG_ALARM_MASK_VV = 1ul << 1,
-    PLUG_ALARM_MASK_CV = 1ul << 2,
-};
+typedef struct {
+    uint8_t num;
+    uint8_t ch[MAX_PLUG_OUTLET_NUM];
+} usrPlugMutex;
 
 typedef struct {
     OS_Thread_t thread;
@@ -65,6 +72,7 @@ typedef struct {
 
     uint8_t max_outlet;
     uint16_t plug_trg_type;
+    usrPlugMutex lock[MAX_PLUG_MUTEX_NUM];
     usrPlugState state[MAX_PLUG_OUTLET_NUM];
 
     int (*plug_has_open)(void);
