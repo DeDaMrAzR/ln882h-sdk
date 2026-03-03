@@ -3,7 +3,7 @@
 #include "utils/debug/ln_assert.h"
 #include "ln_misc.h"
 #include "ln_utils.h"
-#include "ln_kv.h"
+#include "ln_kv_api.h"
 #include "hal/hal_flash.h"
 #include "flash_partition_table.h"
 
@@ -97,10 +97,8 @@ int conlin_usr_cfg_parse(char *data)
     cJSON *cf = NULL;
     cJSON *relay = NULL;
     cJSON *sw = NULL;
-    cJSON *btn_type = NULL;
     cJSON *backlight = NULL;
     int relay_count = 0;
-    int switch_count = 0;
     cJSON *item = NULL;
 
     json_root = cJSON_Parse(data);
@@ -123,13 +121,23 @@ int conlin_usr_cfg_parse(char *data)
     if(key) {
         LOG(LOG_LVL_INFO, "key val %s\r\n" , key->valuestring);
         if(str_to_iocfg(key->valuestring, &g_colink_usr_cfg.key))
-            goto __exit;
+            g_colink_usr_cfg.key_en = 0;
+        else
+            g_colink_usr_cfg.key_en = 1;
     }
 
     if(led) {
+        cJSON *led_mode = NULL;
         LOG(LOG_LVL_INFO, "led val %s\r\n" , led->valuestring);
         if(str_to_iocfg(led->valuestring, &g_colink_usr_cfg.led))
-            goto __exit;
+                g_colink_usr_cfg.led_en = 0;
+            else
+                g_colink_usr_cfg.led_en = 1;
+
+        led_mode = cJSON_GetObjectItem(json_root, "led_mode");
+        if(led_mode)
+            g_colink_usr_cfg.led_mode = led_mode->valueint;
+        LOG(LOG_LVL_INFO, "led mode %d\r\n" , g_colink_usr_cfg.led_mode);
     }
 
     if(relay) {
@@ -182,15 +190,19 @@ int conlin_usr_cfg_parse(char *data)
     }
     else if(0 == colinkStrcmp(dev_type->valuestring, "SW_ONOFF"))
     {
+        cJSON *sw_type = NULL;
         sw = cJSON_GetObjectItem(json_root, "switch");
-        btn_type = cJSON_GetObjectItem(json_root, "btn_type");
+        sw_type = cJSON_GetObjectItem(json_root, "sw_type");
         backlight = cJSON_GetObjectItem(json_root, "backlight");
         uint8_t arr_count = 0;
         g_colink_usr_cfg.type = COLINK_DEV_TYPE_SW_ONOFF;
-        if(!colinkStrcmp(dev_type->valuestring, "sw"))
-            g_colink_usr_cfg.btn_type = COLINK_KEY_TYPE_SW;
-        else if(!colinkStrcmp(dev_type->valuestring, "btn"))
-            g_colink_usr_cfg.btn_type = COLINK_KEY_TYPE_BTN;
+        if(sw_type) {
+            g_colink_usr_cfg.btn_type = sw_type->valueint;
+            /*if(!colinkStrcmp(btn_type->valuestring, "sw"))
+                g_colink_usr_cfg.btn_type = COLINK_KEY_TYPE_SW;
+            else if(!colinkStrcmp(btn_type->valuestring, "btn"))
+                g_colink_usr_cfg.btn_type = COLINK_KEY_TYPE_BTN;*/
+        }
         LOG(LOG_LVL_INFO, "btn_type %d\r\n" , g_colink_usr_cfg.btn_type);
         if(sw) {
             arr_count = cJSON_GetArraySize(sw);
@@ -214,7 +226,7 @@ int conlin_usr_cfg_parse(char *data)
         goto __exit;
     }
 
-    g_colink_usr_cfg.has = 1;
+    //g_colink_usr_cfg.has = 1;
 
     ret = 0;
 __exit:

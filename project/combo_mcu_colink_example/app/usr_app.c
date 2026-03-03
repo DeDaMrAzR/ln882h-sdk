@@ -32,6 +32,7 @@
 #include "colink_xcrypt_driver_port.h"
 #include "colink_mcu_driver_port.h"
 #include "colink_light_control.h"
+#include "colink_remote_control.h"
 #include "colink_light_timer.h"
 #include "colink_energy.h"
 #include "colink_factory_test.h"

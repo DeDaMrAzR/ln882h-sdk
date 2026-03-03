@@ -66,6 +66,12 @@ enum {
     COLINK_KEY_TYPE_BTN,
 };
 
+enum {
+    COLINK_LED_MODE_MUX = 0,
+    COLINK_LED_MODE_OFF,
+    COLINK_LED_MODE_ON
+};
+
 typedef struct {
     uint32_t    port;
     gpio_pin_t  pin;
@@ -73,11 +79,17 @@ typedef struct {
 
 typedef struct colink_usr_config_t {
     uint8_t type;
-    uint8_t has;
+    //uint8_t has;
+    uint8_t key_en;
+    uint8_t led_en;
+    uint8_t led_mode;
+    uint8_t backlight_en;
+
     uint8_t switch_num;
     uint8_t btn_type;
+
     uint8_t relay_num;
-    uint8_t backlight_en;
+
     gpio_config_t key;
     gpio_config_t led;
     gpio_config_t backlight;

@@ -5,7 +5,7 @@
 
 #include "colink_json_parse.h"
 #include "colink_sysadapter.h"
-//#include "coolkit_light.h"
+#include "colink_light_control.h"
 #include "colink_light_timer.h"
 #include "colink_lan.h"
 #include "colink_plug_control.h"
@@ -547,8 +547,8 @@ static uint32_t colink_timestr_to_timestamp(char *time)
 static int colink_plug_set_oneKwh(cJSON *obj, char **rsp)
 {
     cJSON *oneKwh = NULL;
-    cJSON *start = NULL;
-    cJSON *end = NULL;
+    //cJSON *start = NULL;
+    //cJSON *end = NULL;
     colink_energy_env_t *energy_env = get_colink_energy_handle();
     bool is_get = false;
 
@@ -559,12 +559,12 @@ static int colink_plug_set_oneKwh(cJSON *obj, char **rsp)
     }
     oneKwh = cJSON_GetObjectItem(obj, "oneKwh");
     if(!colinkStrcmp(oneKwh->valuestring, "start")) {
-        start = cJSON_GetObjectItem(obj, "startTime");
+        //start = cJSON_GetObjectItem(obj, "startTime");
         energy_env->record_en = 1;
         energy_env->record_energy = 0;
         //energy_env->record_start_time =  colink_timestr_to_timestamp(start->valuestring);
     } else if(!colinkStrcmp(oneKwh->valuestring, "stop")){
-        end = cJSON_GetObjectItem(obj, "endTime");
+        //end = cJSON_GetObjectItem(obj, "endTime");
         energy_env->record_en = 0;
         energy_env->record_energy = 0;
         //energy_env->record_start_time = 0;
@@ -778,13 +778,14 @@ static int colink_plug_set_remoteCtrlList(cJSON *obj, char **rsp)
     p_remote_drv->remote_dev_num = remote_dev_num;
     ln_kv_set((const char *)DEVICE_COLINK_REMOTE_CTL, (void *)p_remote_drv->remote, sizeof(remote_dev_t)*COLINK_REMOTE_DEV_MAX);
 
+    return 0;
 }
 
 static int colink_plug_set_swMode(cJSON *obj, char **rsp)
 {
     cJSON *swMode = NULL;
     cJSON *swCtrlReverse = NULL;
-    uint8_t remote_dev_num = 0;
+    //uint8_t remote_dev_num = 0;
     //COLINK_PLUG_DRIVER_ADAPTER *pPlugDrv = colink_plug_get_info();
     COLINK_MCU_DRIVER_ADAPTER *p_mcu_drv = get_colink_mcu_handle();
 
@@ -805,6 +806,8 @@ static int colink_plug_set_swMode(cJSON *obj, char **rsp)
         ln_kv_set((const char *)DEVICE_COLINK_SW_MODE, (void *)&p_mcu_drv->sw_cfg, sizeof(mcu_sw_cfg_t));
     }
     //colink_plug_pkt_common(rsp);
+
+    return 0;
 }
 
 static int colink_plug_set_backlight(cJSON *obj, char **rsp)
@@ -830,6 +833,7 @@ static int colink_plug_set_backlight(cJSON *obj, char **rsp)
     }
 
     //colink_plug_pkt_common(rsp);
+    return 0;
 }
 
 static int colink_plug_set_locks(cJSON *obj, char **rsp)
@@ -855,7 +859,7 @@ static int colink_plug_set_locks(cJSON *obj, char **rsp)
         locks_num = cJSON_GetArraySize(locks);
         for (int i = 0; i < locks_num; i++)
         {
-            uint8_t outlet_idx = 0;
+            //uint8_t outlet_idx = 0;
             lock_item = cJSON_GetArrayItem(locks, i);
             uint8_t outlets_num = 0;
 
@@ -965,7 +969,7 @@ int colink_plug_pkt_configure(char **data)
 static int colink_plug_pkt_alarmType(char **data)
 {
     cJSON *root = NULL;
-    cJSON *type = NULL;
+    //cJSON *type = NULL;
     colink_energy_env_t *p_energy_drv = get_colink_energy_handle();
 
     root = cJSON_CreateObject();
@@ -988,7 +992,7 @@ static int colink_plug_pkt_alarmType(char **data)
 static int colink_plug_pkt_sledOnline(char **data)
 {
     cJSON *root = NULL;
-    cJSON *sledOnline = NULL;
+    //cJSON *sledOnline = NULL;
     COLINK_MCU_DRIVER_ADAPTER *p_mcu_drv = get_colink_mcu_handle();
 
     root = cJSON_CreateObject();
@@ -1089,7 +1093,7 @@ static int colink_plug_pkt_pulses(char **data)
 static int colink_plug_pkt_oneKwh(char **data)
 {
     cJSON *root = NULL;
-    cJSON *oneKwh = NULL;
+    //cJSON *oneKwh = NULL;
     colink_energy_env_t *energy_env = get_colink_energy_handle();
     char oneKwhVal[10] = {0};
 
@@ -1123,7 +1127,7 @@ static int colink_plug_pkt_oneKwh(char **data)
 static int colink_plug_pkt_hundredDaysKwh(char **data)
 {
     cJSON *root = NULL;
-    cJSON *Kwh = NULL;
+    //cJSON *Kwh = NULL;
     char *Kwh_str = NULL;
 
     root = cJSON_CreateObject();
@@ -1160,7 +1164,7 @@ static int colink_plug_pkt_hundredDaysKwh(char **data)
 static int colink_plug_pkt_h186DaysKwh(char **data)
 {
     cJSON *root = NULL;
-    cJSON *Kwh = NULL;
+    //cJSON *Kwh = NULL;
     char *Kwh_str = NULL;
 
     root = cJSON_CreateObject();
@@ -1372,7 +1376,7 @@ static int colink_plug_pkt_mdns(char **data)
     cJSON *switches = NULL;
     cJSON *pulses = NULL;
     cJSON *configure = NULL;
-    char *val_str = NULL;
+    //char *val_str = NULL;
     COLINK_MCU_DRIVER_ADAPTER *pMcu =  get_colink_mcu_handle();
     COLINK_WIFI_DRIVER_ADAPTER *pWifi = get_colink_wifi_handle();
     colink_energy_env_t *pMerengy = get_colink_energy_handle();
@@ -1448,6 +1452,34 @@ static int colink_plug_pkt_mdns(char **data)
         cJSON_AddNumberToObject(root, "dayWorkTime", pMerengy->day_work_time/60);
     }
 
+    if(COLINK_DEV_TYPE_SW_ONOFF == get_colink_usr_cfg()->type) {
+        cJSON *locks = cJSON_CreateArray();
+
+        if(pMcu->backlight_en)
+            cJSON_AddStringToObject(root, "backlight", "on");
+        else
+            cJSON_AddStringToObject(root, "backlight", "off");
+
+        for(int i=0;i<MAX_PLUG_MUTEX_NUM;i++) {
+            if(pPlug->lock[i].num) {
+                cJSON *locks_item = cJSON_CreateObject();
+                cJSON *outlets_arr = cJSON_CreateArray();
+                for(int j=0;j<pPlug->lock[i].num;j++){
+                    cJSON_AddItemToArray(outlets_arr, cJSON_CreateNumber(pPlug->lock[i].ch[j]));
+                }
+                cJSON_AddItemToObject(locks_item, "outlets", outlets_arr);
+                cJSON_AddItemToArray(locks, locks_item);
+                cJSON_AddNumberToObject(locks, "enabled", 1);
+            }
+        }
+        cJSON_AddItemToObject(root, "locks", locks);
+
+        cJSON_AddNumberToObject(root, "swMode", pMcu->sw_cfg.swMode);
+        if(pMcu->sw_cfg.swCtrlReverse)
+            cJSON_AddStringToObject(root, "swCtrlReverse", "on");
+        else
+            cJSON_AddStringToObject(root, "swCtrlReverse", "off");
+    }
     *data = cJSON_PrintUnformatted(root);
     Log_i("json packet [%s]", *data);
 

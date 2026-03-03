@@ -56,7 +56,7 @@ err_t httpd_post_begin(void *connection, const char *uri, const char *http_reque
                        u16_t http_request_len, int content_len, char *response_uri,
                        u16_t response_uri_len, u8_t *post_auto_wnd)
 {
-    struct http_state *hs = (struct http_state *)connection;
+    //struct http_state *hs = (struct http_state *)connection;
     COLINK_LAN_DRIVER_ADAPTER *p_lan = get_colink_lan_handle();
 
     memset(p_lan->uri, 0, LWIP_HTTPD_POST_MAX_URI_LEN);
@@ -78,7 +78,7 @@ err_t httpd_post_receive_data(void *connection, struct pbuf *p)
 {
     struct http_state *hs = (struct http_state *)connection;
     struct pbuf *q = p;
-    int count;
+    //int count;
     u32_t http_post_payload_full_flag = 0;
     COLINK_LAN_DRIVER_ADAPTER *p_lan = get_colink_lan_handle();
 
@@ -114,7 +114,7 @@ err_t httpd_post_receive_data(void *connection, struct pbuf *p)
 
 void httpd_post_finished(void *connection, char *response_uri, u16_t response_uri_len)
 {
-    struct http_state *hs = (struct http_state *)connection;
+    //struct http_state *hs = (struct http_state *)connection;
     strcpy(response_uri, "/index.shtml");
 }
 
@@ -199,6 +199,8 @@ int colink_mdns_get_value(char *item, char *txt)
     sprintf(txt, "%s=%s", item, value);
     LOG(LOG_LVL_DEBUG, "colink_mdns_get_value:%s\r\n", txt);
     OS_Free(value);
+    
+    return 0;
 }
 
 #define COLINK_MDNS_TXT_ENTRY(obj)     {#obj, colink_mdns_get_value}
@@ -285,7 +287,7 @@ mdns_example_report(struct netif* netif, u8_t result)
 static int ln_mdns_txt_src_encrypt(void)
 {
     COLINK_LAN_DRIVER_ADAPTER *p = get_colink_lan_handle();
-    int offset = 0;
+    //int offset = 0;
     //char tmp_drt_buf[128] = {0};
 
     memset(p->dst_code, 0, AES_CBC_DST_BUF_LENGTH);
@@ -409,7 +411,7 @@ void ln_mdns_init(void)
 {
 #if LWIP_MDNS_RESPONDER
     //err_t res;
-    char *light_data = NULL;
+    //char *light_data = NULL;
     char host[32];//eWeLink_100243eaf6
     memset(host, 0, sizeof(host));
     /*get_colink_lan_handle()->udp_port = 8082;
@@ -510,6 +512,7 @@ static int colink_lan_init(void)
     {
         LN_ASSERT(1);
     }
+    return 0;
 }
 
 void colink_lan_msg_send(uint16_t msg_id, void *msg, uint16_t length)

@@ -70,6 +70,16 @@ static uint8_t colink_remote_get_ch(remote_dev_t *rem_dev)
 
 static void colink_remote_plug_set(uint8_t op, uint8_t ch)
 {
+#if 1
+    remote_ctl_evt_t evt;
+    if(0xff != ch)
+        evt.ch = 0;
+    else
+        evt.ch = ch;
+    evt.op = op;
+
+    colink_plug_msg_send(COLINK_PLUG_BUTTON_PRESS, &evt, sizeof(remote_ctl_evt_t));
+#else
     uint8_t on_off_val[MAX_PLUG_OUTLET_NUM+2] = {0};
     COLINK_PLUG_DRIVER_ADAPTER *plug_drv = colink_plug_get_info();
 
@@ -98,13 +108,13 @@ static void colink_remote_plug_set(uint8_t op, uint8_t ch)
     }
     //hexdump(LOG_LVL_INFO, (const char *)"on_off", on_off_val, 6);
     colink_plug_msg_send(COLINK_PLUG_MSG_ONOFF, on_off_val, sizeof(on_off_val));
-
+#endif
 }
 
 static void colink_remote_cmd_parse_cbk(FrameContent *cmd)
 {
     COLINK_REMOTE_DRIVER_ADAPTER *p_remote_drv = colink_remote_get_info();
-    COLINK_PLUG_DRIVER_ADAPTER *plug_drv = colink_plug_get_info();
+    //COLINK_PLUG_DRIVER_ADAPTER *plug_drv = colink_plug_get_info();
     remote_dev_t dev;
 
     Log_i("type %d, version %d, count %d", cmd->type, cmd->version, cmd->count);
@@ -163,10 +173,7 @@ static void colink_remote_light_ind(uint8_t en)
     if(en){
         colink_light_set_mode(COLINK_LIGHT_MODE_AP_PAIR);
     } else {
-        if(colink_plug_get_info()->plug_has_open())
-            colink_light_set_mode(COLINK_LIGHT_MODE_PLUG_ON);
-        else
-            colink_light_set_mode(COLINK_LIGHT_MODE_PLUG_OFF);
+        colink_light_set_conn_state();
     }
 }
 
@@ -295,6 +302,7 @@ void colink_remote_control_init(void)
         LN_ASSERT(1);
     }
 
+    //遥控器延时控制
     if(OS_OK != OS_TimerCreate(&s_colinkRemoteDrvAdapter.delay_timer, OS_TIMER_ONCE, colink_remote_delay_timer_cbk, NULL, 5000))
     {
         LN_ASSERT(1);

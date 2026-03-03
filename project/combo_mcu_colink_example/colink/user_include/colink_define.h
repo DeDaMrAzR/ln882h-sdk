@@ -59,20 +59,27 @@ typedef enum
 //#define COLINK_TEST_UIID                (138)
 
 
-//ps 1 outlet
-//#define COLINK_TEST_PID                 "100281057f"
-//#define COLINK_TEST_APIKEY              "bc4417a5-380a-4263-942e-827015064448"
-//#define COLINK_TEST_CHIPID              "03030d845a875402"
+//ps 3 outlet
+#define COLINK_TEST_PID                 "1002810588"
+#define COLINK_TEST_APIKEY              "304e829c-83e6-4f18-b2e8-42287bd7310a"
+#define COLINK_TEST_CHIPID              "03030c845a875402"
+#define COLINK_TEST_MODEL               "LN-882-PS"//Metered power strip
+#define COLINK_TEST_UIID                (140)
+
+//ps 4 outlet
+//#define COLINK_TEST_PID                 "10026b37ce"
+//#define COLINK_TEST_APIKEY              "6efab394-2113-4302-b065-70d4f9e02a65"
+//#define COLINK_TEST_CHIPID              "03020d845a875401"
 //#define COLINK_TEST_MODEL               "LN-882-PS"//Metered power strip
-//#define COLINK_TEST_UIID                (138)
+//#define COLINK_TEST_UIID                (141)
 
 
 //ps 4 outlet
-#define COLINK_TEST_PID                 "10026b37ce"
-#define COLINK_TEST_APIKEY              "6efab394-2113-4302-b065-70d4f9e02a65"
-#define COLINK_TEST_CHIPID              "03020d845a875401"
-#define COLINK_TEST_MODEL               "LN-882-PS"//Metered power strip
-#define COLINK_TEST_UIID                (141)
+//#define COLINK_TEST_PID                 "10026b37ce"
+//#define COLINK_TEST_APIKEY              "6efab394-2113-4302-b065-70d4f9e02a65"
+//#define COLINK_TEST_CHIPID              "03020d845a875401"
+//#define COLINK_TEST_MODEL               "LN-882-PS"//Metered power strip
+//#define COLINK_TEST_UIID                (141)
 
 #define SDK_VERSION		"git-a26d881cb35261b001ed86b1fec75731796e6933"
 

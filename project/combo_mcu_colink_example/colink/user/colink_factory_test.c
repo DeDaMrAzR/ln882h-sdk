@@ -208,8 +208,8 @@ static int colink_factory_check_enter(void)
 static void colink_factory_test_task(void *params)
 {
     COLINK_FACTORY_TEST_DRIVER_ADAPTER *p_fact = get_colink_factory_test_handle();
-    char ip_str[16] = {0};
-    tcpip_ip_info_t  ip_info = {0};
+    //char ip_str[16] = {0};
+    //tcpip_ip_info_t  ip_info = {0};
 
     p_fact->ip_got = 0;
 
@@ -300,10 +300,15 @@ static void colink_factory_waterlamp_task(void *params)
     memset(waterlamp_pio_cfg_arr, 0, sizeof(waterlamp_pio_cfg_arr));
     wl_cfg_num = 0;
 
-    memcpy(&wl_cfg[wl_cfg_num], &usr_cfg->key, sizeof(gpio_config_t));
-    wl_cfg_num++;
-    memcpy(&wl_cfg[wl_cfg_num], &usr_cfg->led, sizeof(gpio_config_t));
-    wl_cfg_num++;
+    if(usr_cfg->key_en) {
+        memcpy(&wl_cfg[wl_cfg_num], &usr_cfg->key, sizeof(gpio_config_t));
+        wl_cfg_num++;
+    }
+
+    if(usr_cfg->led_en) {
+        memcpy(&wl_cfg[wl_cfg_num], &usr_cfg->led, sizeof(gpio_config_t));
+        wl_cfg_num++;
+    }
 
     if(COLINK_DEV_TYPE_MPS == usr_cfg->type) {
         memcpy(&wl_cfg[wl_cfg_num], usr_cfg->mps, sizeof(gpio_config_t) * COLINK_MPS_PIN_MAX);

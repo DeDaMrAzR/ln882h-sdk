@@ -22,6 +22,7 @@ static OS_Thread_t g_light_ctl_thread;
 static OS_Queue_t g_light_ctl_queue;
 
 #define LED_STATE(onoff, delay)    {onoff, delay}
+#define APE_LED_PERIOD_TIMER            (100)
 
 typedef struct
 {
@@ -155,49 +156,43 @@ static led_action_config_t g_led_config[COLINK_LIGHT_MODE_MAX] = {
 static void colink_light_app_task_entry(void *params)
 {
     LN_UNUSED(params);
-    COLINK_MCU_DRIVER_ADAPTER *p_mcu_drv = get_colink_mcu_handle();
+    //COLINK_MCU_DRIVER_ADAPTER *p_mcu_drv = get_colink_mcu_handle();
     gpio_config_t *led = &get_colink_usr_cfg()->led;
+    uint8_t led_cur_mode = g_led_mode_state;
+    led_action_config_t *config = NULL;
+    uint32_t delay_count = 0;
+    uint8_t act_num = 0;
 
     while(1)
     {
-#if 0
-        //在设备在线状态下，指示通断器状态
-        //Log_e("%d,%d", colinkGetNetStatus(), colinkGetUpgradeState());
-        if(DEVICE_ONLINE == colinkGetNetStatus() && !colinkGetUpgradeState())
+        if(get_colink_usr_cfg()->led_en)
         {
-            if(colink_plug_get_info()->plug_has_open())
+            if(g_led_mode_state != led_cur_mode) {
+                led_cur_mode = g_led_mode_state;
+                delay_count = 0;
+                act_num = 0;
+            }
+            config = &g_led_config[led_cur_mode];
+            //Log_i("led state: %d, %d", config->act[act_num].led_state, config->act[act_num].delay);
+            if(config->act[act_num].led_state)
                 hal_gpio_pin_reset(led->port, led->pin);
             else
                 hal_gpio_pin_set(led->port, led->pin);
-            OS_MsDelay(200);
-        }
-        else //在设备不在线状态下，指示网络状态
-#endif
-        {
-            led_action_config_t *config = &g_led_config[g_led_mode_state];
-            for(int i = 0;i < config->act_num; i++)
-            {
-                //Log_i("led state: %d, %d", config->act[i].led_state, config->act[i].delay);
-                if(config->act[i].led_state)
-                    hal_gpio_pin_reset(led->port, led->pin);
-                else
-                    hal_gpio_pin_set(led->port, led->pin);
 
-                /*if(COLINK_LIGHT_MODE_NORMAL == g_led_mode_state && !p_mcu_drv->cfg.led_online) {
-                    hal_gpio_pin_set(COLINK_NET_LED_PORT, COLINK_NET_LED_PIN);
-                }*/
-                OS_MsDelay(config->act[i].delay);
+            delay_count++;
+            if(delay_count*APE_LED_PERIOD_TIMER >= config->act[act_num].delay) {
+                delay_count = 0;
+                act_num++;
+                if(act_num >= config->act_num)
+                    act_num = 0;
             }
+
+            OS_MsDelay(APE_LED_PERIOD_TIMER);
         }
 
         //流水灯模式
         while(get_colink_factory_test_handle()->waterlamp_enable)
-            OS_MsDelay(100);
-
-        /*if(OS_OK == OS_QueueReceive(&g_light_ctl_queue, (void *)&msg, OS_WAIT_FOREVER))
-        {
-            Log_e("msg id %d", msg.id);
-        }*/
+            OS_MsDelay(APE_LED_PERIOD_TIMER);
     }
 }
 
@@ -220,14 +215,15 @@ static int colink_light_pio_init(void)
 {
     colink_usr_config *usr_cfg = get_colink_usr_cfg();
 
-    gpio_init_t_def B3Config;
-    B3Config.dir = GPIO_OUTPUT;
-    B3Config.speed = GPIO_HIGH_SPEED;
-    B3Config.mode  = GPIO_MODE_DIGITAL;
-    B3Config.pull  = GPIO_PULL_UP;
-    B3Config.pin   = usr_cfg->led.pin;
-    hal_gpio_init(usr_cfg->led.port, &B3Config);
-
+    if(usr_cfg->led_en) {
+        gpio_init_t_def B3Config;
+        B3Config.dir = GPIO_OUTPUT;
+        B3Config.speed = GPIO_HIGH_SPEED;
+        B3Config.mode  = GPIO_MODE_DIGITAL;
+        B3Config.pull  = GPIO_PULL_UP;
+        B3Config.pin   = usr_cfg->led.pin;
+        hal_gpio_init(usr_cfg->led.port, &B3Config);
+    }
 
     if(usr_cfg->backlight_en) {
         gpio_init_t_def B3Config;
@@ -239,11 +235,13 @@ static int colink_light_pio_init(void)
         hal_gpio_init(usr_cfg->backlight.port, &B3Config);
     }
     //hal_gpio_pin_set(port, COLINK_NET_LED_PIN);
+
+    return 0;
 }
 
 int colink_light_set_mode(uint8_t mode)
 {
-    if(mode >= COLINK_LIGHT_MODE_MAX)
+    if(mode >= COLINK_LIGHT_MODE_MAX || !get_colink_usr_cfg()->led_en)
         return -1;
     Log_i("led mode: %d", mode);
 
@@ -260,13 +258,41 @@ int colink_light_set_backlight(uint8_t on_off)
         return -1;
     Log_i("backlight: %d", on_off);
     if(!on_off)
-        hal_gpio_pin_set(usr_cfg->backlight.port, usr_cfg->backlight.port);
+        hal_gpio_pin_set(usr_cfg->backlight.port, usr_cfg->backlight.pin);
     else
-        hal_gpio_pin_reset(usr_cfg->backlight.port, usr_cfg->backlight.port);
+        hal_gpio_pin_reset(usr_cfg->backlight.port, usr_cfg->backlight.pin);
 
     return 0;
 }
 
+int colink_light_set_conn_state(void)
+{
+    switch(get_colink_usr_cfg()->led_mode)
+    {
+        case COLINK_LED_MODE_MUX:
+        {
+            if(colink_plug_get_info()->plug_has_open())
+                colink_light_set_mode(COLINK_LIGHT_MODE_PLUG_ON);
+            else
+                colink_light_set_mode(COLINK_LIGHT_MODE_PLUG_OFF);
+        }
+            break;
+        case COLINK_LED_MODE_OFF:
+        {
+            colink_light_set_mode(COLINK_LIGHT_MODE_PLUG_OFF);
+        }
+            break;
+        case COLINK_LED_MODE_ON:
+        {
+            colink_light_set_mode(COLINK_LIGHT_MODE_PLUG_ON);
+        }
+            break;
+        default:
+            break;
+    }
+
+    return 0;
+}
 
 int colink_light_control_init(void)
 {

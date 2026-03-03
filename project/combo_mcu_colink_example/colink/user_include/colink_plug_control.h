@@ -20,6 +20,7 @@ enum {
     COLINK_PLUG_MSG_ALARM,
     COLINK_PLUG_MSG_UPD_DST,
     COLINK_PLUG_BUTTON_PRESS,
+    //COLINK_PLUG_REMOTE_CONTROL,
     COLINK_PLUG_MSG_MAX,
 };
 
@@ -49,6 +50,19 @@ enum {
 
     COLINK_PLUG_TRIGGER_TYPE_MAX,
 };
+
+enum {
+    COLINK_PLUG_OPR_OFF = 0,
+    COLINK_PLUG_OPR_ON,
+    COLINK_PLUG_OPR_TOGGLE,
+
+    COLINK_PLUG_OPR_MAX,
+};
+
+typedef struct {
+    uint8_t ch;
+    uint8_t op;
+} usrPlugCtlEvt;
 
 typedef struct {
     uint8_t on_off;
