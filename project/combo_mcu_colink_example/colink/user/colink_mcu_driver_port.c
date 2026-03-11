@@ -216,6 +216,7 @@ static void ln_scan_key_tmr_cb(void *arg)
 
     if(get_colink_factory_test_handle()->bl0937_verify \
             || get_colink_factory_test_handle()->waterlamp_enable \
+            || get_colink_factory_test_handle()->enable \
             || !get_colink_mcu_handle()->bl0937_verified \
             || colinkGetUpgradeState())
     {

@@ -205,6 +205,40 @@ static int colink_factory_check_enter(void)
     return 0;
 }
 
+static void factory_get_id_info(void)
+{
+    int has_devid = ln_kv_has_key((const char *)DEVICE_COLINK_ID);
+    int has_apikey = ln_kv_has_key((const char *)DEVICE_COLINK_APIKEY);
+    int has_chipid = ln_kv_has_key((const char *)DEVICE_COLINK_CHIPID);
+    int has_model = ln_kv_has_key((const char *)DEVICE_COLINK_MODEL);
+    int has_uiid = ln_kv_has_key((const char *)DEVICE_COLINK_UIID);
+    COLINK_XCRYPT_DRIVER_ADAPTER *p_xcrypt = get_colink_xcrypt_handle();
+
+    if(has_apikey && has_devid && has_model && has_uiid)
+    {
+        size_t r_len = 0;
+
+        Log_i("factory store key\n");
+        //read deviceId
+        ln_kv_get((const char *)DEVICE_COLINK_ID, (void *)(p_xcrypt->colinkId), COLINK_ID_LEN, &r_len);
+        Log_i("DeviceId: %s", p_xcrypt->colinkId);
+        ln_kv_get((const char *)DEVICE_COLINK_APIKEY, (void *)(p_xcrypt->colinkApikey), COLINK_APIKEY_LEN, &r_len);
+        Log_i("Apikey: %s", p_xcrypt->colinkApikey);
+
+        ln_kv_get((const char *)DEVICE_COLINK_MODEL, (void *)(p_xcrypt->colinkModel), COLINK_MODEL_LEN, &r_len);
+        ln_kv_get((const char *)DEVICE_COLINK_UIID, (void *)(&p_xcrypt->colinkUiid), sizeof(int), &r_len);
+
+        if(has_chipid)
+        {
+            ln_kv_get((const char *)DEVICE_COLINK_CHIPID, (void *)(p_xcrypt->colinkChipid), COLINK_CHIPID_LEN, &r_len);
+        }
+
+        Log_i("colinkModel: %s", p_xcrypt->colinkModel);
+        Log_i("colinkUiid: %d", p_xcrypt->colinkUiid);
+        //Log_i("ChipID: %s", p_xcrypt->colinkChipid);
+    }
+}
+
 static void colink_factory_test_task(void *params)
 {
     COLINK_FACTORY_TEST_DRIVER_ADAPTER *p_fact = get_colink_factory_test_handle();
@@ -260,6 +294,7 @@ static int colink_factory_test_init(void)
         return -1;
     p_fact->rssi = 0x7f;
     p_fact->enable = 1;
+    factory_get_id_info();
 
     p_fact->thread = ln_at_task_create("colinkFactTst", colink_factory_test_task,  NULL, OS_PRIORITY_BELOW_NORMAL, 1024*3);
 
