@@ -17,6 +17,17 @@ int log_stdio_write(char *buf, size_t size)
     return ret;
 }
 
+#if defined(__CC_ARM)
+#include "stdlib.h"
+
+int fputc(int ch, FILE* f)
+{
+    char c = ch;
+    log_stdio_write(&c, 1);
+    return ch;
+}
+#endif
+
 #define __is_print(ch) ((unsigned int)((ch) - ' ') < 127u - ' ')
 
 /**
@@ -36,7 +47,7 @@ static void dump_hex(uint8_t level, const uint8_t *buf, uint32_t size, uint32_t 
 
     for (i = 0; i < size; i += number)
     {
-        LOG(level, "%08X: ", i);
+        LOG(level, "%08lX: ", i);
 
         for (j = 0; j < number; j++)
         {
