@@ -175,10 +175,7 @@ static void colink_plug_ctl_task_entry(void *params)
     if (ln_kv_has_key(DEVICE_COLINK_PLUG_MUTEX))
     {
         ln_kv_get((const char *)DEVICE_COLINK_PLUG_MUTEX, (void *)p_plug_drv->lock, sizeof(usrPlugMutex)*MAX_PLUG_MUTEX_NUM, &r_len);
-
     }
-
-    //colink_plug_on_off(1, 0);
 
     while(1)
     {

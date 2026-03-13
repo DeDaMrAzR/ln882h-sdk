@@ -42,7 +42,7 @@
 #define MATCH_MODE_SWOTCH_CHANGETIMES       9
 #define KEY_SCAN_TIMER                      (100)
 #define KEY_CLICK_TIMEOUT                   (600/KEY_SCAN_TIMER)
-#define KEY_DEBOUNCE_TIMER                  (100/KEY_SCAN_TIMER)
+#define KEY_DEBOUNCE_TIMER                  (50/KEY_SCAN_TIMER)
 #define KEY_5S_LONG_PRESS                   (5000/KEY_SCAN_TIMER)
 
 int g_match_change_thed_times = MATCH_MODE_CHANGE_THLD_TIMES;
@@ -293,6 +293,7 @@ static void ln_scan_key_tmr_cb(void *arg)
 
     if(get_colink_factory_test_handle()->bl0937_verify \
             || get_colink_factory_test_handle()->waterlamp_enable \
+            || get_colink_factory_test_handle()->enable \
             || !get_colink_mcu_handle()->bl0937_verified \
             || colinkGetUpgradeState())
     {

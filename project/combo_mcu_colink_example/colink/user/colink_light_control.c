@@ -111,8 +111,8 @@ led_action_t g_led_mode_factory[] =
     LED_STATE(0, 100),
     LED_STATE(1, 100),
     LED_STATE(0, 100),
-    LED_STATE(1, 100),
-    LED_STATE(0, 1100),
+    //LED_STATE(1, 100),
+    //LED_STATE(0, 1100),
 };
 
 led_action_t g_led_mode_verify_ok[] =

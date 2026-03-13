@@ -24,9 +24,9 @@ typedef enum
 #define DEVICE_CONFIG_START_SEC (0x37C)
 
 
-#define COLINK_FW_VERSION               "2.1.0"
+#define COLINK_FW_VERSION               "1.0.1"
 #define COLINK_HW_VERSION               "1.0.0"
-#define COLINK_DEVELOP_MODE             (1)
+//#define COLINK_DEVELOP_MODE             (1)
 
 //mps #1
 //#define COLINK_TEST_PID                 "10026b37d3"
@@ -60,11 +60,11 @@ typedef enum
 
 
 //ps 3 outlet
-#define COLINK_TEST_PID                 "1002810588"
-#define COLINK_TEST_APIKEY              "304e829c-83e6-4f18-b2e8-42287bd7310a"
-#define COLINK_TEST_CHIPID              "03030c845a875402"
-#define COLINK_TEST_MODEL               "LN-882-PS"//Metered power strip
-#define COLINK_TEST_UIID                (140)
+//#define COLINK_TEST_PID                 "1002810588"
+//#define COLINK_TEST_APIKEY              "304e829c-83e6-4f18-b2e8-42287bd7310a"
+//#define COLINK_TEST_CHIPID              "03030c845a875402"
+//#define COLINK_TEST_MODEL               "LN-882-PS"//Metered power strip
+//#define COLINK_TEST_UIID                (140)
 
 //ps 4 outlet
 //#define COLINK_TEST_PID                 "10026b37ce"
