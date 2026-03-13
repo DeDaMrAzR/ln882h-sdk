@@ -346,9 +346,11 @@ static int colink_energy_status_update(float pv, float vv, float cv, uint64_t ev
         delta = s_colinkEnergyEnv.info.c_val - cv;
     else
         delta = cv - s_colinkEnergyEnv.info.c_val;
-    if(delta >= 0.03) { //30 mA
+    if(delta >= 0.03 || (0 == s_colinkEnergyEnv.info.c_val && cv > 0.01)) { //30 mA
         status_change = true;
         s_colinkEnergyEnv.info.c_val = cv;
+        if(s_colinkEnergyEnv.info.c_val < 0.01)
+            s_colinkEnergyEnv.info.c_val = 0;
     }
 
     //校验电量变化，大于0.01kWh需要上报
