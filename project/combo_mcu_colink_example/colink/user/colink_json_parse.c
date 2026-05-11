@@ -420,9 +420,12 @@ static int colink_plug_set_sledOnline(cJSON *obj, char **rsp)
 
     if(!colinkStrcmp(sledOnline->valuestring, "off")) {
         p_mcu_drv->cfg.led_online = 0;
+        colink_light_set_mode(COLINK_LIGHT_MODE_PLUG_OFF);
     } else if(!colinkStrcmp(sledOnline->valuestring, "on")) {
         p_mcu_drv->cfg.led_online = 1;
+        colink_light_set_mode(COLINK_LIGHT_MODE_PLUG_ON);
     }
+    Log_e("sledOnline %d\r\n", p_mcu_drv->cfg.led_online);
     ln_kv_set((const char *)DEVICE_COLINK_MCU_CFG, (void *)&p_mcu_drv->cfg, sizeof(mcu_usr_config_t));
 
     return 0;
@@ -1418,7 +1421,7 @@ static int colink_plug_pkt_mdns(char **data)
     cJSON_AddItemToObject(root, "pulses",  pulses);
     cJSON_AddItemToObject(root, "configure", configure);
 
-    //cJSON_AddStringToObject(root, "sledOnline", pMcu->cfg.led_online ? "on" : "off");
+    cJSON_AddStringToObject(root, "sledOnline", pMcu->cfg.led_online ? "on" : "off");
     cJSON_AddStringToObject(root, "fwVersion", COLINK_FW_VERSION);
     wifi_sta_get_rssi(&rssi);
     cJSON_AddNumberToObject(root, "rssi", rssi);
@@ -1481,11 +1484,11 @@ static int colink_plug_pkt_mdns(char **data)
             cJSON_Delete(locks);
         }*/
 
-        cJSON_AddNumberToObject(root, "swMode", pMcu->sw_cfg.swMode);
+        /*cJSON_AddNumberToObject(root, "swMode", pMcu->sw_cfg.swMode);
         if(pMcu->sw_cfg.swCtrlReverse)
             cJSON_AddStringToObject(root, "swCtrlReverse", "on");
         else
-            cJSON_AddStringToObject(root, "swCtrlReverse", "off");
+            cJSON_AddStringToObject(root, "swCtrlReverse", "off");*/
     }
     *data = cJSON_PrintUnformatted(root);
     Log_i("json packet [%s]", *data);
@@ -1628,12 +1631,7 @@ int colink_lan_json_parse(char *data)
     LOG(LOG_LVL_INFO, "data_payload_decrypt: %s\r\n", data_payload_decrypt);
 
     LOG(LOG_LVL_INFO, "uri: %s\r\n", p_lan->uri);
-    if(strstr(p_lan->uri, "switches") \
-                    || strstr(p_lan->uri, "startups") \
-                    || strstr(p_lan->uri, "pulses") \
-                    || strstr(p_lan->uri, "protection")) {
-        colink_cmd_json_parse(data_payload_decrypt, NULL, COLINK_APP_CMD_LAN);
-    } else if(strstr(p_lan->uri, "encrypt")) {
+    if(strstr(p_lan->uri, "encrypt")) {
         if(strstr(data_payload_decrypt, "false"))
             p_lan->encrypt = 0;
         else if(strstr(data_payload_decrypt, "true"))
@@ -1660,6 +1658,8 @@ int colink_lan_json_parse(char *data)
         NewPassword = cJSON_GetObjectItem(json_root, "NewPassword");
         strcpy(p_lan->usr_pwd, NewPassword->valuestring);
         cJSON_Delete(json_data);
+    } else {
+        colink_cmd_json_parse(data_payload_decrypt, NULL, COLINK_APP_CMD_LAN);
     }
 
     LN_COLINK_FREE(data_payload_decrypt);

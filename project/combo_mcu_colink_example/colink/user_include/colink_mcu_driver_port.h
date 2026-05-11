@@ -49,6 +49,7 @@ typedef struct  {
 typedef struct  {
     uint8_t state;
     uint8_t switch_count;
+    uint8_t active_level;
     uint8_t hold_tmr_count;
 } mcu_switch_sta_t;
 
@@ -62,7 +63,7 @@ typedef struct  {
     //button key
     uint16_t click_count;
     uint16_t click_tmr;
-    gpio_config_t pio_cfg;
+    //gpio_config_t pio_cfg;
 } mcu_button_sta_t;
 
 typedef struct {

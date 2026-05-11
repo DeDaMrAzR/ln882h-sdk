@@ -267,6 +267,29 @@ int colink_light_set_backlight(uint8_t on_off)
 
 int colink_light_set_conn_state(void)
 {
+    if(get_colink_usr_cfg()->led_en)
+    {
+        if(COLINK_LED_MODE_MUX == get_colink_usr_cfg()->led_mode)
+        {
+            if(colink_plug_get_info()->plug_has_open())
+                colink_light_set_mode(COLINK_LIGHT_MODE_PLUG_ON);
+            else
+                colink_light_set_mode(COLINK_LIGHT_MODE_PLUG_OFF);
+        }
+        else
+        {
+            if(get_colink_mcu_handle()->cfg.led_online)
+            {
+                colink_light_set_mode(COLINK_LIGHT_MODE_PLUG_ON);
+            }
+            else
+            {
+                colink_light_set_mode(COLINK_LIGHT_MODE_PLUG_OFF);
+            }
+        }
+    }
+
+#if 0
     switch(get_colink_usr_cfg()->led_mode)
     {
         case COLINK_LED_MODE_MUX:
@@ -290,7 +313,7 @@ int colink_light_set_conn_state(void)
         default:
             break;
     }
-
+#endif
     return 0;
 }
 

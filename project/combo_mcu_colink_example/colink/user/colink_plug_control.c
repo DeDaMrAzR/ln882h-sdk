@@ -51,7 +51,7 @@ static int colink_plug_on_off(uint8_t on_off, uint8_t outlet)
     } else {
         hal_gpio_pin_set(relay[outlet].port, relay[outlet].pin);
         //多个继电器同时启动，需要延时，防止同时启动的瞬时功耗过大
-        OS_MsDelay(50);
+        OS_MsDelay(200);
     }
     return 0;
 }

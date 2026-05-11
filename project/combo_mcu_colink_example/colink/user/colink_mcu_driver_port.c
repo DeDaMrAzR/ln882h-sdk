@@ -180,7 +180,10 @@ static void ln_scan_key_switch_check(void)
         if(mcu_drv->switch_sta[i].state != key_state) {
             usrPlugCtlEvt evt;
             evt.ch = i+1;
-            evt.op = COLINK_PLUG_OPR_TOGGLE;
+            if(key_state == mcu_drv->switch_sta[i].active_level)
+                evt.op = COLINK_PLUG_OPR_ON;
+            else
+                evt.op = COLINK_PLUG_OPR_OFF;
             colink_plug_msg_send(COLINK_PLUG_BUTTON_PRESS, &evt, sizeof(usrPlugCtlEvt));
             //need_update = true;
             mcu_drv->switch_sta[i].state = key_state;
@@ -683,6 +686,13 @@ static void ln_mcu_key_gpio_init(void)
 
     if(usr_cfg->switch_num) {
         gpio_init_t_def gpio_init;
+
+        if(COLINK_KEY_TYPE_SW == usr_cfg->btn_type) {
+            memset(p_mcu_drv->switch_sta, 0, sizeof(mcu_switch_sta_t)*MAX_PLUG_OUTLET_NUM);
+        } else if(COLINK_KEY_TYPE_BTN == usr_cfg->btn_type) {
+            memset(p_mcu_drv->button_sta, 0, sizeof(mcu_button_sta_t)*MAX_PLUG_OUTLET_NUM);
+        }
+
         for(int i=0;i<usr_cfg->switch_num;i++) {
             memset(&gpio_init, 0, sizeof(gpio_init));
             gpio_init.dir   = GPIO_INPUT;
@@ -692,9 +702,9 @@ static void ln_mcu_key_gpio_init(void)
             gpio_init.pin   = usr_cfg->sw[i].pin;
             hal_gpio_init(usr_cfg->sw[i].port, &gpio_init);
 
-            p_mcu_drv->switch_sta[i].state = hal_gpio_pin_read(usr_cfg->sw[i].port, usr_cfg->sw[i].pin);
-            p_mcu_drv->switch_sta[i].switch_count = 0;
-            p_mcu_drv->switch_sta[i].hold_tmr_count = 0;
+            //保证上电翘板处于开状态时，能打开继电器
+            if(COLINK_KEY_TYPE_SW == usr_cfg->btn_type)
+                p_mcu_drv->switch_sta[i].state = !p_mcu_drv->switch_sta[i].active_level;
         }
     }
 
