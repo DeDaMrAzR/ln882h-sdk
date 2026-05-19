@@ -26,6 +26,8 @@ typedef struct{
 
 
 dhcpd_ip_item_t *dhcpd_get_ip_pool(void);
+dhcpd_ip_item_t *get_ip_item__(dhcpd_ip_item_t *ip_pool, uint8_t ip_tail);
+dhcpd_ip_item_t *dhcpd_get_ip_item_by_mac(dhcpd_ip_item_t *ip_pool, char *sta_addr);
 uint8_t          dhcpd_get_client_max(void);
 int              dhcpd_ip_allocate(dhcpd_ip_item_t *ip_pool, char *mac, ip4_addr_t *ip_addr, int pre_allocated);
 

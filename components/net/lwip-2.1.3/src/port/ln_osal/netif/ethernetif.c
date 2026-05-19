@@ -1,4 +1,5 @@
 #include "proj_config.h"
+#include "lwip/etharp.h"
 #include "lwip/netif.h"
 #include "lwip/tcpip.h"
 #include "lwip/dhcp.h"
@@ -6,13 +7,17 @@
 #include "netif/ethernetif.h"
 #include "netif/etharp.h"
 #include "dhcpd_api.h"
+#include "dhcpd.h"
 #include "wifi.h"
+#include "osal/osal.h"
 #include "utils/debug/log.h"
 #include "ln_compiler.h"
 #include "ln_utils.h"
 #include "utils/system_parameter.h"
 
 #define TCPIP_PKT_SIZE_MAX              (NETIF_MTU + PBUF_LINK_HLEN)//max in/output pocket size = MTU + LINK_HEAD_LEN
+#define ETHERNETIF_AP_BRIDGE_QUEUE_LEN  8
+#define ETHERNETIF_AP_BRIDGE_TASK_STACK_SIZE (5 * 256)
 
 #define IF_NAME_STA "ST" // Only support two ascii characters
 #define IF_NAME_AP  "AP" // Only support two ascii characters
@@ -32,6 +37,34 @@ typedef struct {
 
 static ethernetif_t  g_ethernetif = {0};
 static netdev_get_ip_cb_t g_get_ip_cb  = NULL;
+static OS_Queue_t g_ethernetif_ap_bridge_queue;
+static OS_Thread_t g_ethernetif_ap_bridge_thread;
+
+extern void *find_entry(uint8_t *key);
+
+typedef struct {
+    uint8_t *frame;
+    uint16_t len;
+} ethernetif_ap_bridge_pkt_t;
+
+#define IP_SRC_ADDR_OFFSET     26
+#define IP_DST_ADDR_OFFSET     30
+#define ARP_SENDER_MAC_OFFSET  22
+#define ARP_TARGET_IP_OFFSET   38
+#define ETH_DST_MAC_OFFSET     0
+#define ETH_SRC_MAC_OFFSET     6
+#define IP_PROTO_OFFSET        23
+
+static uint32_t ethernetif_read_u32(const uint8_t *data);
+static uint8_t *ethernetif_find_sta_mac_by_ip(uint32_t ip_addr);
+static int ethernetif_is_associated_sta_mac(const uint8_t *mac_addr);
+static void ethernetif_log_ap_bridge_ip(const char *tag, const uint8_t *data, uint16_t len);
+static int ethernetif_enqueue_ap_bridge_frame(const uint8_t *data, uint16_t len);
+static int ethernetif_ap_bridge_init(void);
+static void ethernetif_ap_bridge_task(void *arg);
+static int ethernetif_ipv4_is_unicast(const uint8_t *dst_ip);
+static int ethernetif_try_forward_ip_to_sta(uint8_t *data, uint16_t len, uint32_t softap_ip);
+static int ethernetif_try_forward_arp_to_sta(uint8_t *data, uint16_t len, uint32_t softap_ip);
 
 static ethernetif_t *ethernetif_get_handle(void) {
     return &g_ethernetif;
@@ -89,10 +122,277 @@ static err_t low_level_output(struct netif *netif, struct pbuf *pkt)
     return ret;
 }
 
+static uint32_t ethernetif_read_u32(const uint8_t *data)
+{
+    uint32_t value = 0;
+
+    memcpy(&value, data, sizeof(value));
+    return value;
+}
+
+static uint8_t *ethernetif_find_sta_mac_by_ip(uint32_t ip_addr)
+{
+    dhcpd_ip_item_t *ip_pool = dhcpd_get_ip_pool();
+    uint8_t dhcp_client_max = dhcpd_get_client_max();
+    int i;
+
+    for (i = 0; i < MIN(DHCPD_IP_POOL_SIZE, dhcp_client_max); i++) {
+        dhcpd_ip_item_t *ip_item = &ip_pool[i];
+
+        if ((ip_item->allocted == LN_TRUE) && (ip_item->ip.addr == ip_addr)) {
+            return ip_item->mac;
+        }
+    }
+
+    return NULL;
+}
+
+static int ethernetif_is_associated_sta_mac(const uint8_t *mac_addr)
+{
+    return (find_entry((uint8_t *)mac_addr) != NULL) ? 1 : 0;
+}
+
+static void ethernetif_log_ap_bridge_ip(const char *tag, const uint8_t *data, uint16_t len)
+{
+    uint8_t proto = data[IP_PROTO_OFFSET];
+
+    if (proto != 1U) {
+        return;
+    }
+
+    if (len >= (14U + 20U + 2U)) {
+        uint16_t ip_hdr_len = (uint16_t)((data[14] & 0x0FU) << 2);
+
+        if ((ip_hdr_len >= 20U) && (len >= (uint16_t)(14U + ip_hdr_len + 2U))) {
+            uint16_t icmp_offset = (uint16_t)(14U + ip_hdr_len);
+
+            LOG(LOG_LVL_INFO,
+                "[ap-bridge][%s] smac=" MACSTR " dmac=" MACSTR " sip=%u.%u.%u.%u dip=%u.%u.%u.%u proto=%u icmp=%u/%u\r\n",
+                tag,
+                MAC2STR(data + ETH_SRC_MAC_OFFSET),
+                MAC2STR(data + ETH_DST_MAC_OFFSET),
+                data[IP_SRC_ADDR_OFFSET], data[IP_SRC_ADDR_OFFSET + 1], data[IP_SRC_ADDR_OFFSET + 2], data[IP_SRC_ADDR_OFFSET + 3],
+                data[IP_DST_ADDR_OFFSET], data[IP_DST_ADDR_OFFSET + 1], data[IP_DST_ADDR_OFFSET + 2], data[IP_DST_ADDR_OFFSET + 3],
+                proto,
+                data[icmp_offset],
+                data[icmp_offset + 1]);
+            return;
+        }
+    }
+
+    LOG(LOG_LVL_INFO,
+        "[ap-bridge][%s] smac=" MACSTR " dmac=" MACSTR " sip=%u.%u.%u.%u dip=%u.%u.%u.%u proto=%u\r\n",
+        tag,
+        MAC2STR(data + ETH_SRC_MAC_OFFSET),
+        MAC2STR(data + ETH_DST_MAC_OFFSET),
+        data[IP_SRC_ADDR_OFFSET], data[IP_SRC_ADDR_OFFSET + 1], data[IP_SRC_ADDR_OFFSET + 2], data[IP_SRC_ADDR_OFFSET + 3],
+        data[IP_DST_ADDR_OFFSET], data[IP_DST_ADDR_OFFSET + 1], data[IP_DST_ADDR_OFFSET + 2], data[IP_DST_ADDR_OFFSET + 3],
+        proto);
+}
+
+static void ethernetif_ap_bridge_task(void *arg)
+{
+    ethernetif_ap_bridge_pkt_t pkt;
+
+    LN_UNUSED(arg);
+
+    while (1) {
+        memset(&pkt, 0, sizeof(pkt));
+
+        if (OS_OK != OS_QueueReceive(&g_ethernetif_ap_bridge_queue, &pkt, OS_WAIT_FOREVER)) {
+            continue;
+        }
+
+        if ((pkt.frame == NULL) || (pkt.len == 0U)) {
+            if (pkt.frame != NULL) {
+                OS_Free(pkt.frame);
+            }
+            continue;
+        }
+
+        if (wifi_send_ethernet_pkt(pkt.frame, pkt.len, 3, 2) != 0) {
+            LOG(LOG_LVL_WARN, "[ap-bridge] async tx fail len=%u\r\n", pkt.len);
+        }
+
+        OS_Free(pkt.frame);
+    }
+}
+
+static int ethernetif_ap_bridge_init(void)
+{
+    if (OS_QueueIsValid(&g_ethernetif_ap_bridge_queue)) {
+        return 0;
+    }
+
+    if (OS_OK != OS_QueueCreate(&g_ethernetif_ap_bridge_queue,
+                                ETHERNETIF_AP_BRIDGE_QUEUE_LEN,
+                                sizeof(ethernetif_ap_bridge_pkt_t))) {
+        LOG(LOG_LVL_ERROR, "[ap-bridge] queue create fail\r\n");
+        return -1;
+    }
+
+    if (OS_OK != OS_ThreadCreate(&g_ethernetif_ap_bridge_thread,
+                                 "ap_bridge",
+                                 ethernetif_ap_bridge_task,
+                                 NULL,
+                                 OS_PRIORITY_NORMAL,
+                                 ETHERNETIF_AP_BRIDGE_TASK_STACK_SIZE)) {
+        LOG(LOG_LVL_ERROR, "[ap-bridge] thread create fail\r\n");
+        OS_QueueDelete(&g_ethernetif_ap_bridge_queue);
+        OS_QueueSetInvalid(&g_ethernetif_ap_bridge_queue);
+        return -1;
+    }
+
+    return 0;
+}
+
+static int ethernetif_enqueue_ap_bridge_frame(const uint8_t *data, uint16_t len)
+{
+    ethernetif_ap_bridge_pkt_t pkt;
+
+    if ((data == NULL) || (len == 0U) || !OS_QueueIsValid(&g_ethernetif_ap_bridge_queue)) {
+        return -1;
+    }
+
+    memset(&pkt, 0, sizeof(pkt));
+    pkt.frame = OS_Malloc(len);
+    if (pkt.frame == NULL) {
+        LOG(LOG_LVL_WARN, "[ap-bridge] malloc fail len=%u\r\n", len);
+        return -1;
+    }
+
+    memcpy(pkt.frame, data, len);
+    pkt.len = len;
+
+    if (OS_OK != OS_QueueSend(&g_ethernetif_ap_bridge_queue, &pkt, 0)) {
+        LOG(LOG_LVL_WARN, "[ap-bridge] queue full len=%u\r\n", len);
+        OS_Free(pkt.frame);
+        return -1;
+    }
+
+    return 0;
+}
+
+static int ethernetif_ipv4_is_unicast(const uint8_t *dst_ip)
+{
+    uint8_t ip_tail = dst_ip[3];
+
+    if ((dst_ip[0] & 0xF0U) == 0xE0U) {
+        return 0;
+    }
+
+    if ((ip_tail == 0U) || (ip_tail == 0xFFU)) {
+        return 0;
+    }
+
+    return 1;
+}
+
+static int ethernetif_try_forward_ip_to_sta(uint8_t *data, uint16_t len, uint32_t softap_ip)
+{
+    const uint8_t *dst_ip_bytes = data + IP_DST_ADDR_OFFSET;
+    uint32_t dst_ip = ethernetif_read_u32(dst_ip_bytes);
+    const uint8_t *dst_mac = data + ETH_DST_MAC_OFFSET;
+    const uint8_t *src_mac = data + ETH_SRC_MAC_OFFSET;
+    const uint8_t *ap_mac = g_ethernetif.netdev[NETIF_IDX_AP].nif.hwaddr;
+    uint8_t *mapped_dst_mac = NULL;
+
+    if (len < (IP_DST_ADDR_OFFSET + sizeof(uint32_t))) {
+        return 0;
+    }
+
+    if ((dst_ip == softap_ip) || !ethernetif_ipv4_is_unicast(dst_ip_bytes)) {
+        return 0;
+    }
+
+    if (ethernetif_is_associated_sta_mac(dst_mac)) {
+        if (memcmp(dst_mac, src_mac, ETH_HWADDR_LEN) == 0) {
+            ethernetif_log_ap_bridge_ip("drop-ip-self", data, len);
+            return 0;
+        }
+    } else {
+        mapped_dst_mac = ethernetif_find_sta_mac_by_ip(dst_ip);
+        if (mapped_dst_mac == NULL) {
+            ethernetif_log_ap_bridge_ip("drop-ip", data, len);
+            return 0;
+        }
+
+        if (memcmp(mapped_dst_mac, src_mac, ETH_HWADDR_LEN) == 0) {
+            ethernetif_log_ap_bridge_ip("drop-ip-self", data, len);
+            return 0;
+        }
+
+        memcpy(data + ETH_DST_MAC_OFFSET, mapped_dst_mac, ETH_HWADDR_LEN);
+    }
+
+    memcpy(data + ETH_SRC_MAC_OFFSET, ap_mac, ETH_HWADDR_LEN);
+    ethernetif_log_ap_bridge_ip("tx-ip", data, len);
+
+    if (ethernetif_enqueue_ap_bridge_frame(data, len) != 0) {
+        return -1;
+    }
+
+    return 1;
+}
+
+static int ethernetif_try_forward_arp_to_sta(uint8_t *data, uint16_t len, uint32_t softap_ip)
+{
+    uint32_t target_ip = 0;
+    uint8_t *dst_mac = NULL;
+    const uint8_t *ap_mac = g_ethernetif.netdev[NETIF_IDX_AP].nif.hwaddr;
+
+    if (len < (ARP_TARGET_IP_OFFSET + sizeof(uint32_t))) {
+        return 0;
+    }
+
+    target_ip = ethernetif_read_u32(data + ARP_TARGET_IP_OFFSET);
+    if (target_ip == softap_ip) {
+        return 0;
+    }
+
+    dst_mac = ethernetif_find_sta_mac_by_ip(target_ip);
+    if (dst_mac == NULL) {
+        return 0;
+    }
+
+    if (memcmp(dst_mac, data + ARP_SENDER_MAC_OFFSET, ETH_HWADDR_LEN) == 0) {
+        return 0;
+    }
+
+    memcpy(data + ETH_DST_MAC_OFFSET, dst_mac, ETH_HWADDR_LEN);
+    memcpy(data + ETH_SRC_MAC_OFFSET, ap_mac, ETH_HWADDR_LEN);
+
+    if (ethernetif_enqueue_ap_bridge_frame(data, len) != 0) {
+        return -1;
+    }
+
+    return 1;
+}
+
 __STATIC_INLINE__ void low_level_input(netif_idx_t nif_idx, uint8_t *data, uint16_t len)
 {
     struct pbuf *pkt = NULL, *q = NULL;
     struct netif * nif = NULL;
+    uint32_t softap_ip = 0;
+
+    if (len < 14U) {
+        return;
+    }
+
+    if (nif_idx == NETIF_IDX_AP) {
+        nif = &g_ethernetif.netdev[nif_idx].nif;
+        softap_ip = ip4_addr_get_u32(netif_ip4_addr(nif));
+
+        if ((data[12] == 0x08U) && (data[13] == 0x00U)) {
+            if (ethernetif_try_forward_ip_to_sta(data, len, softap_ip) > 0) {
+                return;
+            }
+        } else if ((data[12] == 0x08U) && (data[13] == 0x06U)) {
+            if (ethernetif_try_forward_arp_to_sta(data, len, softap_ip) > 0) {
+                return;
+            }
+        }
+    }
 
     if(NULL == (pkt =pbuf_alloc(PBUF_RAW, len, PBUF_POOL))) {
         LOG(LOG_LVL_WARN, "[%s, %d] Can not malloc pbuff(request len=%d).\r\n", __func__, __LINE__, len);
@@ -241,7 +541,7 @@ static void sta_netif_status_changed_cb(struct netif *nif)
             }
 #if (LWIP_CONFIG_FAST_DHCP)
             if (dhcp_supplied_address(nif)) {
-                netdev_get_ip_info(NETIF_IDX_STA, &g_ip_info);                
+                netdev_get_ip_info(NETIF_IDX_STA, &g_ip_info);
                 _fastconn_set_ip_info(&g_ip_info);
             }
 #endif /* LWIP_CONFIG_FAST_DHCP */
@@ -276,9 +576,9 @@ static void tcpip_init_done(void *arg)
 int lwip_tcpip_init(void)
 {
     /**
-     * When powered on, if the tcp task is not the first task to run, 
+     * When powered on, if the tcp task is not the first task to run,
      * synchronous initialization is recommended.
-     * 
+     *
      * sync init:
      *    tcpip_init(NULL, NULL);
      *    tcpip_init_done(NULL);
@@ -286,6 +586,7 @@ int lwip_tcpip_init(void)
      *    tcpip_init(tcpip_init_done, NULL);
     */
     tcpip_init(NULL, NULL);
+    ethernetif_ap_bridge_init();
     tcpip_init_done(NULL);
     return 0;
 }
@@ -381,7 +682,7 @@ netif_idx_t netdev_get_active(void)
 netdev_link_state_t netdev_get_link_state(netif_idx_t nif_idx)
 {
     netdev_t *ndev = ethernetif_get_netdev(nif_idx);
-                
+
     if (netif_is_link_up(&ndev->nif) && (ndev->nif.flags & NETIF_FLAG_UP)) {
         return NETDEV_LINK_UP;
     } else {

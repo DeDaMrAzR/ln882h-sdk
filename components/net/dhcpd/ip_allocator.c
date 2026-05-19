@@ -59,6 +59,27 @@ static dhcpd_ip_item_t *get_ip_item(dhcpd_ip_item_t *ip_pool, char *sta_addr)
     return NULL;
 }
 
+dhcpd_ip_item_t *dhcpd_get_ip_item_by_mac(dhcpd_ip_item_t *ip_pool, char *sta_addr)
+{
+    return get_ip_item(ip_pool, sta_addr);
+}
+
+dhcpd_ip_item_t *get_ip_item__(dhcpd_ip_item_t *ip_pool, uint8_t ip_tail)
+{
+    uint8_t dhcp_client_max = dhcpd_get_client_max();
+    int i;
+    dhcpd_ip_item_t *ip_item;
+
+    for (i = 0; i < MIN(DHCPD_IP_POOL_SIZE, dhcp_client_max); i++) {
+        ip_item = &(ip_pool[i]);
+        if (((ip_item->ip.addr & 0xFF000000U) >> 24) == ip_tail) {
+            return ip_item;
+        }
+    }
+
+    return NULL;
+}
+
 static int set_ip_item_status(dhcpd_ip_item_t *ip_item, int st)
 {
     ip_item->allocted = st;

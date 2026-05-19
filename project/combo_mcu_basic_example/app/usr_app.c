@@ -26,8 +26,6 @@
 #include "usr_app.h"
 #include "usr_ble_app.h"
 
-
-
 static OS_Thread_t g_usr_app_thread;
 #define USR_APP_TASK_STACK_SIZE   6*256 //Byte
 
@@ -53,13 +51,13 @@ static void temp_cal_app_task_entry(void *params);
 static uint8_t mac_addr[6]        = {0x00, 0x50, 0xC2, 0x5E, 0xAA, 0xDA};
 static uint8_t psk_value[40]      = {0x0};
 
-#define DEFAULT_SSID_PREFIX   "LN_WiFi-"
+#define DEFAULT_SSID_PREFIX   "LN_WiFi-AP"
 char g_softap_ssid[SSID_MAX_LEN]    = DEFAULT_SSID_PREFIX;
 char g_softap_pwd[PASSWORD_MAX_LEN] = "12345678";
 
 wifi_sta_connect_t connect = {
-    .ssid    = "TL_WR741N_7F84",
-    .pwd     = "12345678901234567890123456",
+    .ssid    = "TP-LINK_C0DE",
+    .pwd     = "12345678",
     .bssid   = NULL,
     .psk_value = NULL,
 };
@@ -121,17 +119,15 @@ static void wifi_scan_complete_cb(void * arg)
 
     wifi_manager_ap_list_update_enable(LN_FALSE);
 
-    // 1.get ap info list.
     wifi_manager_get_ap_list(&list, &node_count);
 
-    // 2.print all ap info in the list.
     LN_LIST_FOR_EACH_ENTRY(pnode, ap_info_node_t, list,list)
     {
         uint8_t * mac = (uint8_t*)pnode->info.bssid;
         ap_info_t *ap_info = &pnode->info;
 
         LOG(LOG_LVL_INFO, "\tCH=%2d,RSSI= %3d,", ap_info->channel, ap_info->rssi);
-        LOG(LOG_LVL_INFO, "BSSID:[%02X:%02X:%02X:%02X:%02X:%02X],SSID:\"%s\"\r\n", \
+        LOG(LOG_LVL_INFO, "BSSID:[%02X:%02X:%02X:%02X:%02X:%02X],SSID:\"%s\"\r\n",
                            mac[0], mac[1], mac[2], mac[3], mac[4], mac[5], ap_info->ssid);
     }
 
@@ -140,31 +136,26 @@ static void wifi_scan_complete_cb(void * arg)
 
 static void wifi_init_sta(void)
 {
-    //1. generate mac
-    //ln_generate_random_mac(mac_addr);
     chip_uuid_generate_mac(mac_addr);
     sysparam_sta_mac_update((const uint8_t *)mac_addr);
 
-    //2. net device(lwip)
     netdev_set_mac_addr(NETIF_IDX_STA, mac_addr);
     netdev_set_active(NETIF_IDX_STA);
     sysparam_sta_mac_update((const uint8_t *)mac_addr);
 
-    // static ip address
+#if (LWIP_DHCP == 0)
     {
-        #if (LWIP_DHCP == 0)
-            tcpip_ip_info_t  ip_info;
-            ip_info.ip.addr      = ipaddr_addr((const char *)LOCAL_STATIC_IP_ADDR);
-            ip_info.gw.addr      = ipaddr_addr((const char *)LOCAL_STATIC_GW_ADDR);
-            ip_info.netmask.addr = ipaddr_addr((const char *)LOCAL_STATIC_NM_ADDR);
-            netdev_set_ip_info(NETIF_IDX_STA, &ip_info);
-        #endif
+        tcpip_ip_info_t  ip_info;
+        ip_info.ip.addr      = ipaddr_addr((const char *)LOCAL_STATIC_IP_ADDR);
+        ip_info.gw.addr      = ipaddr_addr((const char *)LOCAL_STATIC_GW_ADDR);
+        ip_info.netmask.addr = ipaddr_addr((const char *)LOCAL_STATIC_NM_ADDR);
+        netdev_set_ip_info(NETIF_IDX_STA, &ip_info);
     }
+#endif
 
-    //3. wifi start
     wifi_manager_reg_event_callback(WIFI_MGR_EVENT_STA_SCAN_COMPLETE, &wifi_scan_complete_cb);
 
-    if(WIFI_ERR_NONE != wifi_sta_start(mac_addr, WIFI_NO_POWERSAVE)){
+    if(WIFI_ERR_NONE != wifi_sta_start(mac_addr, WIFI_MAX_POWERSAVE)){
         LOG(LOG_LVL_ERROR, "[%s]wifi sta start filed!!!\r\n", __func__);
     }
 
@@ -176,7 +167,6 @@ static void wifi_init_sta(void)
         }
     }
 
-    //4. wifi sta connect
     wifi_sta_connect(&connect, &scan_cfg);
 }
 
@@ -203,12 +193,9 @@ static void wifi_init_ap(void)
     server_config.client_max    = 3;
     dhcpd_curr_config_set(&server_config);
 
-    //1. generate mac
-    //ln_generate_random_mac(mac_addr);
     chip_uuid_generate_mac(mac_addr);
     sysparam_softap_mac_update((const uint8_t *)mac_addr);
 
-    //2. net device(lwip).
     netdev_set_mac_addr(NETIF_IDX_AP, mac_addr);
     netdev_set_ip_info(NETIF_IDX_AP, &ip_info);
     netdev_set_active(NETIF_IDX_AP);
@@ -226,7 +213,6 @@ static void wifi_init_ap(void)
         ap_cfg.ext_cfg.authmode = WIFI_AUTH_OPEN;
     }
 
-    //3. wifi softAP start
     LOG(LOG_LVL_INFO, "softAP ssid:%s,pwd:%s\r\n", g_softap_ssid, g_softap_pwd);
     if(WIFI_ERR_NONE !=  wifi_softap_start(&ap_cfg)){
         LOG(LOG_LVL_ERROR, "[%s, %d]wifi_start() fail.\r\n", __func__, __LINE__);
@@ -241,8 +227,7 @@ static void usr_app_task_entry(void *params)
     wifi_manager_init();
 
     wifi_init_sta();
-    // wifi_init_ap();
-
+    wifi_init_ap();
 
     while (!netdev_got_ip()) {
         OS_MsDelay(1000);
@@ -283,8 +268,10 @@ static void temp_cal_app_task_entry(void *params)
 
         cnt++;
         if ((cnt % 60) == 0) {
-            LOG(LOG_LVL_INFO, "adc raw: %4d, temp_IC: %4d\r\n", curr_adc, (int16_t)(25 + (curr_adc - 770) / 2.54f));
-            LOG(LOG_LVL_INFO, "Total:%d; Free:%ld;\r\n",  OS_HeapSizeGet(), OS_GetFreeHeapSize());
+            LOG(LOG_LVL_INFO, "adc raw: %4d, temp_IC: %4d\r\n",
+                    curr_adc, (int16_t)(25 + (curr_adc - 770) / 2.54f));
+            LOG(LOG_LVL_INFO, "Total:%d; Free:%ld;\r\n",
+                    OS_HeapSizeGet(), OS_GetFreeHeapSize());
         }
     }
 }
@@ -306,9 +293,6 @@ void creat_usr_app_task(void)
     }
 #endif
 
-    /* print sdk version */
-    {
-        LOG(LOG_LVL_INFO, "LN882H SDK Ver: %s [build time:%s][0x%08x]\r\n",
-                LN882H_SDK_VERSION_STRING, LN882H_SDK_BUILD_DATE_TIME, LN882H_SDK_VERSION);
-    }
+    LOG(LOG_LVL_INFO, "LN882H SDK Ver: %s [build time:%s][0x%08x]\r\n",
+            LN882H_SDK_VERSION_STRING, LN882H_SDK_BUILD_DATE_TIME, LN882H_SDK_VERSION);
 }

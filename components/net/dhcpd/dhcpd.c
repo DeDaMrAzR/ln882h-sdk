@@ -207,6 +207,7 @@ int dhcpd_start(void)
     for (uint32_t i = 0; i < ip_pool_num; i++) {
         ip_item = &(dhcpd->ip_pool[i]);
         ip_item->allocted = LN_FALSE;
+        memset(ip_item->mac, 0, sizeof(ip_item->mac));
         ip_addr1 = ip4_addr1(&(server_config->server));
         ip_addr2 = ip4_addr2(&(server_config->server));
         ip_addr3 = ip4_addr3(&(server_config->server));
@@ -361,7 +362,7 @@ int do_discover(struct raw_msg *msg, uint16_t *send_pkt_len, uint16_t max_mtu)
     uint8_t tmp_len = 0;
     uint8_t *client_mac = &request->chaddr[0];
 
-    if(DHCPD_ERR_NONE != dhcpd_ip_allocate(dhcpd->ip_pool, (char *)client_mac, &alloc_ipaddr, LN_FALSE)) {
+    if(DHCPD_ERR_NONE != dhcpd_ip_allocate(dhcpd->ip_pool, (char *)client_mac, &alloc_ipaddr, LN_TRUE)) {
         DHCPD_ERR("Cannot assign IP address!\r\n");
         return LN_FALSE;
     }
@@ -483,9 +484,12 @@ int do_request(struct raw_msg *msg, uint16_t *send_pkt_len, uint16_t max_mtu)
     uint8_t tmp_len = 0;
 
     ip4_addr_t alloc_ipaddr;
+    ip4_addr_t confirm_ipaddr_value;
     char confirm_ipaddr[4] = {0};
     dhcp_option_t option = {0};
     uint8_t *client_mac = &request->chaddr[0];
+    dhcpd_ip_item_t *requested_ip_item = NULL;
+    dhcpd_ip_item_t *mac_ip_item = NULL;
 
     //1. get confirm ip from REQUEST Packet.
     option.value = NULL; /* Must init as NULL */
@@ -506,14 +510,39 @@ int do_request(struct raw_msg *msg, uint16_t *send_pkt_len, uint16_t max_mtu)
         }
     }
 
-    //2. lookup the allocate IP by OFFER phase.
-    if(DHCPD_ERR_NONE != dhcpd_ip_allocate(dhcpd->ip_pool, (char *)client_mac, &alloc_ipaddr, LN_TRUE)) {
-        DHCPD_ERR("Cannot assign IP address!\r\n");
-        return LN_FALSE;
+    requested_ip_item = get_ip_item__(dhcpd->ip_pool, (uint8_t)confirm_ipaddr[3]);
+    if ((requested_ip_item != NULL) &&
+        (0 == memcmp(&requested_ip_item->ip.addr, confirm_ipaddr, sizeof(confirm_ipaddr)))) {
+        if (!memcmp(requested_ip_item->mac, client_mac, 6)) {
+            alloc_ipaddr = requested_ip_item->ip;
+            requested_ip_item->allocted = LN_TRUE;
+        } else if (requested_ip_item->allocted == LN_FALSE) {
+            mac_ip_item = dhcpd_get_ip_item_by_mac(dhcpd->ip_pool, (char *)client_mac);
+            if ((mac_ip_item != NULL) && (mac_ip_item != requested_ip_item)) {
+                mac_ip_item->allocted = LN_FALSE;
+                memset(mac_ip_item->mac, 0, sizeof(mac_ip_item->mac));
+            }
+            memcpy(requested_ip_item->mac, client_mac, 6);
+            requested_ip_item->allocted = LN_TRUE;
+            alloc_ipaddr = requested_ip_item->ip;
+        } else {
+            alloc_ipaddr.addr = 0;
+        }
+    } else {
+        alloc_ipaddr.addr = 0;
+    }
+
+    memcpy(&confirm_ipaddr_value.addr, confirm_ipaddr, sizeof(confirm_ipaddr));
+
+    if (alloc_ipaddr.addr == 0) {
+        if(DHCPD_ERR_NONE != dhcpd_ip_allocate(dhcpd->ip_pool, (char *)client_mac, &alloc_ipaddr, LN_TRUE)) {
+            DHCPD_ERR("Cannot assign IP address!\r\n");
+            return LN_FALSE;
+        }
     }
 
     // compare it
-    if(0 != memcmp(&(alloc_ipaddr), confirm_ipaddr, 4)) {
+    if(!ip4_addr_cmp(&alloc_ipaddr, &confirm_ipaddr_value)) {
         DHCPD_ERR("REQUEST: Confirm ip is not the allocate IP by OFFER phase,send NAK msg to client!\r\n");
         dhcp_msg_type = DHCP_NAK;
         memset(confirm_ipaddr, 0, 4);
@@ -778,5 +807,3 @@ int dhcpd_curr_config_get(server_config_t *server_config)
     memcpy(server_config, &(dhcpd->server_config), sizeof(server_config_t));
     return DHCPD_ERR_NONE;
 }
-
-
