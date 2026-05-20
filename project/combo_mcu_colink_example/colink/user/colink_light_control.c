@@ -157,7 +157,8 @@ static void colink_light_app_task_entry(void *params)
 {
     LN_UNUSED(params);
     //COLINK_MCU_DRIVER_ADAPTER *p_mcu_drv = get_colink_mcu_handle();
-    gpio_config_t *led = &get_colink_usr_cfg()->led;
+    //gpio_config_t *led = &get_colink_usr_cfg()->led;
+    colink_usr_config *usr_cfg = get_colink_usr_cfg();
     uint8_t led_cur_mode = g_led_mode_state;
     led_action_config_t *config = NULL;
     uint32_t delay_count = 0;
@@ -174,10 +175,12 @@ static void colink_light_app_task_entry(void *params)
             }
             config = &g_led_config[led_cur_mode];
             //Log_i("led state: %d, %d", config->act[act_num].led_state, config->act[act_num].delay);
-            if(config->act[act_num].led_state)
+            /*if((config->act[act_num].led_state)
                 hal_gpio_pin_reset(led->port, led->pin);
             else
-                hal_gpio_pin_set(led->port, led->pin);
+                hal_gpio_pin_set(led->port, led->pin);*/
+            colink_set_pio_func_en(config->act[act_num].led_state, usr_cfg->led_act_lvl, &usr_cfg->led);
+
 
             delay_count++;
             if(delay_count*APE_LED_PERIOD_TIMER >= config->act[act_num].delay) {
@@ -220,7 +223,11 @@ static int colink_light_pio_init(void)
         B3Config.dir = GPIO_OUTPUT;
         B3Config.speed = GPIO_HIGH_SPEED;
         B3Config.mode  = GPIO_MODE_DIGITAL;
-        B3Config.pull  = GPIO_PULL_UP;
+        if(usr_cfg->led_act_lvl)
+            B3Config.pull  = GPIO_PULL_DOWN;
+        else
+            B3Config.pull  = GPIO_PULL_UP;
+
         B3Config.pin   = usr_cfg->led.pin;
         hal_gpio_init(usr_cfg->led.port, &B3Config);
     }
@@ -230,7 +237,10 @@ static int colink_light_pio_init(void)
         B3Config.dir = GPIO_OUTPUT;
         B3Config.speed = GPIO_HIGH_SPEED;
         B3Config.mode  = GPIO_MODE_DIGITAL;
-        B3Config.pull  = GPIO_PULL_UP;
+        if(usr_cfg->bkl_act_lvl)
+            B3Config.pull  = GPIO_PULL_DOWN;
+        else
+            B3Config.pull  = GPIO_PULL_UP;
         B3Config.pin   = usr_cfg->backlight.pin;
         hal_gpio_init(usr_cfg->backlight.port, &B3Config);
     }
@@ -257,10 +267,12 @@ int colink_light_set_backlight(uint8_t on_off)
     if(usr_cfg->backlight_en)
         return -1;
     Log_i("backlight: %d", on_off);
-    if(!on_off)
+    /*if(!on_off)
         hal_gpio_pin_set(usr_cfg->backlight.port, usr_cfg->backlight.pin);
     else
-        hal_gpio_pin_reset(usr_cfg->backlight.port, usr_cfg->backlight.pin);
+        hal_gpio_pin_reset(usr_cfg->backlight.port, usr_cfg->backlight.pin);*/
+
+    colink_set_pio_func_en(on_off, usr_cfg->bkl_act_lvl, &usr_cfg->backlight);
 
     return 0;
 }

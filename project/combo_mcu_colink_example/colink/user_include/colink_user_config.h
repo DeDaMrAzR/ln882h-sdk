@@ -45,6 +45,9 @@
 #define COLINK_RELAY4_PORT          (GPIOA_BASE)
 #define COLINK_RELAY4_PIN           (GPIO_PIN_2)
 
+#define COLINK_PIO_EN_MASK          (1<<0)
+#define COLINK_PIO_ACT_LVL_MASK     (1<<1)
+
 
 enum {
     COLINK_MPS_PIN_CF,
@@ -81,14 +84,19 @@ typedef struct colink_usr_config_t {
     uint8_t type;
     //uint8_t has;
     uint8_t key_en;
+    uint8_t key_act_lvl;
     uint8_t led_en;
+    uint8_t led_act_lvl;
     uint8_t led_mode;
     uint8_t backlight_en;
+    uint8_t bkl_act_lvl;
 
     uint8_t switch_num;
+    uint8_t sw_act_lvl;
     uint8_t btn_type;
 
     uint8_t relay_num;
+    uint8_t relay_act_lvl;
 
     gpio_config_t key;
     gpio_config_t led;
@@ -113,5 +121,6 @@ colink_usr_config * get_colink_usr_cfg(void);
 #define COLINK_HW_RELAY_NUM          (1)
 
 uint8_t gpio_to_pin_num(gpio_config_t *pio_cfg);
+void colink_set_pio_func_en(uint8_t en, uint8_t act_lvl, gpio_config_t *pio_cfg);
 int colink_usr_cfg_init(void);
 #endif

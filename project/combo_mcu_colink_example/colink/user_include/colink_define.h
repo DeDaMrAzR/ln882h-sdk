@@ -26,7 +26,7 @@ typedef enum
 
 #define COLINK_FW_VERSION               "1.0.3"
 #define COLINK_HW_VERSION               "1.0.0"
-//#define COLINK_DEVELOP_MODE             (1)
+#define COLINK_DEVELOP_MODE             (1)
 
 //mps #1
 //#define COLINK_TEST_PID                 "10026b37d3"
@@ -80,6 +80,14 @@ typedef enum
 //#define COLINK_TEST_CHIPID              "03020d845a875401"
 //#define COLINK_TEST_MODEL               "LN-882-PS"//Metered power strip
 //#define COLINK_TEST_UIID                (141)
+
+//onoff 4 outlet
+#define COLINK_TEST_PID                 "1002a9fc63"
+#define COLINK_TEST_APIKEY              "6ce0804a-0382-458f-b929-3448ef2be96a"
+#define COLINK_TEST_CHIPID              "03050d845a875407"
+#define COLINK_TEST_MODEL               "LN-3S-ONOFF"//Metered power strip
+#define COLINK_TEST_UIID                (141)
+
 
 #define SDK_VERSION		"git-a26d881cb35261b001ed86b1fec75731796e6933"
 

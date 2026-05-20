@@ -42,10 +42,17 @@ COLINK_PLUG_DRIVER_ADAPTER *colink_plug_get_info(void)
 
 static int colink_plug_on_off(uint8_t on_off, uint8_t outlet)
 {
-    gpio_config_t *relay = get_colink_usr_cfg()->relay;
+    //gpio_config_t *relay = get_colink_usr_cfg()->relay;
+    colink_usr_config *usr_cfg = get_colink_usr_cfg();
     if(outlet > s_colinkPlugDrvAdapter.max_outlet)
         return -1;
 
+    colink_set_pio_func_en(on_off, usr_cfg->relay_act_lvl, &usr_cfg->relay[outlet]);
+
+    //多个继电器同时启动，需要延时，防止同时启动的瞬时功耗过大
+    if(on_off)
+        OS_MsDelay(200);
+#if 0
     if(!on_off) {
         hal_gpio_pin_reset(relay[outlet].port, relay[outlet].pin);
     } else {
@@ -53,6 +60,7 @@ static int colink_plug_on_off(uint8_t on_off, uint8_t outlet)
         //多个继电器同时启动，需要延时，防止同时启动的瞬时功耗过大
         OS_MsDelay(200);
     }
+#endif
     return 0;
 }
 
@@ -67,7 +75,10 @@ static void colink_plug_pio_init(void)
         gpio_init.dir   = GPIO_OUTPUT;
         gpio_init.speed = GPIO_NORMAL_SPEED;
         gpio_init.mode  = GPIO_MODE_DIGITAL;
-        gpio_init.pull  = GPIO_PULL_DOWN;
+        if(get_colink_usr_cfg()->relay_act_lvl)
+            gpio_init.pull  = GPIO_PULL_DOWN;
+        else
+            gpio_init.pull  = GPIO_PULL_UP;
         gpio_init.pin   = relay[i].pin;
         hal_gpio_init(relay[i].port, &gpio_init);
         //hal_gpio_pin_set(plug_outlet_config_arr[i].port,plug_outlet_config_arr[i].pin);

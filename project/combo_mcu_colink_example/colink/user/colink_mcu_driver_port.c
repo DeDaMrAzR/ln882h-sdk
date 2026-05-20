@@ -40,7 +40,7 @@
 
 #define MATCH_MODE_CHANGE_THLD_TIMES        4
 #define MATCH_MODE_SWOTCH_CHANGETIMES       9
-#define KEY_SCAN_TIMER                      (100)
+#define KEY_SCAN_TIMER                      (50)
 #define KEY_CLICK_TIMEOUT                   (600/KEY_SCAN_TIMER)
 #define KEY_DEBOUNCE_TIMER                  (50/KEY_SCAN_TIMER)
 #define KEY_5S_LONG_PRESS                   (5000/KEY_SCAN_TIMER)
@@ -195,7 +195,7 @@ static void ln_scan_key_switch_check(void)
                 Log_i("factory reset");
                 get_colink_mcu_handle()->reset_factory();
             }
-            Log_i("1 sta %d,switch %d,hold%d", mcu_drv->switch_sta[i].state, mcu_drv->switch_sta[i].switch_count, mcu_drv->switch_sta[i].hold_tmr_count);
+            Log_i("idx %d,sta %d,switch %d,hold%d",i, mcu_drv->switch_sta[i].state, mcu_drv->switch_sta[i].switch_count, mcu_drv->switch_sta[i].hold_tmr_count);
         } else {
             //检查是否有多次电平翻转
             if(mcu_drv->switch_sta[i].switch_count) {
@@ -245,7 +245,7 @@ static void ln_scan_key_button_check(void)
                     if(btn_sta[i].hold_tmr <= KEY_CLICK_TIMEOUT) {
                         btn_sta[i].click_count++;
                         btn_sta[i].click_tmr = 0;
-                        Log_i("click_count %d", btn_sta[i].click_count);
+                        Log_i("idx %d,click_count %d", i, btn_sta[i].click_count);
                     }
                 }
                 btn_sta[i].hold_tmr = 0;
@@ -257,7 +257,7 @@ static void ln_scan_key_button_check(void)
         } else {
             if(key_state == btn_sta[i].active_level) {
                 btn_sta[i].hold_tmr++;
-                Log_i("hold_tmr %d", btn_sta[i].hold_tmr);
+                Log_i("idx %d,hold_tmr %d", i, btn_sta[i].hold_tmr);
                 if(btn_sta[i].hold_tmr >= KEY_5S_LONG_PRESS
                     && btn_sta[i].hold_tmr < (KEY_5S_LONG_PRESS+1)) {
                     //长按5s事件
@@ -270,7 +270,7 @@ static void ln_scan_key_button_check(void)
                     btn_sta[i].click_tmr++;
                     if(btn_sta[i].click_tmr >= KEY_CLICK_TIMEOUT) {
                         //上报多击事件
-                        Log_i("click_count %d evt", btn_sta[i].click_count);
+                        Log_i("idx %d,click_count %d evt", i, btn_sta[i].click_count);
                         if(1 == btn_sta[i].click_count) {
                             usrPlugCtlEvt evt;
                             evt.ch = i+1;
@@ -318,19 +318,19 @@ static void ln_scan_key_tmr_cb(void *arg)
 
     key_state = hal_gpio_pin_read(usr_cfg->key.port, usr_cfg->key.pin); /**< Get the level of the button*/
 
-    if(-1 == _last_key_state && 0 == key_state)
+    if(-1 == _last_key_state && usr_cfg->key_act_lvl == key_state)
     {
         return ;
     }
 
-    if(key_count > 50)
+    if(key_count > KEY_5S_LONG_PRESS)
     {
-        if (1 == key_state && 0 == _last_key_state) 
+        if (!usr_cfg->key_act_lvl == key_state && usr_cfg->key_act_lvl == _last_key_state) 
         {
             Log_i("long press up");
         }
     }
-    else if(key_count == 50)
+    else if(key_count == KEY_5S_LONG_PRESS)
     {
         Log_i("5s long press");
         //size_t r_len = 0;
@@ -344,7 +344,7 @@ static void ln_scan_key_tmr_cb(void *arg)
     else
     {
         key_click_timer++;
-        if(1 == key_state && 0 == _last_key_state) {
+        if(!usr_cfg->key_act_lvl == key_state && usr_cfg->key_act_lvl == _last_key_state) {
             key_click_count ++;
             key_click_timer = 0;
         }
@@ -368,7 +368,7 @@ static void ln_scan_key_tmr_cb(void *arg)
         } 
     }
 
-    if(0 == key_state)
+    if(usr_cfg->key_act_lvl == key_state)
     {
         key_count++;
     }
@@ -679,7 +679,10 @@ static void ln_mcu_key_gpio_init(void)
         InputConfig.dir   = GPIO_INPUT;
         InputConfig.speed = GPIO_HIGH_SPEED;
         InputConfig.mode  = GPIO_MODE_DIGITAL;
-        InputConfig.pull  = GPIO_PULL_UP;
+        if(usr_cfg->key_act_lvl)
+            InputConfig.pull  = GPIO_PULL_DOWN;
+        else
+            InputConfig.pull  = GPIO_PULL_UP;
         InputConfig.pin = usr_cfg->key.pin;
         hal_gpio_init(usr_cfg->key.port,&InputConfig);
     }
@@ -698,13 +701,23 @@ static void ln_mcu_key_gpio_init(void)
             gpio_init.dir   = GPIO_INPUT;
             gpio_init.speed = GPIO_HIGH_SPEED;
             gpio_init.mode  = GPIO_MODE_DIGITAL;
-            gpio_init.pull  = GPIO_PULL_UP;
+            if(usr_cfg->sw_act_lvl)
+                gpio_init.pull  = GPIO_PULL_DOWN;
+            else
+                gpio_init.pull  = GPIO_PULL_UP;
             gpio_init.pin   = usr_cfg->sw[i].pin;
             hal_gpio_init(usr_cfg->sw[i].port, &gpio_init);
 
+            if(COLINK_KEY_TYPE_BTN == usr_cfg->btn_type) {
+                p_mcu_drv->button_sta[i].active_level = usr_cfg->sw_act_lvl;
+                p_mcu_drv->button_sta[i].state = !p_mcu_drv->button_sta[i].active_level;
+            }
+
             //保证上电翘板处于开状态时，能打开继电器
-            if(COLINK_KEY_TYPE_SW == usr_cfg->btn_type)
+            if(COLINK_KEY_TYPE_SW == usr_cfg->btn_type) {
+                p_mcu_drv->switch_sta[i].active_level = usr_cfg->sw_act_lvl;
                 p_mcu_drv->switch_sta[i].state = !p_mcu_drv->switch_sta[i].active_level;
+            }
         }
     }
 
