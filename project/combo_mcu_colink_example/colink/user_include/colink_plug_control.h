@@ -82,10 +82,12 @@ typedef struct {
     OS_Thread_t thread;
     OS_Queue_t queue;
     OS_Timer_t timer;
+    OS_Timer_t timer_key;
     uint32_t timer_count;
 
     uint8_t max_outlet;
     uint16_t plug_trg_type;
+    uint8_t plug_old_sta[MAX_PLUG_OUTLET_NUM];
     usrPlugMutex lock[MAX_PLUG_MUTEX_NUM];
     usrPlugState state[MAX_PLUG_OUTLET_NUM];
 

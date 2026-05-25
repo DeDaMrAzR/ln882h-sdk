@@ -297,36 +297,50 @@ static int colink_plug_set_timers(cJSON *obj, char **rsp)
         }
         else if (!colinkStrcmp(json_temp_p->valuestring, "duration"))
         {
+            cJSON *json_outlet = NULL;
+            int s_outlet = 0;
             Log_i("timer type: duration\r\n");
             cfg_timer.type = 2;
             timer_do_p = cJSON_GetObjectItem(one_timer_p, "do");
             timer_startDo_p = cJSON_GetObjectItem(one_timer_p, "startDo");
-            if(timer_do_p)
+            if(timer_do_p) {
+                json_outlet = cJSON_GetObjectItem(timer_do_p , "outlet");
                 json_temp_p = cJSON_GetObjectItem(timer_do_p , "switch");
-            else if(timer_startDo_p)
+            } else if(timer_startDo_p) {
+                json_outlet = cJSON_GetObjectItem(timer_startDo_p , "outlet");
                 json_temp_p = cJSON_GetObjectItem(timer_startDo_p, "switch");
+            }
 
             if(json_temp_p)
             {
+                if(json_outlet) {
+                    s_outlet = json_outlet->valueint;
+                    s_outlet = s_outlet>=(MAX_PLUG_OUTLET_NUM-1) ? (MAX_PLUG_OUTLET_NUM-1) : s_outlet;
+                 }
                 if(!colinkStrcmp(json_temp_p->valuestring, "off"))
-                    cfg_timer.dur[0].on_off[0] = 0;
+                    cfg_timer.dur[0].on_off[s_outlet] = 0;
                 else if(!colinkStrcmp(json_temp_p->valuestring, "on"))
-                    cfg_timer.dur[0].on_off[0] = 1;
+                    cfg_timer.dur[0].on_off[s_outlet] = 1;
             }
 
-            Log_i("timer start do: switch %d\r\n", cfg_timer.dur[0].on_off[0]);
+            Log_i("timer start do: switch %d,%d\r\n", s_outlet,cfg_timer.dur[0].on_off[s_outlet]);
             timer_endDo_p = cJSON_GetObjectItem(one_timer_p, "endDo");
             if(timer_endDo_p)
             {
                 json_temp_p = cJSON_GetObjectItem(timer_endDo_p, "switch");
+                json_outlet = cJSON_GetObjectItem(timer_startDo_p , "outlet");
+                if(json_outlet) {
+                    s_outlet = json_outlet->valueint;
+                    s_outlet = s_outlet>=(MAX_PLUG_OUTLET_NUM-1) ? (MAX_PLUG_OUTLET_NUM-1) : s_outlet;
+                 }
                 if(json_temp_p)
                 {
                     if(!colinkStrcmp(json_temp_p->valuestring, "off"))
-                        cfg_timer.dur[1].on_off[0] = 0;
+                        cfg_timer.dur[1].on_off[s_outlet] = 0;
                     else if(!colinkStrcmp(json_temp_p->valuestring, "on"))
-                        cfg_timer.dur[1].on_off[0] = 1;
+                        cfg_timer.dur[1].on_off[s_outlet] = 1;
                 }
-                Log_i("timer end do: switch %d\r\n", cfg_timer.dur[1].on_off[0]);
+                Log_i("timer end do: switch %d,%d\r\n", s_outlet,cfg_timer.dur[1].on_off[s_outlet]);
             }
         }
         json_temp_p = cJSON_GetObjectItem(one_timer_p, "atLocal");
