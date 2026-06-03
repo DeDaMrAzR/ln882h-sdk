@@ -264,7 +264,7 @@ int colink_light_set_backlight(uint8_t on_off)
 {
     colink_usr_config *usr_cfg = get_colink_usr_cfg();
 
-    if(usr_cfg->backlight_en)
+    if(!usr_cfg->backlight_en)
         return -1;
     Log_i("backlight: %d", on_off);
     /*if(!on_off)

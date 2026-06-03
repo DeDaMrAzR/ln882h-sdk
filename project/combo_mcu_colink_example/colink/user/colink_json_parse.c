@@ -25,6 +25,10 @@ typedef struct
     int (*func_entry)(cJSON *obj, char **rsp);
 } colink_item_parse_entry_t;
 
+enum {
+    COLINK_SWITCH_PARSE_NORMAL = 0,
+    COLINK_SWITCH_PARSE_TIMERS,
+};
 typedef struct
 {
     char *item;
@@ -121,7 +125,7 @@ colink_item_pkt_entry_t colink_plug_pkt_map[] = {
 #define COLINK_PLUG_PKT_MAP_SIZE  (sizeof(colink_plug_pkt_map)/sizeof(colink_item_pkt_entry_t))
 
 
-static void colink_plug_parse_swtiches(cJSON *switches, uint8_t *on_off)
+static void colink_plug_parse_swtiches(cJSON *switches, uint8_t *on_off, uint8_t type)
 {
     uint8_t plug_num = 0;
     cJSON *dev_item = NULL;
@@ -141,12 +145,17 @@ static void colink_plug_parse_swtiches(cJSON *switches, uint8_t *on_off)
         //Log_i("outlet %d, switch %s", outlet->valueint, p_switch->valuestring);
 
         outlet_idx = outlet->valueint;
-        if(outlet_idx < MAX_PLUG_OUTLET_NUM)
+        if(p_switch && outlet && outlet_idx < MAX_PLUG_OUTLET_NUM)
         {
-            if(!colinkStrcmp(p_switch->valuestring, "off"))
+            if(!colinkStrcmp(p_switch->valuestring, "off")) {
                 on_off[outlet_idx] = 0;
-            else if(!colinkStrcmp(p_switch->valuestring, "on"))
+                if(COLINK_SWITCH_PARSE_TIMERS == type)
+                    on_off[outlet_idx] |= 0x02;
+            } else if(!colinkStrcmp(p_switch->valuestring, "on")) {
                 on_off[outlet_idx] = 1;
+                if(COLINK_SWITCH_PARSE_TIMERS == type)
+                    on_off[outlet_idx] |= 0x02;
+            }
         }
         Log_i("outlet %d,  %d", outlet_idx , on_off[outlet_idx]);
     }
@@ -172,7 +181,7 @@ static int colink_plug_set_switches(cJSON *obj, char **rsp)
 
     if(switches)
     {
-        colink_plug_parse_swtiches(switches, &on_off_val[2]);
+        colink_plug_parse_swtiches(switches, &on_off_val[2], COLINK_SWITCH_PARSE_NORMAL);
         colink_plug_msg_send(COLINK_PLUG_MSG_ONOFF, on_off_val, sizeof(on_off_val));
     }
     //colink_plug_pkt_common(rsp);
@@ -284,7 +293,8 @@ static int colink_plug_set_timers(cJSON *obj, char **rsp)
             timer_switches = cJSON_GetObjectItem(timer_do_p, "switches");
             if(timer_delay_p)
                 cfg_timer.delay = timer_delay_p->valueint;
-            colink_plug_parse_swtiches(timer_switches, cfg_timer.on_off);
+            memset(cfg_timer.on_off, 0, MAX_PLUG_OUTLET_NUM);
+            colink_plug_parse_swtiches(timer_switches, cfg_timer.on_off, COLINK_SWITCH_PARSE_TIMERS);
         }
         else if (!colinkStrcmp(json_temp_p->valuestring, "repeat"))
         {
@@ -293,7 +303,8 @@ static int colink_plug_set_timers(cJSON *obj, char **rsp)
             timer_do_p = cJSON_GetObjectItem(one_timer_p, "do");
 
             timer_switches = cJSON_GetObjectItem(timer_do_p, "switches");
-            colink_plug_parse_swtiches(timer_switches, cfg_timer.on_off);
+            memset(cfg_timer.on_off, 0, MAX_PLUG_OUTLET_NUM);
+            colink_plug_parse_swtiches(timer_switches, cfg_timer.on_off, COLINK_SWITCH_PARSE_TIMERS);
         }
         else if (!colinkStrcmp(json_temp_p->valuestring, "duration"))
         {
@@ -316,11 +327,12 @@ static int colink_plug_set_timers(cJSON *obj, char **rsp)
                 if(json_outlet) {
                     s_outlet = json_outlet->valueint;
                     s_outlet = s_outlet>=(MAX_PLUG_OUTLET_NUM-1) ? (MAX_PLUG_OUTLET_NUM-1) : s_outlet;
-                 }
+                }
+                memset(cfg_timer.dur[0].on_off, 0, MAX_PLUG_OUTLET_NUM);
                 if(!colinkStrcmp(json_temp_p->valuestring, "off"))
-                    cfg_timer.dur[0].on_off[s_outlet] = 0;
+                    cfg_timer.dur[0].on_off[s_outlet] = 0 | 0x02;
                 else if(!colinkStrcmp(json_temp_p->valuestring, "on"))
-                    cfg_timer.dur[0].on_off[s_outlet] = 1;
+                    cfg_timer.dur[0].on_off[s_outlet] = 1 | 0x02;
             }
 
             Log_i("timer start do: switch %d,%d\r\n", s_outlet,cfg_timer.dur[0].on_off[s_outlet]);
@@ -335,10 +347,11 @@ static int colink_plug_set_timers(cJSON *obj, char **rsp)
                  }
                 if(json_temp_p)
                 {
+                    memset(cfg_timer.dur[0].on_off, 0, MAX_PLUG_OUTLET_NUM);
                     if(!colinkStrcmp(json_temp_p->valuestring, "off"))
-                        cfg_timer.dur[1].on_off[s_outlet] = 0;
+                        cfg_timer.dur[1].on_off[s_outlet] = 0 | 0x02;
                     else if(!colinkStrcmp(json_temp_p->valuestring, "on"))
-                        cfg_timer.dur[1].on_off[s_outlet] = 1;
+                        cfg_timer.dur[1].on_off[s_outlet] = 1 | 0x02;
                 }
                 Log_i("timer end do: switch %d,%d\r\n", s_outlet,cfg_timer.dur[1].on_off[s_outlet]);
             }
@@ -512,12 +525,14 @@ static int colink_plug_set_pulses(cJSON *obj, char **rsp)
                 else if(!colinkStrcmp(pulse->valuestring, "on"))
                     sta[outlet_idx].pluse_en = 1;
 
-                if(!colinkStrcmp(p_switch->valuestring, "off"))
-                    sta[outlet_idx].pluse_switch = 0;
-                else if(!colinkStrcmp(p_switch->valuestring, "on"))
-                    sta[outlet_idx].pluse_switch = 1;
+                if(sta[outlet_idx].pluse_en) {
+                    if(!colinkStrcmp(p_switch->valuestring, "off"))
+                        sta[outlet_idx].pluse_switch = 0;
+                    else if(!colinkStrcmp(p_switch->valuestring, "on"))
+                        sta[outlet_idx].pluse_switch = 1;
 
-                sta[outlet_idx].pluse_width = width->valueint;
+                    sta[outlet_idx].pluse_width = width->valueint;
+                }
             }
             sta[outlet_idx].pluse_start = colink_plug_get_info()->timer_count;
         }
@@ -839,6 +854,7 @@ static int colink_plug_set_backlight(cJSON *obj, char **rsp)
     backlight = cJSON_GetObjectItem(obj, "backlight");
 
     if(backlight) {
+        //Log_i("backlight %s\r\n", backlight->valuestring);
         if(!colinkStrcmp(backlight->valuestring, "off"))
             mcu_drv->backlight_en = 0;
         else if(!colinkStrcmp(backlight->valuestring, "on"))

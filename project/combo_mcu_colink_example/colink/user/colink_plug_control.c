@@ -147,10 +147,13 @@ static void colink_plug_pluse_tmr_cb(void *arg)
     for(int i=0;i<s_colinkPlugDrvAdapter.max_outlet;i++) {
         uint32_t detal_time = p_plug_drv->timer_count - p_plug_drv->state[i].pluse_start;
         //LOG(LOG_LVL_INFO, "pluse_tmr_cb:%d,%d,%d\r\n", local_timep, p_plug_drv->state[i].pluse_start, detal_time);
-        if(p_plug_drv->state[i].pluse_start && ((detal_time*500) > p_plug_drv->state[i].pluse_width)) {
+        if(p_plug_drv->state[i].pluse_en && p_plug_drv->state[i].pluse_start \
+                                        && ((detal_time*500) > p_plug_drv->state[i].pluse_width)) {
             on_off_val[i+2] = p_plug_drv->state[i].pluse_switch;
             p_plug_drv->state[i].pluse_start = 0;
             need_update = true;
+        } else {
+            on_off_val[i+2] = p_plug_drv->state[i].on_off;
         }
     }
 
