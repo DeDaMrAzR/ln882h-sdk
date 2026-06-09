@@ -326,7 +326,7 @@ static int colink_plug_set_timers(cJSON *obj, char **rsp)
             {
                 if(json_outlet) {
                     s_outlet = json_outlet->valueint;
-                    s_outlet = s_outlet>=(MAX_PLUG_OUTLET_NUM-1) ? (MAX_PLUG_OUTLET_NUM-1) : s_outlet;
+                    s_outlet = s_outlet >= MAX_PLUG_OUTLET_NUM ? 0 : s_outlet;
                 }
                 memset(cfg_timer.dur[0].on_off, 0, MAX_PLUG_OUTLET_NUM);
                 if(!colinkStrcmp(json_temp_p->valuestring, "off"))
@@ -343,11 +343,11 @@ static int colink_plug_set_timers(cJSON *obj, char **rsp)
                 json_outlet = cJSON_GetObjectItem(timer_startDo_p , "outlet");
                 if(json_outlet) {
                     s_outlet = json_outlet->valueint;
-                    s_outlet = s_outlet>=(MAX_PLUG_OUTLET_NUM-1) ? (MAX_PLUG_OUTLET_NUM-1) : s_outlet;
+                    s_outlet = s_outlet >= MAX_PLUG_OUTLET_NUM ? 0 : s_outlet;
                  }
                 if(json_temp_p)
                 {
-                    memset(cfg_timer.dur[0].on_off, 0, MAX_PLUG_OUTLET_NUM);
+                    memset(cfg_timer.dur[1].on_off, 0, MAX_PLUG_OUTLET_NUM);
                     if(!colinkStrcmp(json_temp_p->valuestring, "off"))
                         cfg_timer.dur[1].on_off[s_outlet] = 0 | 0x02;
                     else if(!colinkStrcmp(json_temp_p->valuestring, "on"))

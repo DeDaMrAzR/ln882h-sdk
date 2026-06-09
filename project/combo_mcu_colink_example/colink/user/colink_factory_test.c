@@ -295,6 +295,7 @@ static int colink_factory_test_init(void)
     p_fact->rssi = 0x7f;
     p_fact->enable = 1;
     factory_get_id_info();
+    colink_factory_uart_en(1);
 
     p_fact->thread = ln_at_task_create("colinkFactTst", colink_factory_test_task,  NULL, OS_PRIORITY_BELOW_NORMAL, 1024*3);
 

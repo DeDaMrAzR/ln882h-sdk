@@ -226,14 +226,14 @@ void colink_light_parse_time(char *time, colink_light_timer *state)
 
 static void colink_light_timer_convert_onoff(uint8_t *src, uint8_t *dst)
 {
-    usrPlugState *sta = colink_plug_get_info()->state;
+    //usrPlugState *sta = colink_plug_get_info()->state;
+    uint8_t *old_state = colink_plug_get_info()->plug_old_sta;
 
     for(int i=0; i<MAX_PLUG_OUTLET_NUM; i++) {
         if(src[i] & 0x02)
-            dst[i] = src[i] & 0x01;
-        else
-            dst[i] = sta[i].on_off;
+            old_state[i] = src[i] & 0x01;
     }
+    memcpy(dst, old_state, MAX_PLUG_OUTLET_NUM);
 }
 
 static void colink_light_tmr_cb(void *arg)
