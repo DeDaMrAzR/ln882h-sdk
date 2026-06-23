@@ -38,6 +38,7 @@ if(NOT DEFINED VENDOR_SDK_ADAPTED)
         set(USER_PROJECT  combo_mcu_basic_example)
         #set(USER_PROJECT  mcu_peripheral_driver_test)
         # set(USER_PROJECT  smartconfig_demo)
+        # set(USER_PROJECT  mic_fft_example)
         message(STATUS "<SET> USER_PROJECT = ${USER_PROJECT}")
     else()
         message(STATUS "<GET> USER_PROJECT= ${USER_PROJECT}")
@@ -90,6 +91,7 @@ endif()
 #-------------------------- library built within LN software team  -------------
 option(COMP_WIFI_SUPPORT        "LN WiFi firmware."                         OFF)
 option(COMP_BLE_SUPPORT         "LN BLE  firmware."                         OFF)
+option(COMP_DSP_SUPPORT  "Build CMSIS-DSP from sources (ON) or use pre-built lib (OFF)."  OFF)
 
 #----------------------------  library  choosen by customer  -------------------
 option(COMP_DHCPD_SUPPORT       "DHCP client."                              OFF)
@@ -130,3 +132,6 @@ endif()
 ################################################################################
 add_subdirectory(${LN_SDK_ROOT}/project/${USER_PROJECT})
 add_subdirectory(components)
+if(COMP_DSP_SUPPORT)
+    add_subdirectory(mcu)
+endif()

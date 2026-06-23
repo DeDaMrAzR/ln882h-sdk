@@ -774,11 +774,6 @@
           <GroupName>lib</GroupName>
           <Files>
             <File>
-              <FileName>arm_cortexM4lf_math.lib</FileName>
-              <FileType>4</FileType>
-              <FilePath>..\..\..\lib\armcclib\arm_cortexM4lf_math.lib</FilePath>
-            </File>
-            <File>
               <FileName>ln882h_wifi.lib</FileName>
               <FileType>4</FileType>
               <FilePath>..\..\..\lib\armcclib\ln882h_wifi.lib</FilePath>

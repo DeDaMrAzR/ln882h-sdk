@@ -246,6 +246,8 @@ def main():
 
         # http_ota_example
         "project/http_ota_example/keil_ln882h_rel",
+        # mic_fft_example
+        "project/mic_fft_example/keil_ln882h_rel",
 
         # mcu_peripheral_driver_test
         "project/mcu_peripheral_driver_test/keil_ln882h_dev",
@@ -281,6 +283,7 @@ def main():
         "combo_mcu_basic_example",
 
         "http_ota_example",
+        "mic_fft_example",
     ]
 
     check_platform()
