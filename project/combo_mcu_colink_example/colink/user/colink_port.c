@@ -256,10 +256,10 @@ static bool colink_get_id_info(void)
     {
 #ifdef COLINK_DEVELOP_MODE
         Log_i("use default key\n");
-        strcpy(p_xcrypt->colinkId, COLINK_TEST_PID);
-        strcpy(p_xcrypt->colinkApikey, COLINK_TEST_APIKEY);
-        strcpy(p_xcrypt->colinkChipid, COLINK_TEST_CHIPID);
-        strcpy(p_xcrypt->colinkModel, COLINK_TEST_MODEL);
+        strncpy((char *)p_xcrypt->colinkId,     COLINK_TEST_PID   , COLINK_ID_LEN);
+        strncpy((char *)p_xcrypt->colinkApikey, COLINK_TEST_APIKEY, COLINK_APIKEY_LEN);
+        strncpy((char *)p_xcrypt->colinkChipid, COLINK_TEST_CHIPID, COLINK_CHIPID_LEN);
+        strncpy((char *)p_xcrypt->colinkModel,  COLINK_TEST_MODEL , COLINK_MODEL_LEN);
         p_xcrypt->colinkUiid =  COLINK_TEST_UIID;
 
         ln_kv_set((const char *)DEVICE_COLINK_ID, (void *)(p_xcrypt->colinkId), COLINK_ID_LEN);
@@ -268,8 +268,8 @@ static bool colink_get_id_info(void)
         ln_kv_set((const char *)DEVICE_COLINK_MODEL, (void *)(p_xcrypt->colinkModel), COLINK_MODEL_LEN);
         ln_kv_set((const char *)DEVICE_COLINK_UIID, (void *)(&p_xcrypt->colinkUiid), sizeof(int));
 
-        strcpy(p_xcrypt->colinkBleName, BLE_NAME_PRE);
-        strcat(p_xcrypt->colinkBleName, (char*)p_xcrypt->colinkId);
+        strcpy(p_xcrypt->colinkBleName,    BLE_NAME_PRE);
+        strcat(p_xcrypt->colinkBleName,   (char*)p_xcrypt->colinkId);
         strcpy(p_xcrypt->colinkSoftapName, SOFTAP_NAME_PRE);
         strcat(p_xcrypt->colinkSoftapName, (char*)p_xcrypt->colinkId);
         ln_kv_ble_name_update(p_xcrypt->colinkBleName, strlen(p_xcrypt->colinkBleName));
