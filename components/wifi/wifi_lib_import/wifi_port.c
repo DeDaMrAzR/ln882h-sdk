@@ -759,15 +759,15 @@ void wlib_get_tx_scal_table(uint8_t *tab, uint16_t tab_size)
 
     const static uint8_t _table[3][20] = {
         {/* RSSI < LOW_RSSI_LEVEL */
-            32, 24, 24, 16, 16, 8, 8, 0,/* 11n */
-            32, 24, 24, 16, 16, 8, 8, 0,/* 11g */
-            28, 20, 20, 20,             /* tuya long range*/
+            {16, 16, 8, 8, 8, 8, 8, 0},/* 11n */
+            {16, 16, 8, 8, 8, 8, 8, 0},/* 11g */
+            {24, 16, 8, 8},            /* tuya long range*/
         },
         
         {/* EVM-test / normal(RSSI >= LOW_RSSI_LEVEL || RSSI <= BIG_RSSI_LEVEL) */
-            32, 24, 24, 16, 16, 8, 8, 0,/* 11n */
-            32, 24, 24, 16, 16, 8, 8, 0,/* 11g */
-            8, 0, 0, 0,                 /* FCC_EMC2 */
+            {16, 16, 8, 8, 8, 8, 8, 0},/* 11n */
+            {16, 16, 8, 8, 8, 8, 8, 0},/* 11g */
+            {12, 8, 4, 0},              /* FCC_EMC2 */
         },
         
         {/* RSSI > BIG_RSSI_LEVEL */
@@ -877,7 +877,9 @@ void wlib_update_rf_temp_cfg_hook(uint8_t temp_sect)
 void wlib_rf_init_hook(void)
 {
     _rf_wr_ln882x(0, 0x52, 0x06B2); // //LP=6B2,FCC=732;pa 11b.//0x0018 CLASSC=0763; CLASSAB=0036;
-    _rf_wr_ln882x(0, 0x53, 0x0732); // //LP=6B2,FCC=732;PA 11G.//0x0030
-    _rf_wr_ln882x(0, 0x54, 0x0732); // //LP=6B2,FCC=732;PA 11N.//0x0030
+
+    /* 插座、通断器、开关 部分客户底板硬件很差， 优化降低电流 */
+    _rf_wr_ln882x(0, 0x53, 0x06B2); // //LP=6B2,FCC=732;PA 11G.//0x0030
+    _rf_wr_ln882x(0, 0x54, 0x06B2); // //LP=6B2,FCC=732;PA 11N.//0x0030
 }
 
