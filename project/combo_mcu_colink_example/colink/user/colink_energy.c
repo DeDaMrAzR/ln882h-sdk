@@ -316,7 +316,7 @@ static int colink_energy_status_update(float pv, float vv, float cv, uint64_t ev
     float delta = 0;
     float delta_power = 0;
 
-    if(pv <= 2.5)
+    if(pv <= 2.5f)
         pv = 0;
     //校验功率变化，大于1W需要上报
     if(s_colinkEnergyEnv.info.p_val >= pv)
@@ -328,7 +328,7 @@ static int colink_energy_status_update(float pv, float vv, float cv, uint64_t ev
         s_colinkEnergyEnv.info.p_val = pv;
     }
     //功率大于等于1w才被认为是有效工作
-    if(pv >= 2.5)
+    if(pv >= 2.5f)
         s_colinkEnergyEnv.day_work_time += COLINK_ENERGY_READ_PERIODIC/1000;
 
     //校验电压变化，大于5V需要上报
@@ -346,7 +346,7 @@ static int colink_energy_status_update(float pv, float vv, float cv, uint64_t ev
         delta = s_colinkEnergyEnv.info.c_val - cv;
     else
         delta = cv - s_colinkEnergyEnv.info.c_val;
-    if(delta >= 0.03 || (0 == s_colinkEnergyEnv.info.c_val && cv > 0.01)) { //30 mA
+    if(delta >= 0.03f || (0 == s_colinkEnergyEnv.info.c_val && cv > 0.01f)) { //30 mA
         status_change = true;
         s_colinkEnergyEnv.info.c_val = cv;
         if(s_colinkEnergyEnv.info.c_val < 0.01)
@@ -354,8 +354,8 @@ static int colink_energy_status_update(float pv, float vv, float cv, uint64_t ev
     }
 
     //校验电量变化，大于0.01kWh需要上报
-    delta_power =  (float)((ev - s_colinkEnergyEnv.accrue_power) / 1000.0);
-    if(delta_power >= 0.01) {
+    delta_power =  (float)((ev - s_colinkEnergyEnv.accrue_power) / 1000.0f);
+    if(delta_power >= 0.01f) {
         s_colinkEnergyEnv.accrue_power = ev;
         s_colinkEnergyEnv.day_energy += delta_power;
         if(s_colinkEnergyEnv.record_en)
@@ -452,9 +452,9 @@ static void colink_energy_task_entry(void *params)
             {
                 case COLINK_ENERGY_MSG_UPDATE:
                 {
-                    float current = bl0937_getCurrent() / 1000.0; //(V)
-                    float voltage = bl0937_getVoltage() / 1000.0; //(A)
-                    float power   = bl0937_getActivePower() / 1000.0; //(W)
+                    float current = bl0937_getCurrent() / 1000.0f; //(V)
+                    float voltage = bl0937_getVoltage() / 1000.0f; //(A)
+                    float power   = bl0937_getActivePower() / 1000.0f; //(W)
                     uint64_t energy  = bl0937_getEnergy();  //(W/h)
 
                     colink_energy_check_alarm(power, current, voltage);
