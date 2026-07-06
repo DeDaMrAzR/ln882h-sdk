@@ -630,7 +630,7 @@ static void colink_lan_task_entry(void *params)
                 {
                     colink_lan_udp_close();
                     OS_MsDelay(100);
-                    colink_light_msg_send(COLINK_LIGHT_MSG_UPDATE, NULL, 0);
+                    //colink_light_msg_send(COLINK_LIGHT_MSG_UPDATE, NULL, 0);
                 }
                     break;
 

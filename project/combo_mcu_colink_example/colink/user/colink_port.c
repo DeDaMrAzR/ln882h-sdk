@@ -155,11 +155,11 @@ static void colink_match_tmr_cb(void *arg)
             strcpy(get_colink_wifi_handle()->pwd_buf(), colinkInfoCopy.password);
             coLinkSetDeviceMode(DEVICE_MODE_START);
             OS_SemaphoreRelease(&get_colink_wifi_handle()->ConnectApSemaphore);
-            colink_light_msg_send(COLINK_LIGHT_MSG_UPDATE, NULL, 0);
+            //colink_light_msg_send(COLINK_LIGHT_MSG_UPDATE, NULL, 0);
         }
         else
         {
-            colink_light_msg_send(COLINK_LIGHT_MSG_PAIR_FAIL, NULL, 0);
+            //colink_light_msg_send(COLINK_LIGHT_MSG_PAIR_FAIL, NULL, 0);
         }
 
         Log_e("COLINK_PAIR_FAIL");
@@ -320,7 +320,7 @@ static void colink_check_para(void *pDta)
         {
             //match_state = COLINK_PAIR_IDLE;
             //ln_kv_set((const char *)DEVICE_MATCH_STATE, (void *)(&match_state), sizeof(match_state));
-            colink_light_msg_send(COLINK_LIGHT_MSG_PAIR_FAIL, NULL, 0);
+            //colink_light_msg_send(COLINK_LIGHT_MSG_PAIR_FAIL, NULL, 0);
             while(1)
             {
                 OS_Delay(10);
@@ -390,11 +390,11 @@ static void colink_match_mode(void *pDta)
     switch(matchMode)
     {
         case MATCH_SOFTAP:
-            colink_light_msg_send(COLINK_LIGHT_MSG_AP_PAIR, NULL, 0);
+            //colink_light_msg_send(COLINK_LIGHT_MSG_AP_PAIR, NULL, 0);
             colink_softap_match(pDta);
             break;
         case MATCH_BLE:
-            colink_light_msg_send(COLINK_LIGHT_MSG_BLE_PAIR, NULL, 0);
+            //colink_light_msg_send(COLINK_LIGHT_MSG_BLE_PAIR, NULL, 0);
             colink_ble_match(pDta);
             break;
         default:
@@ -436,7 +436,7 @@ static void colink_connect_ap(void *pDta)
 #endif
 
     colinkProcessStart();
-    colink_light_msg_send(COLINK_LIGHT_MSG_WIFI_CONN, NULL, 0);
+    //colink_light_msg_send(COLINK_LIGHT_MSG_WIFI_CONN, NULL, 0);
 }
 
 static void colink_start()

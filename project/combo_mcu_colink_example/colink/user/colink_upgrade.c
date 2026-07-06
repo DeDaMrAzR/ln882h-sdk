@@ -142,12 +142,12 @@ void colinkUpgradeRequest(char *new_ver, ColinkOtaInfo file_list[], uint8_t file
 
 void colinkSetUpgradeState(int state)
 {
-    if(COLINK_UPGRADE_RUNING == state)
+    /*if(COLINK_UPGRADE_RUNING == state)
         colink_light_msg_send(COLINK_LIGHT_MSG_UPDATE_START, NULL, 0);
     else if(COLINK_UPGRADE_IDLE == state)
         colink_light_msg_send(COLINK_LIGHT_MSG_UPDATE_STOP, NULL, 0);
     else if(COLINK_UPGRADE_FINISH == state)
-        colink_light_msg_send(COLINK_LIGHT_MSG_UPDATE_FINISH, NULL, 0);
+        colink_light_msg_send(COLINK_LIGHT_MSG_UPDATE_FINISH, NULL, 0);*/
 
     colink_upgrade_state = state;
 }

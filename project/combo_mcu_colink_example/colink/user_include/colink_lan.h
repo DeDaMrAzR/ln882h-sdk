@@ -7,6 +7,7 @@ extern "C" {
 
 #include "colink_define.h"
 #include "colink_xcrypt_driver_port.h"
+#include "osal/osal.h"
 
 enum {
     COLINK_LAN_MSG_UDP_OPEN,

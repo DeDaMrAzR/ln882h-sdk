@@ -28,35 +28,19 @@ typedef enum
 
 #define COLINK_FW_VERSION               "1.3.0"
 #define COLINK_HW_VERSION               "1.0.0"
-//#define COLINK_DEVELOP_MODE             (1)
+#define COLINK_DEVELOP_MODE             (1)
 
 //my
 //#define COLINK_TEST_PID                 "100243eaf6"
 //#define COLINK_TEST_APIKEY              "749a8aca-85f7-4f67-a069-a88e4696b9d7"
 //#define COLINK_TEST_CHIPID              "03f20d845a8754fe"
-#define COLINK_TEST_MODEL               "LN-882-GL"
-#define COLINK_TEST_UIID                (136)
+#define COLINK_TEST_MODEL               "CK-BL602-W102LG09HS-01"
+#define COLINK_TEST_UIID                (221)
 
 //1#
-#define COLINK_TEST_PID                 "1002467e6b"
-#define COLINK_TEST_APIKEY              "6aefad75-c980-4c98-a3a6-f17e287254ab"
-#define COLINK_TEST_CHIPID              "11f20d845a8754fe"
-//2#
-//#define COLINK_TEST_PID                 "1002467e6c"
-//#define COLINK_TEST_APIKEY              "af083d38-f222-4b45-b0da-86283b51779e"
-//#define COLINK_TEST_CHIPID              "22f20d845a8754fe"
-//3#
-//#define COLINK_TEST_PID                 "1002467e6d"
-//#define COLINK_TEST_APIKEY              "ce055f89-ecfe-4321-8ccd-e90352f28ba5"
-//#define COLINK_TEST_CHIPID              "33f20d845a8754fe"
-//4#
-//#define COLINK_TEST_PID                 "1002467e6e"
-//#define COLINK_TEST_APIKEY              "8be4b7a1-23bb-4717-af0a-19913f3c6be2"
-//#define COLINK_TEST_CHIPID              "44f20d845a8754fe"
-//5#
-//#define COLINK_TEST_PID                 "1002467e6f"
-//#define COLINK_TEST_APIKEY              "724c7b79-bb4e-4000-a2e8-a41702eb46f2"
-//#define COLINK_TEST_CHIPID              "55f20d845a8754fe"
+#define COLINK_TEST_PID                 "1002c1736f"
+#define COLINK_TEST_APIKEY              "af6a7fea-80c0-4544-a5a2-207a3e655512"
+#define COLINK_TEST_CHIPID              "11f21d845a9756fe"
 
 
 #define SDK_VERSION		"git-a26d881cb35261b001ed86b1fec75731796e6933"
@@ -78,7 +62,7 @@ typedef enum
 #define COLINK_ID_LEN                   (10 + 1)
 #define COLINK_APIKEY_LEN               (36 + 1)
 #define COLINK_CHIPID_LEN               (32 + 1)
-#define COLINK_MODEL_LEN                (16 + 1)
+#define COLINK_MODEL_LEN                (32 + 1)
 
 #define DEVICE_COLINK_ID				{"kv_device_colink_id"}
 #define DEVICE_COLINK_APIKEY			{"kv_device_colink_apikey"}

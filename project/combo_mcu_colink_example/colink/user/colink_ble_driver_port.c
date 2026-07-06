@@ -480,7 +480,7 @@ static void colink_ble_server_info_response(uint8_t *pDta, uint16_t len)
     {
         Log_e("error ln_kv_set DEVICE_CONFIG_PARA with return %d\r\n", kvret);
     }
-    colink_light_msg_send(COLINK_LIGHT_MSG_PAIR_SUCCESS, NULL, 0);
+    //colink_light_msg_send(COLINK_LIGHT_MSG_PAIR_SUCCESS, NULL, 0);
 
     p->send(COLINK_BLE_SERVER_INFO_RESPONSE, 0x01, NULL, 0);
     OS_SemaphoreRelease(&get_colink_wifi_handle()->GetIpSemaphore);
@@ -494,7 +494,7 @@ static void colink_ble_ctrl_response(uint8_t *pDta, uint16_t len)
     Log_d("%p", pDta);
     p->pXcrypt->decrypt(pDta, p->pXcrypt->iv, p->pXcrypt->pKeyMd5, dst_code);
 
-    colink_cmd_json_parse(dst_code, COLINK_APP_CMD_BLE);
+    //colink_cmd_json_parse(dst_code, COLINK_APP_CMD_BLE);
 
     memset(dst_code, 0, 1024);
 
