@@ -184,6 +184,5 @@ int ln_at_task_delete(void *task)
     {
         return 1;
     }
-    LN_AT_FREE(task);
     return 0;
 }
