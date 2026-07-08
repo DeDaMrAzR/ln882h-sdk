@@ -599,7 +599,7 @@ void ln_mdns_init(void)
     mdns_resp_add_netif(netif_default, host, 3600);
     mdns_resp_add_service(netif_default, host, "_ewelink", DNSSD_PROTO_TCP, HTTPD_SERVER_PORT, 3600, srv_txt, NULL);
 
-    colink_cmd_json_packet("switch", &light_data);
+    colink_cmd_json_packet("capabilities", &light_data);
     if(light_data){
         ln_mdns_update(light_data, strlen(light_data));
         OS_Free(light_data);

@@ -23,6 +23,9 @@
 #include <string.h>
 #include <time.h>
 
+
+device_status_t g_dev_info;
+
 /* ========== 时间转换函数 ========== */
 
 /**
@@ -81,8 +84,9 @@ uint32_t json_string_to_timestamp(const char *time_str) {
  * @brief 初始化设备能力为默认值
  * @param caps 设备能力结构指针
  */
-void json_init_capabilities(device_capabilities_t *caps) {
-    if (!caps) return;
+void json_init_capabilities(void) {
+    device_capabilities_t *caps = &g_dev_info;
+
     memset(caps, 0, sizeof(device_capabilities_t));
     
     /* 设备总控 */
@@ -93,13 +97,12 @@ void json_init_capabilities(device_capabilities_t *caps) {
     
     /* 灯光能力 */
     caps->light.l_total_control = true;
-    caps->light.model = LIGHT_MODE_SCENE | LIGHT_MODE_WHITE | LIGHT_MODE_COLOR; // 1|2|4=7
-    caps->light.light_relations = LIGHT_MODE_SCENE | LIGHT_MODE_WHITE | LIGHT_MODE_COLOR;
+    caps->light.model = LIGHT_MODE_WHITE; // 1|2|4=7
+    caps->light.light_relations = LIGHT_MODE_WHITE;
     caps->light.fade_max = 10;
     caps->light.fade_min = 0;
     caps->light.timer = true;
-    caps->light.start_up = (1 << STARTUP_OFF) | (1 << STARTUP_ON) | 
-                          (1 << STARTUP_STAY) | (1 << STARTUP_TOGGLE); // 0b11111=31
+    caps->light.start_up = (1 << STARTUP_ON); // 0b11111=31
     caps->light.countdown_max = 1440;
     caps->light.countdown_min = 0;
     
@@ -515,8 +518,8 @@ int json_parse_command(const char *json_str, device_status_t *status) {
  * @return 0:成功, -1:失败
  */
 int json_generate_capabilities(const device_capabilities_t *caps, 
-                                char *json_str, size_t buf_size) {
-    if (!caps || !json_str || buf_size == 0) return -1;
+                                char **json_str) {
+    if (!caps) return -1;
     
     /* 创建根对象 */
     cJSON *root = cJSON_CreateObject();
@@ -609,19 +612,21 @@ int json_generate_capabilities(const device_capabilities_t *caps,
     }
     
     /* 复制到输出缓冲区 */
-    int result = 0;
+    /*int result = 0;
     if (strlen(json_out) >= buf_size) {
         result = -1;
     } else {
         strncpy(json_str, json_out, buf_size - 1);
         json_str[buf_size - 1] = '\0';
-    }
-    
+    }*/
+    *json_str = json_out;
+    Log_i("cap %s:\n", json_out);
+
     /* 清理 */
-    cJSON_free(json_out);
+    //cJSON_free(json_out);
     cJSON_Delete(root);
-    
-    return result;
+
+    return 0;
 }
 
 /**
@@ -1117,6 +1122,9 @@ int colink_lan_json_parse(char *data)
 
 int colink_cmd_json_packet(char *cmd, char **data)
 {
+    if(0 == strcmp(cmd, "capabilities")) {
+        json_generate_capabilities(&g_dev_info, data);
+    }
 
     return 0;
 }

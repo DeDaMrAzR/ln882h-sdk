@@ -298,7 +298,7 @@ typedef struct {
  * @brief 初始化设备能力
  * @param caps 设备能力结构指针
  */
-void json_init_capabilities(device_capabilities_t *caps);
+void json_init_capabilities(void);
 
 /**
  * @brief 初始化设备状态
@@ -322,7 +322,7 @@ int json_parse_command(const char *json_str, device_status_t *status);
  * @return 0:成功, -1:失败
  */
 int json_generate_capabilities(const device_capabilities_t *caps, 
-                                char *json_str, size_t buf_size);
+                                char **json_str);
 
 /**
  * @brief 生成设备状态上报JSON

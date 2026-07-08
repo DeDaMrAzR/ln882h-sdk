@@ -60,41 +60,17 @@ static void colinkNotifyDevStatus(int32_t status)
     if (status == DEVICE_BE_DELETED)
     {
         colink_light_tmr_factory_reset();
-        if (ln_kv_has_key(DEVICE_COLINK_LIGHT_STARTUP))
-        {
-            ln_kv_del((const char *)DEVICE_COLINK_LIGHT_STARTUP);
-        }
         get_colink_mcu_handle()->reset_factory();
     }
     else if(status == DEVICE_ONLINE)
     {
-        char *fw_ver = NULL;
-        char *light = NULL;
-        char *startup = NULL;
+        char *cap = NULL;
 
-        //colink_light_msg_send(COLINK_LIGHT_MSG_CLOUD_CONN, NULL, 0);
-
-        //send software version
-        colink_cmd_json_packet("fwVersion", &fw_ver);
-        if(fw_ver)
+        colink_cmd_json_packet("capabilities", &cap);
+        if(cap)
         {
-            colinkSendUpdate(fw_ver);
-            OS_Free(fw_ver);
-        }
-
-        colink_cmd_json_packet("startup", &startup);
-        if(startup)
-        {
-            colinkSendUpdate(startup);
-            OS_Free(startup);
-        }
-
-        //send light status
-        colink_cmd_json_packet("switch", &light);
-        if(light)
-        {
-            colinkSendUpdate(light);
-            OS_Free(light);
+            colinkSendUpdate(cap);
+            OS_Free(cap);
         }
 
         colinkSendUTCRequest();

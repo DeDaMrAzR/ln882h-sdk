@@ -46,7 +46,7 @@ typedef enum
 #define SDK_VERSION		"git-a26d881cb35261b001ed86b1fec75731796e6933"
 
 #ifndef COLINK_MDNS_SUPPORT
-#define COLINK_MDNS_SUPPORT         1
+#define COLINK_MDNS_SUPPORT         0
 #endif
 
 #define LOCAL_IP		"10.10.7.1" //192.168.1.1   10.10.7.1

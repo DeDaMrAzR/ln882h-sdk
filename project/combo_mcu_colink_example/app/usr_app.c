@@ -36,6 +36,8 @@
 #include "colink_user_config.h"
 #include "colink_factory_test.h"
 
+#include "colink_uart_driver.h"
+
 static OS_Thread_t g_usr_app_thread;
 #define USR_APP_TASK_STACK_SIZE   8*256 //Byte
 
@@ -77,6 +79,11 @@ static void usr_app_task_entry(void *params)
         OS_MsDelay(5000);
         Log_i("factory mode!!!");
     }
+
+    json_init_capabilities();
+
+    /* 初始化串口驱动 (UART1, 9600, 先释放 AT 模块占用，与 colink_uart_proto 绑定) */
+    //colink_uart_driver_init(NULL);
 
     get_colink_handle()->start();
 
