@@ -5,9 +5,13 @@
 
 #include "colink_uart_driver.h"
 
+#include "usr_ctrl.h"
+
 #include "serial.h"
 #include "serial_hw.h"
 #include "ln_at.h"
+#include "ln_utils.h"
+#include "osal/osal.h"
 
 #include <string.h>
 
@@ -16,45 +20,84 @@ static Serial_t            g_uart_serial;                      /**< 串口句柄
 static bool                g_uart_inited = false;              /**< 是否已初始化 */
 static uint8_t             g_tseq = 0;                         /**< 交易序列号 */
 
-/* 接收缓冲区 */
-static uint8_t             g_rx_buffer[COLINK_UART_RX_BUF_SIZE];  /**< 接收原始数据缓冲 */
-static uint16_t            g_rx_index = 0;                     /**< 当前接收索引 */
+/* 环形缓冲区（ISR -> 任务传递原始字节） */
+static uint8_t             g_rx_ring_buf[COLINK_UART_RX_RING_SIZE];  /**< 环形缓冲区 */
+static volatile uint16_t   g_rx_ring_head = 0;                 /**< 写入索引（ISR 上下文） */
+static volatile uint16_t   g_rx_ring_tail = 0;                 /**< 读取索引（任务上下文） */
+
+/* OS 对象 */
+static void               *g_rx_sem = NULL;                    /**< 接收信号量 */
+static void               *g_rx_task = NULL;                   /**< 接收处理任务句柄 */
 
 /* 接收状态机 */
+static uint8_t             g_rx_buffer[COLINK_UART_RX_BUF_SIZE];  /**< 接收原始数据缓冲 */
+static uint16_t            g_rx_index = 0;                     /**< 当前接收索引 */
 static uart_rx_state_t     g_rx_state = UART_RX_STATE_IDLE;    /**< 当前接收状态 */
 static uint8_t             g_rx_frame_len = 0;                 /**< 当前帧预期总长度 */
 static uint8_t             g_rx_payload_len = 0;               /**< 当前帧 payload 长度 */
 
 /* 回调 */
 static uart_frame_recv_callback_t g_frame_recv_cb = NULL;      /**< 帧接收回调 */
+static uart_cloud_report_cb_t    g_cloud_report_cb = NULL;     /**< 云上报回调 */
 
 /* 设备状态 */
 static serial_device_status_t g_device_status;                 /**< 当前设备状态 */
 
 /* ========== 内部函数声明 ========== */
 static void uart_rx_callback(void);
+static void colink_uart_rx_task(void *arg);
 static uint8_t get_next_tseq(void);
-
-/* ========== 日志宏（若无外部定义则使用 printf） ========== */
-#ifndef Log_i
-#include <stdio.h>
-#define Log_i(fmt, ...) printf(fmt, ##__VA_ARGS__)
-#endif
 
 /* ========== 串口接收回调（中断上下文） ========== */
 
 /**
  * @brief 串口接收中断回调
  * 
- * 从硬件 FIFO 中读取数据，逐字节喂入状态机解析。
+ * 只从硬件 FIFO 读取数据写入环形缓冲区，不做协议解析。
+ * 通过信号量通知接收处理任务消费数据。
  */
 static void uart_rx_callback(void)
 {
     uint8_t byte;
+    uint16_t next_head;
 
-    /* 从串口 FIFO 中读取所有可用数据 */
+    /* 从串口 FIFO 中读取所有可用数据，写入环形缓冲区 */
     while (serial_read(&g_uart_serial, &byte, 1) == 1) {
-        colink_uart_process_byte(byte);
+        next_head = (g_rx_ring_head + 1) % COLINK_UART_RX_RING_SIZE;
+        if (next_head != g_rx_ring_tail) {
+            /* 缓冲区未满，写入数据 */
+            g_rx_ring_buf[g_rx_ring_head] = byte;
+            g_rx_ring_head = next_head;
+        }
+        /* 缓冲区满则丢弃该字节 */
+    }
+
+    /* 通知处理任务有新数据 */
+    if (g_rx_sem != NULL) {
+        ln_at_sem_release(g_rx_sem);
+    }
+}
+
+/**
+ * @brief 接收处理任务
+ * 
+ * 等待信号量，从环形缓冲区读取数据，逐字节喂入状态机进行协议解析。
+ * 所有协议层的处理（帧解析、应答、回调）都在此任务上下文中执行。
+ */
+static void colink_uart_rx_task(void *arg)
+{
+    LN_UNUSED(arg);
+
+    while (1) {
+        /* 等待信号量通知（ISR 写入数据后释放） */
+        ln_at_sem_wait(g_rx_sem, LN_AT_WAIT_FOREVER);
+
+        /* 从环形缓冲区读取所有可用数据，进行协议解析 */
+        while (g_rx_ring_tail != g_rx_ring_head) {
+            uint8_t byte = g_rx_ring_buf[g_rx_ring_tail];
+            g_rx_ring_tail = (g_rx_ring_tail + 1) % COLINK_UART_RX_RING_SIZE;
+            colink_uart_process_byte(byte);
+        }
     }
 }
 
@@ -78,6 +121,7 @@ static uint8_t get_next_tseq(void)
  * @brief 初始化串口驱动
  * 
  * 先释放 AT 模块（ln_at_transfer）对 UART1 的占用，然后用 9600 波特率重新初始化 UART1。
+ * 创建信号量和独立的接收处理任务，硬件中断只负责将数据写入环形缓冲区。
  */
 int colink_uart_driver_init(uart_frame_recv_callback_t recv_cb)
 {
@@ -112,14 +156,46 @@ int colink_uart_driver_init(uart_frame_recv_callback_t recv_cb)
     /* 重置接收状态 */
     g_rx_index = 0;
     g_rx_state = UART_RX_STATE_IDLE;
+    g_rx_ring_head = 0;
+    g_rx_ring_tail = 0;
+    memset(g_rx_ring_buf, 0, sizeof(g_rx_ring_buf));
     memset(g_rx_buffer, 0, sizeof(g_rx_buffer));
 
-    /* 重新初始化串口硬件 (UART1, 9600) */
+    /*
+     * Step 2: 创建信号量（用于 ISR 通知接收处理任务）
+     */
+    g_rx_sem = ln_at_sem_create(0, COLINK_UART_RX_RING_SIZE);
+    if (g_rx_sem == NULL) {
+        Log_i("[UART] create sem failed\n");
+        return -1;
+    }
+
+    /*
+     * Step 3: 创建接收处理任务
+     * 所有协议解析（状态机、帧解析、应答）都在此任务中完成，
+     * 避免在硬件中断上下文中执行复杂操作。
+     */
+    g_rx_task = ln_at_task_create("UartRX",
+                                  (void *)colink_uart_rx_task,
+                                  NULL,
+                                  OS_PRIORITY_BELOW_NORMAL,
+                                  COLINK_UART_TASK_STACK_SIZE);
+    if (g_rx_task == NULL) {
+        Log_i("[UART] create rx task failed\n");
+        ln_at_sem_delete(g_rx_sem);
+        g_rx_sem = NULL;
+        return -1;
+    }
+
+    /*
+     * Step 4: 初始化串口硬件 (UART1, 9600)
+     * ISR 会将数据写入环形缓冲区，由任务处理。
+     */
     serial_init(&g_uart_serial, COLINK_UART_PORT, COLINK_UART_BAUDRATE, uart_rx_callback);
 
     g_uart_inited = true;
 
-    Log_i("[UART] initialized successfully\n");
+    Log_i("[UART] initialized successfully (ISR->ring buffer->task)\n");
     return 0;
 }
 
@@ -132,12 +208,32 @@ int colink_uart_driver_deinit(void)
         return 0;
     }
 
+    /* 先关闭串口硬件（停止产生中断） */
     serial_deinit(&g_uart_serial);
+
+    /* 释放信号量唤醒任务，使其退出（信号量 wait 在 deinit 后会超时/失败） */
+    if (g_rx_sem != NULL) {
+        ln_at_sem_release(g_rx_sem);
+    }
+
+    /* 删除接收处理任务 */
+    if (g_rx_task != NULL) {
+        ln_at_task_delete(g_rx_task);
+        g_rx_task = NULL;
+    }
+
+    /* 删除信号量 */
+    if (g_rx_sem != NULL) {
+        ln_at_sem_delete(g_rx_sem);
+        g_rx_sem = NULL;
+    }
 
     g_uart_inited = false;
     g_frame_recv_cb = NULL;
     g_rx_index = 0;
     g_rx_state = UART_RX_STATE_IDLE;
+    g_rx_ring_head = 0;
+    g_rx_ring_tail = 0;
 
     Log_i("[UART] deinitialized\n");
     return 0;
@@ -315,6 +411,14 @@ int colink_uart_report_status(const serial_device_status_t *status)
 }
 
 /**
+ * @brief 注册云上报回调
+ */
+void colink_uart_set_cloud_report_cb(uart_cloud_report_cb_t cb)
+{
+    g_cloud_report_cb = cb;
+}
+
+/**
  * @brief 处理接收到的串口帧
  */
 void colink_uart_handle_frame(serial_frame_t *frame)
@@ -325,7 +429,7 @@ void colink_uart_handle_frame(serial_frame_t *frame)
 
     switch (frame->opcode) {
         case OPCODE_SET_REQ:
-            /* WIFI -> MCU: 写属性或执行动作 */
+            /* WIFI -> MCU: 写属性或执行动作 (从 MCU 收到的可能是 MCU 主动发来的 SET_REQ) */
             Log_i("[UART] RX SET_REQ, tseq=%d, attrs=%d\n", 
                    frame->tseq, frame->attr_count);
 
@@ -341,6 +445,34 @@ void colink_uart_handle_frame(serial_frame_t *frame)
             }
             break;
 
+        case OPCODE_SET_RSP:
+            /* MCU -> WIFI: 设置应答 */
+            Log_i("[UART] RX SET_RSP, tseq=%d\n", frame->tseq);
+            /* MCU 确认了之前的设置命令，可选触发云同步确认回调 */
+            break;
+
+        case OPCODE_IND_REQ:
+            /* MCU -> WIFI: MCU 主动上报属性变更 */
+            Log_i("[UART] RX IND_REQ, tseq=%d, attrs=%d\n", 
+                   frame->tseq, frame->attr_count);
+
+            /* 解析属性到设备状态 */
+            serial_parse_attrs_to_status(frame->attrs, frame->attr_count, &g_device_status);
+
+            /* 发送 IND_CFM 确认 */
+            {
+                serial_frame_t cfm_frame;
+                if (serial_create_ind_cfm(&cfm_frame, frame->tseq, ERR_SUCCESS) == 0) {
+                    colink_uart_send_frame(&cfm_frame);
+                }
+            }
+
+            /* 调用云上报回调：将 MCU 上报的变化同步到云端 */
+            if (g_cloud_report_cb) {
+                g_cloud_report_cb(frame->attrs, frame->attr_count);
+            }
+            break;
+
         case OPCODE_IND_CFM:
             /* WIFI -> MCU: 确认 */
             Log_i("[UART] RX IND_CFM, tseq=%d\n", frame->tseq);
@@ -350,6 +482,27 @@ void colink_uart_handle_frame(serial_frame_t *frame)
             Log_i("[UART] unknown opcode: 0x%02X\n", frame->opcode);
             break;
     }
+}
+
+/**
+ * @brief 发送 SET_REQ 帧（带属性列表）
+ */
+int colink_uart_send_set_attrs(const serial_attribute_t *attrs, uint8_t attr_count)
+{
+    if (!g_uart_inited || attrs == NULL || attr_count == 0) {
+        return -1;
+    }
+
+    serial_frame_t frame;
+    uint8_t tseq = get_next_tseq();
+
+    if (serial_create_set_req(&frame, tseq, attrs, attr_count) != 0) {
+        Log_i("[UART] create SET_REQ failed\n");
+        return -1;
+    }
+
+    Log_i("[UART] send SET_REQ, tseq=%d, attrs=%d\n", tseq, attr_count);
+    return colink_uart_send_frame(&frame);
 }
 
 /**

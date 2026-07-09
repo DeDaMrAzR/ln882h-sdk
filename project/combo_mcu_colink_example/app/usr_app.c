@@ -37,6 +37,7 @@
 #include "colink_factory_test.h"
 
 #include "colink_uart_driver.h"
+#include "colink_net_proto.h"
 
 static OS_Thread_t g_usr_app_thread;
 #define USR_APP_TASK_STACK_SIZE   8*256 //Byte
@@ -84,6 +85,9 @@ static void usr_app_task_entry(void *params)
 
     /* 初始化串口驱动 (UART1, 9600, 先释放 AT 模块占用，与 colink_uart_proto 绑定) */
     //colink_uart_driver_init(NULL);
+
+    /* 注册 MCU→Cloud 上报回调：MCU 通过 IND_REQ 上报的属性变更自动同步到云端 */
+    colink_uart_set_cloud_report_cb(colink_uart_attrs_to_cloud);
 
     get_colink_handle()->start();
 

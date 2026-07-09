@@ -17,6 +17,8 @@
 #include "usr_ctrl.h"
 #include "colink_net_proto.h"
 #include "colink_lan.h"
+#include "colink_uart_driver.h"
+#include "colink_profile.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -976,16 +978,16 @@ void json_print_capabilities(const device_capabilities_t *caps) {
  */
 void json_print_status(const device_status_t *status) {
     if (!status) return;
-    
+
     Log_i("=== Device Status ===\n");
     Log_i("Total Switch: %s\n", status->total_switch ? "ON" : "OFF");
     Log_i("Light:\n");
     Log_i("  lSwitch: %s\n", status->light.l_switch ? "ON" : "OFF");
-    
+
     /* 灯光类型枚举转字符串用于打印 */
     const char *ltype_print_str[] = {"white", "color", "scene", "white_and_color"};
     Log_i("  lType: %s\n", ltype_print_str[status->light.l_type]);
-    
+
     Log_i("  lwSwitch: %s, lcSwitch: %s\n",
            status->light.lw_switch ? "ON" : "OFF",
            status->light.lc_switch ? "ON" : "OFF");
@@ -993,7 +995,7 @@ void json_print_status(const device_status_t *status) {
     Log_i("  color: R=%d, G=%d, B=%d, br=%d\n",
            status->light.color.r, status->light.color.g, 
            status->light.color.b, status->light.color_br);
-    
+
     /* 情景类型枚举转字符串用于打印 */
     const char *scene_print_str[] = {"bright", "goodNight", "read", "nightLight", 
                                      "party", "leisure", "soft", "colorful"};
@@ -1007,17 +1009,17 @@ void json_print_status(const device_status_t *status) {
            status->mute ? "ON" : "OFF",
            status->anti_theft ? "ON" : "OFF",
            status->dnd ? "ON" : "OFF");
-    
+
     /* 将上电反应枚举转换为字符串用于打印 */
     const char *startup_print_str[] = {"off", "on", "stay", "toggle", "custom"};
     Log_i("Startup: fStartup=%s, lStartup=%s\n", 
            startup_print_str[status->f_startup], 
            startup_print_str[status->l_startup]);
-    
+
     /* 将网络指示灯状态枚举转换为字符串用于打印 */
     const char *sled_print_str[] = {"off", "on"};
     Log_i("SLED Online: %s\n", sled_print_str[status->sled_online]);
-    
+
     /* 打印风扇自定义上电配置 */
     if (status->f_startup == STARTUP_CUSTOM) {
         const char *fmode_print_str[] = {"comfort", "nature", "manual", "sleep"};
@@ -1031,7 +1033,7 @@ void json_print_status(const device_status_t *status) {
                status->f_startup_custom.f_rock ? "ON" : "OFF",
                fdir_print_str[status->f_startup_custom.f_direction]);
     }
-    
+
     /* 打印灯自定义上电配置 */
     if (status->l_startup == STARTUP_CUSTOM) {
         Log_i("Light Custom Startup:\n");
@@ -1050,11 +1052,311 @@ void json_print_status(const device_status_t *status) {
                status->l_startup_custom.color.b,
                status->l_startup_custom.color_br);
     }
-    
+
     Log_i("=======================\n");
 }
 
 device_status_t g_device_sta; 
+
+/* 本地辅助：32位转大端（避免跨文件依赖） */
+static void uint32_to_big_endian(uint32_t val, uint8_t *bytes) {
+    bytes[0] = (val >> 24) & 0xFF;
+    bytes[1] = (val >> 16) & 0xFF;
+    bytes[2] = (val >> 8) & 0xFF;
+    bytes[3] = val & 0xFF;
+}
+
+/**
+ * @brief 对比新旧设备状态，返回变更位掩码
+ * 
+ * 逐字段对比两个 device_status_t，标记发生变化的字段。
+ * 嵌套结构也逐字段对比（color 使用 memcmp）。
+ */
+uint32_t json_compare_status(const device_status_t *old_sta, const device_status_t *new_sta)
+{
+    uint32_t changes = 0;
+
+    if (!old_sta || !new_sta) return 0;
+
+    /* 设备总开关 */
+    if (old_sta->total_switch != new_sta->total_switch)
+        changes |= COLINK_CHG_TOTAL_SW;
+
+    /* 灯光 */
+    if (old_sta->light.l_switch != new_sta->light.l_switch)
+        changes |= COLINK_CHG_LIGHT_TOTAL_SW;
+    if (old_sta->light.l_type != new_sta->light.l_type)
+        changes |= COLINK_CHG_LIGHT_MODE;
+    if (old_sta->light.lw_switch != new_sta->light.lw_switch)
+        changes |= COLINK_CHG_WHITE_LIGHT_SW;
+    if (old_sta->light.lc_switch != new_sta->light.lc_switch)
+        changes |= COLINK_CHG_COLOR_LIGHT_SW;
+    if (old_sta->light.white_br != new_sta->light.white_br ||
+        old_sta->light.white_ct != new_sta->light.white_ct)
+        changes |= COLINK_CHG_WHITE_LIGHT_CFG;
+    if (memcmp(&old_sta->light.color, &new_sta->light.color, sizeof(rgb_color_t)) != 0 ||
+        old_sta->light.color_br != new_sta->light.color_br)
+        changes |= COLINK_CHG_COLOR_LIGHT_CFG;
+    if (old_sta->light.fade_on != new_sta->light.fade_on)
+        changes |= COLINK_CHG_FADE_ON;
+    if (old_sta->light.fade_off != new_sta->light.fade_off)
+        changes |= COLINK_CHG_FADE_OFF;
+    if (old_sta->light.scene_type != new_sta->light.scene_type)
+        changes |= COLINK_CHG_SCENE_TYPE;
+    if (old_sta->light.l_countdown_enable != new_sta->light.l_countdown_enable)
+        changes |= COLINK_CHG_LIGHT_COUNTDOWN_EN;
+    if (old_sta->light.l_countdown_time != new_sta->light.l_countdown_time)
+        changes |= COLINK_CHG_LIGHT_COUNTDOWN;
+
+    /* 风扇 */
+    if (old_sta->fan.f_switch != new_sta->fan.f_switch)
+        changes |= COLINK_CHG_FAN_SW;
+    if (old_sta->fan.f_mode != new_sta->fan.f_mode)
+        changes |= COLINK_CHG_FAN_MODE;
+    if (old_sta->fan.f_speed != new_sta->fan.f_speed)
+        changes |= COLINK_CHG_FAN_SPEED;
+    if (old_sta->fan.f_rock != new_sta->fan.f_rock)
+        changes |= COLINK_CHG_FAN_ROCK;
+    if (old_sta->fan.f_direction != new_sta->fan.f_direction)
+        changes |= COLINK_CHG_FAN_DIR;
+    if (old_sta->fan.f_countdown_enable != new_sta->fan.f_countdown_enable)
+        changes |= COLINK_CHG_FAN_COUNTDOWN_EN;
+    if (old_sta->fan.f_countdown_time != new_sta->fan.f_countdown_time)
+        changes |= COLINK_CHG_FAN_COUNTDOWN;
+
+    /* 上电反应 */
+    if (old_sta->f_startup != new_sta->f_startup ||
+        (new_sta->f_startup == STARTUP_CUSTOM &&
+         memcmp(&old_sta->f_startup_custom, &new_sta->f_startup_custom,
+                sizeof(fan_startup_custom_t)) != 0))
+        changes |= COLINK_CHG_FAN_STARTUP;
+
+    if (old_sta->l_startup != new_sta->l_startup ||
+        (new_sta->l_startup == STARTUP_CUSTOM &&
+         memcmp(&old_sta->l_startup_custom, &new_sta->l_startup_custom,
+                sizeof(light_startup_custom_t)) != 0))
+        changes |= COLINK_CHG_LIGHT_STARTUP;
+
+    /* 模式开关 */
+    if (old_sta->mute != new_sta->mute)
+        changes |= COLINK_CHG_MUTE;
+    if (old_sta->anti_theft != new_sta->anti_theft)
+        changes |= COLINK_CHG_ANTI_THEFT;
+    if (old_sta->dnd != new_sta->dnd)
+        changes |= COLINK_CHG_DND;
+
+    return changes;
+}
+
+/**
+ * @brief 将变更位掩码 + 新状态 转换为串口属性数组
+ * 
+ * 仅构建 changes 中标记为"已变化"的属性，减少串口帧体积。
+ * JSON 层枚举值与串口层枚举值天然对齐，可直接强转。
+ */
+int json_build_changed_attrs(uint32_t changes, const device_status_t *status,
+                              void *attrs_out, uint8_t *attr_count)
+{
+    serial_attribute_t *attrs = (serial_attribute_t *)attrs_out;
+    uint8_t count = 0;
+
+    if (!status || !attrs || !attr_count) return -1;
+    if (changes == 0) { *attr_count = 0; return -1; }
+
+    /* 设备总开关 */
+    if (changes & COLINK_CHG_TOTAL_SW) {
+        attrs[count].attr_id = ATTR_TOTAL_SW;
+        attrs[count].param_len = 1;
+        attrs[count].param[0] = status->total_switch ? 1 : 0;
+        count++;
+    }
+    /* 灯总开关 */
+    if (changes & COLINK_CHG_LIGHT_TOTAL_SW) {
+        attrs[count].attr_id = ATTR_LIGHT_TOTAL_SW;
+        attrs[count].param_len = 1;
+        attrs[count].param[0] = status->light.l_switch ? 1 : 0;
+        count++;
+    }
+    /* 灯工作模式 */
+    if (changes & COLINK_CHG_LIGHT_MODE) {
+        attrs[count].attr_id = ATTR_LIGHT_MODE;
+        attrs[count].param_len = 1;
+        attrs[count].param[0] = (uint8_t)status->light.l_type;
+        count++;
+    }
+    /* 白光开关 */
+    if (changes & COLINK_CHG_WHITE_LIGHT_SW) {
+        attrs[count].attr_id = ATTR_WHITE_LIGHT_SW;
+        attrs[count].param_len = 1;
+        attrs[count].param[0] = status->light.lw_switch ? 1 : 0;
+        count++;
+    }
+    /* 彩光开关 */
+    if (changes & COLINK_CHG_COLOR_LIGHT_SW) {
+        attrs[count].attr_id = ATTR_COLOR_LIGHT_SW;
+        attrs[count].param_len = 1;
+        attrs[count].param[0] = status->light.lc_switch ? 1 : 0;
+        count++;
+    }
+    /* 白光配置 (br + ct) */
+    if (changes & COLINK_CHG_WHITE_LIGHT_CFG) {
+        attrs[count].attr_id = ATTR_WHITE_LIGHT_CFG;
+        attrs[count].param_len = 2;
+        attrs[count].param[0] = status->light.white_br;
+        attrs[count].param[1] = status->light.white_ct;
+        count++;
+    }
+    /* 彩光配置 (R + G + B + Br) */
+    if (changes & COLINK_CHG_COLOR_LIGHT_CFG) {
+        attrs[count].attr_id = ATTR_COLOR_LIGHT_CFG;
+        attrs[count].param_len = 4;
+        attrs[count].param[0] = status->light.color.r;
+        attrs[count].param[1] = status->light.color.g;
+        attrs[count].param[2] = status->light.color.b;
+        attrs[count].param[3] = status->light.color_br;
+        count++;
+    }
+    /* 开灯渐变 (秒 → 0.1S 单位) */
+    if (changes & COLINK_CHG_FADE_ON) {
+        attrs[count].attr_id = ATTR_FADE_ON;
+        attrs[count].param_len = 1;
+        attrs[count].param[0] = (uint8_t)(status->light.fade_on * 10);
+        count++;
+    }
+    /* 关灯渐变 */
+    if (changes & COLINK_CHG_FADE_OFF) {
+        attrs[count].attr_id = ATTR_FADE_OFF;
+        attrs[count].param_len = 1;
+        attrs[count].param[0] = (uint8_t)(status->light.fade_off * 10);
+        count++;
+    }
+    /* 情景切换 */
+    if (changes & COLINK_CHG_SCENE_TYPE) {
+        attrs[count].attr_id = ATTR_SCENE_SWITCH;
+        attrs[count].param_len = 1;
+        attrs[count].param[0] = (uint8_t)status->light.scene_type;
+        count++;
+    }
+    /* 灯倒计时使能 */
+    if (changes & COLINK_CHG_LIGHT_COUNTDOWN_EN) {
+        attrs[count].attr_id = ATTR_LIGHT_COUNTDOWN_EN;
+        attrs[count].param_len = 1;
+        attrs[count].param[0] = status->light.l_countdown_enable ? 1 : 0;
+        count++;
+    }
+    /* 灯倒计时（秒，uint32 大端） */
+    if (changes & COLINK_CHG_LIGHT_COUNTDOWN) {
+        attrs[count].attr_id = ATTR_LIGHT_COUNTDOWN;
+        attrs[count].param_len = 4;
+        uint32_to_big_endian(status->light.l_countdown_time, attrs[count].param);
+        count++;
+    }
+    /* 风扇开关 */
+    if (changes & COLINK_CHG_FAN_SW) {
+        attrs[count].attr_id = ATTR_FAN_SW;
+        attrs[count].param_len = 1;
+        attrs[count].param[0] = status->fan.f_switch ? 1 : 0;
+        count++;
+    }
+    /* 风扇模式 */
+    if (changes & COLINK_CHG_FAN_MODE) {
+        attrs[count].attr_id = ATTR_FAN_MODE;
+        attrs[count].param_len = 1;
+        attrs[count].param[0] = (uint8_t)status->fan.f_mode;
+        count++;
+    }
+    /* 风扇风速 */
+    if (changes & COLINK_CHG_FAN_SPEED) {
+        attrs[count].attr_id = ATTR_FAN_SPEED;
+        attrs[count].param_len = 1;
+        attrs[count].param[0] = status->fan.f_speed;
+        count++;
+    }
+    /* 风扇摇头 */
+    if (changes & COLINK_CHG_FAN_ROCK) {
+        attrs[count].attr_id = ATTR_FAN_ROCK;
+        attrs[count].param_len = 1;
+        attrs[count].param[0] = status->fan.f_rock ? 1 : 0;
+        count++;
+    }
+    /* 风扇转向 */
+    if (changes & COLINK_CHG_FAN_DIR) {
+        attrs[count].attr_id = ATTR_FAN_DIR;
+        attrs[count].param_len = 1;
+        attrs[count].param[0] = (uint8_t)status->fan.f_direction;
+        count++;
+    }
+    /* 风扇倒计时使能 */
+    if (changes & COLINK_CHG_FAN_COUNTDOWN_EN) {
+        attrs[count].attr_id = ATTR_FAN_COUNTDOWN_EN;
+        attrs[count].param_len = 1;
+        attrs[count].param[0] = status->fan.f_countdown_enable ? 1 : 0;
+        count++;
+    }
+    /* 风扇倒计时（秒，uint32 大端） */
+    if (changes & COLINK_CHG_FAN_COUNTDOWN) {
+        attrs[count].attr_id = ATTR_FAN_COUNTDOWN;
+        attrs[count].param_len = 4;
+        uint32_to_big_endian(status->fan.f_countdown_time, attrs[count].param);
+        count++;
+    }
+    /* 风扇上电反应 + 自定义配置 */
+    if (changes & COLINK_CHG_FAN_STARTUP) {
+        attrs[count].attr_id = ATTR_FAN_STARTUP;
+        if (status->f_startup == STARTUP_CUSTOM) {
+            attrs[count].param_len = 4;
+            attrs[count].param[0] = (uint8_t)status->f_startup;
+            attrs[count].param[1] = (uint8_t)status->f_startup_custom.f_switch;
+            attrs[count].param[2] = (uint8_t)status->f_startup_custom.f_mode;
+            attrs[count].param[3] = status->f_startup_custom.f_speed;
+        } else {
+            attrs[count].param_len = 1;
+            attrs[count].param[0] = (uint8_t)status->f_startup;
+        }
+        count++;
+    }
+    /* 灯上电反应 + 自定义配置 */
+    if (changes & COLINK_CHG_LIGHT_STARTUP) {
+        attrs[count].attr_id = ATTR_LIGHT_STARTUP;
+        if (status->l_startup == STARTUP_CUSTOM) {
+            attrs[count].param_len = 6;
+            attrs[count].param[0] = (uint8_t)status->l_startup;
+            attrs[count].param[1] = (uint8_t)status->l_startup_custom.l_switch;
+            attrs[count].param[2] = (uint8_t)status->l_startup_custom.l_type;
+            attrs[count].param[3] = status->l_startup_custom.white_br;
+            attrs[count].param[4] = status->l_startup_custom.white_ct;
+            attrs[count].param[5] = status->l_startup_custom.color_br;
+        } else {
+            attrs[count].param_len = 1;
+            attrs[count].param[0] = (uint8_t)status->l_startup;
+        }
+        count++;
+    }
+    /* 静音模式 */
+    if (changes & COLINK_CHG_MUTE) {
+        attrs[count].attr_id = ATTR_MUTE;
+        attrs[count].param_len = 1;
+        attrs[count].param[0] = status->mute ? 1 : 0;
+        count++;
+    }
+    /* 防盗模式 */
+    if (changes & COLINK_CHG_ANTI_THEFT) {
+        attrs[count].attr_id = ATTR_ANTI_THEFT;
+        attrs[count].param_len = 1;
+        attrs[count].param[0] = status->anti_theft ? 1 : 0;
+        count++;
+    }
+    /* 勿扰模式 */
+    if (changes & COLINK_CHG_DND) {
+        attrs[count].attr_id = ATTR_DND;
+        attrs[count].param_len = 1;
+        attrs[count].param[0] = status->dnd ? 1 : 0;
+        count++;
+    }
+
+    *attr_count = count;
+    return (count > 0) ? 0 : -1;
+}
 
 int colink_cmd_json_parse(char *data, uint8_t type)
 {
@@ -1070,8 +1372,35 @@ int colink_cmd_json_parse(char *data, uint8_t type)
         return -1;
     }
 
+    /*
+     * Step 1: 快照旧状态
+     */
+    device_status_t old_status = g_device_sta;
+
+    /*
+     * Step 2: 解析 JSON 并更新 g_device_sta
+     */
     json_parse_command(data, &g_device_sta);
 
+    /*
+     * Step 3: 对比新旧状态，仅提取发生变化的部分
+     */
+    uint32_t changes = json_compare_status(&old_status, &g_device_sta);
+
+    if (changes == 0) {
+        Log_i("no changes detected, skip uart send\n");
+    } else {
+        /*
+         * Step 4: 将变化字段转为串口属性，通过 UART 下发到 MCU
+         */
+        serial_attribute_t attrs[SERIAL_MAX_ATTRIBUTES];
+        uint8_t attr_count = 0;
+
+        if (json_build_changed_attrs(changes, &g_device_sta, attrs, &attr_count) == 0) {
+            Log_i("sending %d changed attrs via UART\n", attr_count);
+            colink_uart_send_set_attrs(attrs, attr_count);
+        }
+    }
 
     cJSON_Delete(json_root);
 
@@ -1127,6 +1456,355 @@ int colink_cmd_json_packet(char *cmd, char **data)
     }
 
     return 0;
+}
+
+
+/* ========== MCU→Cloud 反向同步 ========== */
+
+/**
+ * @brief 将串口属性数组同步到 JSON 层设备状态
+ * 
+ * 从 serial_attribute_t[] 中提取值并更新 device_status_t 对应字段。
+ * 串口层与 JSON 层枚举值天然对齐，可直接强转。
+ * 
+ * 注意：此函数只更新 attrs 中包含的字段，未出现的字段保持不变。
+ */
+int serial_attrs_map_to_dev_status(const serial_attribute_t *attrs, uint8_t attr_count,
+                                    device_status_t *status)
+{
+    if (!attrs || !status || attr_count == 0) return -1;
+
+    for (uint8_t i = 0; i < attr_count; i++) {
+        const serial_attribute_t *a = &attrs[i];
+
+        switch (a->attr_id) {
+            case ATTR_TOTAL_SW:
+                if (a->param_len >= 1) status->total_switch = (a->param[0] != 0);
+                break;
+
+            /* 灯光 */
+            case ATTR_LIGHT_TOTAL_SW:
+                if (a->param_len >= 1) status->light.l_switch = (a->param[0] != 0);
+                break;
+            case ATTR_LIGHT_MODE:
+                if (a->param_len >= 1) status->light.l_type = (light_type_t)a->param[0];
+                break;
+            case ATTR_WHITE_LIGHT_SW:
+                if (a->param_len >= 1) status->light.lw_switch = (a->param[0] != 0);
+                break;
+            case ATTR_COLOR_LIGHT_SW:
+                if (a->param_len >= 1) status->light.lc_switch = (a->param[0] != 0);
+                break;
+            case ATTR_WHITE_LIGHT_CFG:
+                if (a->param_len >= 2) {
+                    status->light.white_br = a->param[0];
+                    status->light.white_ct = a->param[1];
+                }
+                break;
+            case ATTR_COLOR_LIGHT_CFG:
+                if (a->param_len >= 4) {
+                    status->light.color.r = a->param[0];
+                    status->light.color.g = a->param[1];
+                    status->light.color.b = a->param[2];
+                    status->light.color_br = a->param[3];
+                }
+                break;
+            case ATTR_FADE_ON:
+                if (a->param_len >= 1) status->light.fade_on = (float)a->param[0] / 10.0f;
+                break;
+            case ATTR_FADE_OFF:
+                if (a->param_len >= 1) status->light.fade_off = (float)a->param[0] / 10.0f;
+                break;
+            case ATTR_SCENE_SWITCH:
+                if (a->param_len >= 1) status->light.scene_type = (scene_type_t)a->param[0];
+                break;
+            case ATTR_LIGHT_COUNTDOWN_EN:
+                if (a->param_len >= 1) status->light.l_countdown_enable = (a->param[0] != 0);
+                break;
+            case ATTR_LIGHT_COUNTDOWN:
+                if (a->param_len >= 4) {
+                    status->light.l_countdown_time = ((uint32_t)a->param[0] << 24) |
+                                                      ((uint32_t)a->param[1] << 16) |
+                                                      ((uint32_t)a->param[2] << 8)  |
+                                                       (uint32_t)a->param[3];
+                }
+                break;
+
+            /* 风扇 */
+            case ATTR_FAN_SW:
+                if (a->param_len >= 1) status->fan.f_switch = (a->param[0] != 0);
+                break;
+            case ATTR_FAN_MODE:
+                if (a->param_len >= 1) status->fan.f_mode = (fan_mode_t)a->param[0];
+                break;
+            case ATTR_FAN_SPEED:
+                if (a->param_len >= 1) status->fan.f_speed = a->param[0];
+                break;
+            case ATTR_FAN_ROCK:
+                if (a->param_len >= 1) status->fan.f_rock = (a->param[0] != 0);
+                break;
+            case ATTR_FAN_DIR:
+                if (a->param_len >= 1) status->fan.f_direction = (fan_direction_t)a->param[0];
+                break;
+            case ATTR_FAN_COUNTDOWN_EN:
+                if (a->param_len >= 1) status->fan.f_countdown_enable = (a->param[0] != 0);
+                break;
+            case ATTR_FAN_COUNTDOWN:
+                if (a->param_len >= 4) {
+                    status->fan.f_countdown_time = ((uint32_t)a->param[0] << 24) |
+                                                    ((uint32_t)a->param[1] << 16) |
+                                                    ((uint32_t)a->param[2] << 8)  |
+                                                     (uint32_t)a->param[3];
+                }
+                break;
+
+            /* 上电反应 */
+            case ATTR_FAN_STARTUP:
+                if (a->param_len >= 1) {
+                    status->f_startup = (startup_t)a->param[0];
+                    if (a->param[0] == STARTUP_CUSTOM && a->param_len >= 4) {
+                        status->f_startup_custom.f_switch = (a->param[1] != 0);
+                        status->f_startup_custom.f_mode = (fan_mode_t)a->param[2];
+                        status->f_startup_custom.f_speed = a->param[3];
+                    }
+                }
+                break;
+            case ATTR_LIGHT_STARTUP:
+                if (a->param_len >= 1) {
+                    status->l_startup = (startup_t)a->param[0];
+                    if (a->param[0] == STARTUP_CUSTOM && a->param_len >= 6) {
+                        status->l_startup_custom.l_switch = (a->param[1] != 0);
+                        status->l_startup_custom.l_type = (light_type_t)a->param[2];
+                        status->l_startup_custom.white_br = a->param[3];
+                        status->l_startup_custom.white_ct = a->param[4];
+                        status->l_startup_custom.color_br = a->param[5];
+                    }
+                }
+                break;
+
+            /* 模式开关 */
+            case ATTR_MUTE:
+                if (a->param_len >= 1) status->mute = (a->param[0] != 0);
+                break;
+            case ATTR_ANTI_THEFT:
+                if (a->param_len >= 1) status->anti_theft = (a->param[0] != 0);
+                break;
+            case ATTR_DND:
+                if (a->param_len >= 1) status->dnd = (a->param[0] != 0);
+                break;
+
+            default:
+                /* 未知属性 ID，忽略 */
+                break;
+        }
+    }
+
+    return 0;
+}
+
+/**
+ * @brief 将变更位掩码 + JSON 层状态 转换为最小 JSON 字符串
+ * 
+ * 仅生成 changes 中标记为"已变化"的字段。
+ * 返回的 json_out 由调用方通过 cJSON_free 释放。
+ */
+int json_generate_changed_status(uint32_t changes, const device_status_t *status,
+                                  char **json_out)
+{
+    if (!status || !json_out || changes == 0) return -1;
+
+    cJSON *root = cJSON_CreateObject();
+    if (!root) return -1;
+
+    /* 设备总开关 */
+    if (changes & COLINK_CHG_TOTAL_SW)
+        cJSON_AddBoolToObject(root, "totalSwitch", status->total_switch);
+
+    /* 灯光 */
+    if (changes & COLINK_CHG_LIGHT_TOTAL_SW)
+        cJSON_AddBoolToObject(root, "lSwitch", status->light.l_switch);
+
+    if (changes & COLINK_CHG_LIGHT_MODE) {
+        const char *ltype_str[] = {"white", "color", "scene", "white_and_color"};
+        cJSON_AddStringToObject(root, "lType", ltype_str[status->light.l_type]);
+    }
+
+    if (changes & COLINK_CHG_WHITE_LIGHT_SW)
+        cJSON_AddBoolToObject(root, "lwSwitch", status->light.lw_switch);
+
+    if (changes & COLINK_CHG_COLOR_LIGHT_SW)
+        cJSON_AddBoolToObject(root, "lcSwitch", status->light.lc_switch);
+
+    if (changes & COLINK_CHG_WHITE_LIGHT_CFG) {
+        cJSON_AddNumberToObject(root, "whiteBr", status->light.white_br);
+        cJSON_AddNumberToObject(root, "whiteCt", status->light.white_ct);
+    }
+
+    if (changes & COLINK_CHG_COLOR_LIGHT_CFG) {
+        cJSON *color = cJSON_CreateObject();
+        if (color) {
+            cJSON_AddItemToObject(root, "color", color);
+            cJSON_AddNumberToObject(color, "r", status->light.color.r);
+            cJSON_AddNumberToObject(color, "g", status->light.color.g);
+            cJSON_AddNumberToObject(color, "b", status->light.color.b);
+        }
+        cJSON_AddNumberToObject(root, "colorBr", status->light.color_br);
+    }
+
+    if (changes & COLINK_CHG_FADE_ON)
+        cJSON_AddNumberToObject(root, "fadeOn", status->light.fade_on);
+
+    if (changes & COLINK_CHG_FADE_OFF)
+        cJSON_AddNumberToObject(root, "fadeOff", status->light.fade_off);
+
+    if (changes & COLINK_CHG_SCENE_TYPE) {
+        const char *scene_str[] = {"bright", "goodNight", "read", "nightLight",
+                                   "party", "leisure", "soft", "colorful"};
+        cJSON_AddStringToObject(root, "sceneType", scene_str[status->light.scene_type]);
+    }
+
+    if (changes & COLINK_CHG_LIGHT_COUNTDOWN_EN)
+        cJSON_AddBoolToObject(root, "lCountdownEnable", status->light.l_countdown_enable);
+
+    if (changes & COLINK_CHG_LIGHT_COUNTDOWN)
+        cJSON_AddNumberToObject(root, "lCountdownTime", status->light.l_countdown_time);
+
+    /* 风扇 */
+    if (changes & COLINK_CHG_FAN_SW)
+        cJSON_AddBoolToObject(root, "fSwitch", status->fan.f_switch);
+
+    if (changes & COLINK_CHG_FAN_MODE) {
+        const char *fmode_str[] = {"comfort", "nature", "manual", "sleep"};
+        cJSON_AddStringToObject(root, "fMode", fmode_str[status->fan.f_mode]);
+    }
+
+    if (changes & COLINK_CHG_FAN_SPEED)
+        cJSON_AddNumberToObject(root, "fSpeed", status->fan.f_speed);
+
+    if (changes & COLINK_CHG_FAN_ROCK)
+        cJSON_AddBoolToObject(root, "fRock", status->fan.f_rock);
+
+    if (changes & COLINK_CHG_FAN_DIR) {
+        const char *fdir_str[] = {"reverse", "forward"};
+        cJSON_AddStringToObject(root, "fDirection", fdir_str[status->fan.f_direction]);
+    }
+
+    if (changes & COLINK_CHG_FAN_COUNTDOWN_EN)
+        cJSON_AddBoolToObject(root, "fCountdownEnable", status->fan.f_countdown_enable);
+
+    if (changes & COLINK_CHG_FAN_COUNTDOWN)
+        cJSON_AddNumberToObject(root, "fCountdownTime", status->fan.f_countdown_time);
+
+    /* 上电反应 */
+    if (changes & COLINK_CHG_FAN_STARTUP) {
+        const char *startup_str[] = {"off", "on", "stay", "toggle", "custom"};
+        cJSON_AddStringToObject(root, "fStartup", startup_str[status->f_startup]);
+
+        if (status->f_startup == STARTUP_CUSTOM) {
+            cJSON *f_custom = cJSON_CreateObject();
+            if (f_custom) {
+                cJSON_AddItemToObject(root, "fStartupCustom", f_custom);
+                cJSON_AddBoolToObject(f_custom, "fSwitch", status->f_startup_custom.f_switch);
+
+                const char *fmode_str[] = {"comfort", "nature", "manual", "sleep"};
+                cJSON_AddStringToObject(f_custom, "fMode", fmode_str[status->f_startup_custom.f_mode]);
+
+                cJSON_AddNumberToObject(f_custom, "fSpeed", status->f_startup_custom.f_speed);
+                cJSON_AddBoolToObject(f_custom, "fRock", status->f_startup_custom.f_rock);
+
+                const char *fdir_str[] = {"reverse", "forward"};
+                cJSON_AddStringToObject(f_custom, "fDirection", fdir_str[status->f_startup_custom.f_direction]);
+            }
+        }
+    }
+
+    if (changes & COLINK_CHG_LIGHT_STARTUP) {
+        const char *startup_str[] = {"off", "on", "stay", "toggle", "custom"};
+        cJSON_AddStringToObject(root, "lStartup", startup_str[status->l_startup]);
+
+        if (status->l_startup == STARTUP_CUSTOM) {
+            cJSON *l_custom = cJSON_CreateObject();
+            if (l_custom) {
+                cJSON_AddItemToObject(root, "lStartupCustom", l_custom);
+                cJSON_AddBoolToObject(l_custom, "lSwitch", status->l_startup_custom.l_switch);
+
+                const char *ltype_str[] = {"white", "color", "scene", "white_and_color"};
+                cJSON_AddStringToObject(l_custom, "lType", ltype_str[status->l_startup_custom.l_type]);
+
+                cJSON_AddBoolToObject(l_custom, "lwSwitch", status->l_startup_custom.lw_switch);
+                cJSON_AddBoolToObject(l_custom, "lcSwitch", status->l_startup_custom.lc_switch);
+                cJSON_AddNumberToObject(l_custom, "whiteBr", status->l_startup_custom.white_br);
+                cJSON_AddNumberToObject(l_custom, "whiteCt", status->l_startup_custom.white_ct);
+
+                cJSON *color = cJSON_CreateObject();
+                if (color) {
+                    cJSON_AddItemToObject(l_custom, "color", color);
+                    cJSON_AddNumberToObject(color, "r", status->l_startup_custom.color.r);
+                    cJSON_AddNumberToObject(color, "g", status->l_startup_custom.color.g);
+                    cJSON_AddNumberToObject(color, "b", status->l_startup_custom.color.b);
+                }
+                cJSON_AddNumberToObject(l_custom, "colorBr", status->l_startup_custom.color_br);
+            }
+        }
+    }
+
+    /* 模式开关 */
+    if (changes & COLINK_CHG_MUTE)
+        cJSON_AddBoolToObject(root, "mute", status->mute);
+    if (changes & COLINK_CHG_ANTI_THEFT)
+        cJSON_AddBoolToObject(root, "antiTheft", status->anti_theft);
+    if (changes & COLINK_CHG_DND)
+        cJSON_AddBoolToObject(root, "dnd", status->dnd);
+
+    /* 序列化为 JSON 字符串 */
+    *json_out = cJSON_PrintUnformatted(root);
+    cJSON_Delete(root);
+
+    return (*json_out != NULL) ? 0 : -1;
+}
+
+/**
+ * @brief MCU→Cloud 上报入口
+ * 
+ * 完整流程：串口属性 → 更新 JSON 状态 → 对比变化 → 构建最小 JSON → colinkSendUpdate
+ * 可作为 colink_uart_set_cloud_report_cb 的回调函数使用。
+ */
+void colink_uart_attrs_to_cloud(const serial_attribute_t *attrs, uint8_t attr_count)
+{
+    if (!attrs || attr_count == 0) return;
+
+    Log_i("[Cloud] MCU reported %d changed attrs\n", attr_count);
+
+    /* Step 1: 快照旧状态 */
+    device_status_t old_status = g_device_sta;
+
+    /* Step 2: 将串口属性映射到 JSON 层状态 */
+    if (serial_attrs_map_to_dev_status(attrs, attr_count, &g_device_sta) != 0) {
+        Log_i("[Cloud] map attrs to dev status failed\n");
+        return;
+    }
+
+    /* Step 3: 对比新旧状态，仅提取变化部分 */
+    uint32_t changes = json_compare_status(&old_status, &g_device_sta);
+
+    if (changes == 0) {
+        Log_i("[Cloud] no changes detected, skip cloud update\n");
+        return;
+    }
+
+    /* Step 4: 将变化字段转为最小 JSON */
+    char *json_str = NULL;
+    if (json_generate_changed_status(changes, &g_device_sta, &json_str) != 0 || !json_str) {
+        Log_i("[Cloud] generate changed json failed\n");
+        return;
+    }
+
+    Log_i("[Cloud] sending update: %s\n", json_str);
+
+    /* Step 5: 上报云端 */
+    colinkSendUpdate(json_str);
+
+    cJSON_free(json_str);
 }
 
 

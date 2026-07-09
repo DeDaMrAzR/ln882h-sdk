@@ -28,11 +28,6 @@
 extern "C" {
 #endif
 
-/* ========== 日志宏定义 ========== */
-#ifndef Log_i
-#define Log_i(fmt, ...) printf(fmt, ##__VA_ARGS__)
-#endif
-
 /* ========== 常量定义 ========== */
 #define SERIAL_FRAME_HEADER       0xAA55
 #define SERIAL_MAX_FRAME_LEN      256
@@ -201,44 +196,43 @@ typedef struct {
     uint8_t white_light_sw;   // 白光灯开关
     uint8_t color_light_sw;   // 彩光灯开关
     uint8_t fan_sw;           // 风扇开关
-    
+
     // 白光配置
     uint8_t white_br;         // 亮度 [1, 100]
     uint8_t white_ct;         // 色温 [0, 100]
-    
+
     // 彩光配置
     uint8_t color_r;          // 红色 [0, 255]
     uint8_t color_g;          // 绿色 [0, 255]
     uint8_t color_b;          // 蓝色 [0, 255]
     uint8_t color_br;         // 亮度 [1, 100]
-    
+
     // 渐变
     uint8_t fade_on;          // 开灯渐变（0.1S）
     uint8_t fade_off;         // 关灯渐变（0.1S）
-    
+
     // 风扇
     uint8_t fan_speed;        // 风速档位
     uint8_t fan_mode;         // 风扇模式
     uint8_t fan_rock;         // 摇头 0:关 1:开
     uint8_t fan_dir;          // 转向 0:反 1:正 2:翻转
-    
+
     // 情景
     uint8_t scene_type;       // 情景类型
-    
+
     // 灯工作模式
     uint8_t light_mode;       // 灯光模式
-    
+
     // 倒计时
     uint8_t light_countdown_en;    // 灯倒计时使能
     uint32_t light_countdown;      // 灯倒计时（秒）
     uint8_t fan_countdown_en;      // 风扇倒计时使能
     uint32_t fan_countdown;        // 风扇倒计时（秒）
-    
+
     // 模式
     uint8_t mute;             // 静音模式
     uint8_t anti_theft;       // 防盗模式
     uint8_t dnd;              // 勿扰模式
-    
 } serial_device_status_t;
 
 /* ========== API函数声明 ========== */

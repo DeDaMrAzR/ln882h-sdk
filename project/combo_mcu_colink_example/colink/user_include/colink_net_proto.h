@@ -23,6 +23,7 @@
 #include <time.h>
 #include <stdio.h>
 #include "cJSON.h"
+#include "colink_uart_proto.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -385,8 +386,108 @@ void json_timestamp_to_string(uint32_t timestamp, char *time_str, size_t buf_siz
  */
 uint32_t json_string_to_timestamp(const char *time_str);
 
+/* ========== 变更追踪标志 ========== */
+
+/**
+ * @brief 设备状态变更标志（位掩码）
+ * 
+ * json_parse_command 解析后与旧状态对比，仅标记实际发生变化的字段，
+ * 然后通过 build_changed_attrs 转换为串口属性，做到"只发送变化的部分"。
+ */
+typedef enum {
+    COLINK_CHG_TOTAL_SW           = (1UL << 0),   // ATTR_TOTAL_SW
+    COLINK_CHG_LIGHT_TOTAL_SW     = (1UL << 1),   // ATTR_LIGHT_TOTAL_SW
+    COLINK_CHG_LIGHT_MODE         = (1UL << 2),   // ATTR_LIGHT_MODE
+    COLINK_CHG_WHITE_LIGHT_SW     = (1UL << 3),   // ATTR_WHITE_LIGHT_SW
+    COLINK_CHG_COLOR_LIGHT_SW     = (1UL << 4),   // ATTR_COLOR_LIGHT_SW
+    COLINK_CHG_WHITE_LIGHT_CFG    = (1UL << 5),   // ATTR_WHITE_LIGHT_CFG (br+ct)
+    COLINK_CHG_COLOR_LIGHT_CFG    = (1UL << 6),   // ATTR_COLOR_LIGHT_CFG (r,g,b+br)
+    COLINK_CHG_FADE_ON            = (1UL << 7),   // ATTR_FADE_ON
+    COLINK_CHG_FADE_OFF           = (1UL << 8),   // ATTR_FADE_OFF
+    COLINK_CHG_SCENE_TYPE         = (1UL << 9),   // ATTR_SCENE_SWITCH
+    COLINK_CHG_LIGHT_COUNTDOWN_EN = (1UL << 10),  // ATTR_LIGHT_COUNTDOWN_EN
+    COLINK_CHG_LIGHT_COUNTDOWN    = (1UL << 11),  // ATTR_LIGHT_COUNTDOWN
+    COLINK_CHG_FAN_SW             = (1UL << 12),  // ATTR_FAN_SW
+    COLINK_CHG_FAN_MODE           = (1UL << 13),  // ATTR_FAN_MODE
+    COLINK_CHG_FAN_SPEED          = (1UL << 14),  // ATTR_FAN_SPEED
+    COLINK_CHG_FAN_ROCK           = (1UL << 15),  // ATTR_FAN_ROCK
+    COLINK_CHG_FAN_DIR            = (1UL << 16),  // ATTR_FAN_DIR
+    COLINK_CHG_FAN_COUNTDOWN_EN   = (1UL << 17),  // ATTR_FAN_COUNTDOWN_EN
+    COLINK_CHG_FAN_COUNTDOWN      = (1UL << 18),  // ATTR_FAN_COUNTDOWN
+    COLINK_CHG_FAN_STARTUP        = (1UL << 19),  // ATTR_FAN_STARTUP
+    COLINK_CHG_LIGHT_STARTUP      = (1UL << 20),  // ATTR_LIGHT_STARTUP
+    COLINK_CHG_MUTE               = (1UL << 21),  // ATTR_MUTE
+    COLINK_CHG_ANTI_THEFT         = (1UL << 22),  // ATTR_ANTI_THEFT
+    COLINK_CHG_DND                = (1UL << 23),  // ATTR_DND
+} colink_change_flag_t;
+
+/**
+ * @brief 对比新旧设备状态，返回变更位掩码
+ * @param old_sta 旧设备状态
+ * @param new_sta 新设备状态
+ * @return 变更标志位掩码，0 表示无变化
+ */
+uint32_t json_compare_status(const device_status_t *old_sta, const device_status_t *new_sta);
+
+/**
+ * @brief 将变更标志位掩码 + 新状态 转换为串口属性数组
+ * @param changes 变更标志位掩码
+ * @param status 新设备状态
+ * @param attrs 串口属性数组（输出）
+ * @param attr_count 输出属性数量
+ * @return 0:成功, -1:无变化
+ */
+int json_build_changed_attrs(uint32_t changes, const device_status_t *status,
+                              void *attrs, uint8_t *attr_count);
+
 int colink_cmd_json_parse(char *data, uint8_t type);
 int colink_net_json_packet(char *cmd, char **data);
+
+/* ========== MCU→Cloud 反向同步 ========== */
+
+/**
+ * @brief 将串口属性数组同步到 JSON 层设备状态 (device_status_t)
+ * 
+ * 一一映射 serial_attribute_t[] 中的字段到 device_status_t 对应字段。
+ * 枚举值天然对齐（JSON 层与串口层使用相同的枚举序号）。
+ * 
+ * @param attrs 串口属性数组
+ * @param attr_count 属性数量
+ * @param status 设备状态（JSON 层，输出）
+ * @return 0:成功, -1:失败
+ */
+int serial_attrs_map_to_dev_status(const serial_attribute_t *attrs, uint8_t attr_count,
+                                    device_status_t *status);
+
+/**
+ * @brief 将变更位掩码 + JSON 层状态 转换为最小 JSON 字符串
+ * 
+ * 仅生成 changes 中标记为"已变化"的字段，不包含未变更字段。
+ * 
+ * @param changes 变更位掩码
+ * @param status 设备状态（JSON 层）
+ * @param json_out 输出 JSON 字符串指针（调用方负责 cJSON_free）
+ * @return 0:成功, -1:失败或无变化
+ */
+int json_generate_changed_status(uint32_t changes, const device_status_t *status,
+                                  char **json_out);
+
+/**
+ * @brief MCU→Cloud 上报入口：接收串口属性，同步状态，将变化部分上报云端
+ * 
+ * 完整流程：
+ *  1. 快照旧 device_status_t
+ *  2. serial_attrs_map_to_dev_status → 更新 g_device_sta
+ *  3. json_compare_status → 变化位掩码
+ *  4. json_generate_changed_status → 最小 JSON
+ *  5. colinkSendUpdate → 上报云端
+ * 
+ * 可作为 colink_uart_set_cloud_report_cb 的回调函数使用。
+ * 
+ * @param attrs 串口属性数组
+ * @param attr_count 属性数量
+ */
+void colink_uart_attrs_to_cloud(const serial_attribute_t *attrs, uint8_t attr_count);
 
 #ifdef __cplusplus
 }

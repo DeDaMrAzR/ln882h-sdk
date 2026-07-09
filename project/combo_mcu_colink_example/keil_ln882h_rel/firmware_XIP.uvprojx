@@ -1793,11 +1793,6 @@
               <FilePath>..\colink\lib\colink.lib</FilePath>
             </File>
             <File>
-              <FileName>colink_json_parse.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\colink\user\colink_json_parse.c</FilePath>
-            </File>
-            <File>
               <FileName>colink_light_control.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\colink\user\colink_light_control.c</FilePath>
@@ -1826,6 +1821,21 @@
               <FileName>colink_user_config.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\colink\user\colink_user_config.c</FilePath>
+            </File>
+            <File>
+              <FileName>colink_uart_proto.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\colink\user\colink_uart_proto.c</FilePath>
+            </File>
+            <File>
+              <FileName>colink_uart_driver.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\colink\user\colink_uart_driver.c</FilePath>
+            </File>
+            <File>
+              <FileName>colink_net_proto.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\colink\user\colink_net_proto.c</FilePath>
             </File>
           </Files>
         </Group>
