@@ -73,8 +73,6 @@ typedef struct
 	void (*cfg_softap)(const char* _ssid, const char* _pwd);
 	void (*stop)(void);
 	
-	void (*mdns_init)(void);
-	
 	char* (*ssid_buf)(void);
 	char* (*pwd_buf)(void);
 	uint8_t* (*bssid_buf)(void);

@@ -159,7 +159,7 @@ void colink_uart_set_cloud_report_cb(uart_cloud_report_cb_t cb);
  * @param attr_count 属性数量
  * @return 0:成功, -1:失败
  */
-int colink_uart_send_set_attrs(const serial_attribute_t *attrs, uint8_t attr_count);
+int colink_uart_send_set_attrs(const serial_attribute_t *attrs, uint8_t attr_count, uint8_t type);
 
 /**
  * @brief 获取串口是否已初始化

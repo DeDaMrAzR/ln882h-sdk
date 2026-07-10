@@ -225,9 +225,11 @@ typedef struct {
 
     // 倒计时
     uint8_t light_countdown_en;    // 灯倒计时使能
-    uint32_t light_countdown;      // 灯倒计时（秒）
+    uint32_t light_countdown;      // 灯倒计时设置值（分钟, 0x9E, 规范[0,1440]）
+    uint32_t light_countdown_left; // 灯倒计时剩余（秒, 0xA2, 规范[0,86400]）
     uint8_t fan_countdown_en;      // 风扇倒计时使能
-    uint32_t fan_countdown;        // 风扇倒计时（秒）
+    uint32_t fan_countdown;        // 风扇倒计时设置值（分钟, 0xA0, 规范[0,1440]）
+    uint32_t fan_countdown_left;   // 风扇倒计时剩余（秒, 0xA3, 规范[0,86400]）
 
     // 模式
     uint8_t mute;             // 静音模式

@@ -16,7 +16,7 @@
 #include "colink_wifi_driver_port.h"
 #include "colink_light_control.h"
 #include "coolkit_light.h"
-#include "colink_json_parse.h"
+#include "colink_net_proto.h"
 #include "colink_light_timer.h"
 
 #include "ln_kv_api.h"
@@ -39,7 +39,7 @@ static void colinkRecvUpdate(char* data)
 
     if(colinkGetUpgradeState())
         return;
-    colink_cmd_json_parse(data, COLINK_APP_CMD_NET_UPD);
+    colink_cmd_json_parse(data, COLINK_CMD_SRC_NET_UPD);
 }
 
 static void colinkRecvUpdateWithSeq(char* data, char* sequence)

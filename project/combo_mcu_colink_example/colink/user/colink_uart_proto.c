@@ -200,11 +200,14 @@ static uint8_t serial_get_attr_param_len(uint8_t attr_id) {
         case ATTR_FAN_MODE:
         case ATTR_SCENE_SWITCH:
             return 1;
-        case ATTR_FAN_STARTUP: return 4;  // startup + mode + speed + switch
-        case ATTR_LIGHT_STARTUP: return 6;  // 变长
+        case ATTR_FAN_STARTUP: return 4;  // startup + mode + switch + speed
+        case ATTR_LIGHT_STARTUP: return 10; // 变长, 最大10字节(启动+开关+模式+共存开关+6参数)
         case ATTR_LIGHT_COUNTDOWN:
         case ATTR_FAN_COUNTDOWN:
-            return 4;  // 32位，单位秒
+            return 4;  // uint32, 单位: 分钟
+        case ATTR_LIGHT_COUNTDOWN_LEFT:
+        case ATTR_FAN_COUNTDOWN_LEFT:
+            return 4;  // uint32, 单位: 秒
         default:
             return 0;  // 需要特殊处理
     }
@@ -379,8 +382,10 @@ void serial_init_status(serial_device_status_t *status) {
     
     status->light_countdown_en = 0;
     status->light_countdown = 0;
+    status->light_countdown_left = 0;
     status->fan_countdown_en = 0;
     status->fan_countdown = 0;
+    status->fan_countdown_left = 0;
     
     status->mute = 0;
     status->anti_theft = 0;
@@ -458,6 +463,48 @@ int serial_parse_attrs_to_status(const serial_attribute_t *attrs, uint8_t attr_c
                 break;
             case ATTR_DND:
                 if (attr->param_len >= 1) status->dnd = attr->param[0];
+                break;
+            case ATTR_LIGHT_COUNTDOWN_EN:
+                if (attr->param_len >= 1) status->light_countdown_en = attr->param[0];
+                break;
+            case ATTR_LIGHT_COUNTDOWN:
+                // uint32 大端, 单位: 分钟
+                if (attr->param_len >= 4) {
+                    status->light_countdown = ((uint32_t)attr->param[0] << 24) |
+                                               ((uint32_t)attr->param[1] << 16) |
+                                               ((uint32_t)attr->param[2] << 8)  |
+                                                (uint32_t)attr->param[3];
+                }
+                break;
+            case ATTR_LIGHT_COUNTDOWN_LEFT:
+                // uint32 大端, 单位: 秒
+                if (attr->param_len >= 4) {
+                    status->light_countdown_left = ((uint32_t)attr->param[0] << 24) |
+                                                    ((uint32_t)attr->param[1] << 16) |
+                                                    ((uint32_t)attr->param[2] << 8)  |
+                                                     (uint32_t)attr->param[3];
+                }
+                break;
+            case ATTR_FAN_COUNTDOWN_EN:
+                if (attr->param_len >= 1) status->fan_countdown_en = attr->param[0];
+                break;
+            case ATTR_FAN_COUNTDOWN:
+                // uint32 大端, 单位: 分钟
+                if (attr->param_len >= 4) {
+                    status->fan_countdown = ((uint32_t)attr->param[0] << 24) |
+                                             ((uint32_t)attr->param[1] << 16) |
+                                             ((uint32_t)attr->param[2] << 8)  |
+                                              (uint32_t)attr->param[3];
+                }
+                break;
+            case ATTR_FAN_COUNTDOWN_LEFT:
+                // uint32 大端, 单位: 秒
+                if (attr->param_len >= 4) {
+                    status->fan_countdown_left = ((uint32_t)attr->param[0] << 24) |
+                                                  ((uint32_t)attr->param[1] << 16) |
+                                                  ((uint32_t)attr->param[2] << 8)  |
+                                                   (uint32_t)attr->param[3];
+                }
                 break;
             default:
                 Log_i("Unknown attribute ID: 0x%02X\n", attr->attr_id);
@@ -538,7 +585,33 @@ int serial_status_to_attrs(const serial_device_status_t *status, serial_attribut
     attrs[count].param_len = 1;
     attrs[count].param[0] = status->fan_dir;
     count++;
-    
+
+    // 灯倒计时
+    attrs[count].attr_id = ATTR_LIGHT_COUNTDOWN_EN;
+    attrs[count].param_len = 1;
+    attrs[count].param[0] = status->light_countdown_en;
+    count++;
+
+    if (status->light_countdown_en) {
+        attrs[count].attr_id = ATTR_LIGHT_COUNTDOWN;
+        attrs[count].param_len = 4;
+        uint32_to_big_endian(status->light_countdown, attrs[count].param);
+        count++;
+    }
+
+    // 风扇倒计时
+    attrs[count].attr_id = ATTR_FAN_COUNTDOWN_EN;
+    attrs[count].param_len = 1;
+    attrs[count].param[0] = status->fan_countdown_en;
+    count++;
+
+    if (status->fan_countdown_en) {
+        attrs[count].attr_id = ATTR_FAN_COUNTDOWN;
+        attrs[count].param_len = 4;
+        uint32_to_big_endian(status->fan_countdown, attrs[count].param);
+        count++;
+    }
+
     return count;
 }
 
@@ -674,6 +747,12 @@ void serial_print_status(const serial_device_status_t *status) {
            status->fan_sw, status->fan_speed, status->fan_mode,
            status->fan_rock, status->fan_dir);
     Log_i("Scene: type=%d, light_mode=%d\n", status->scene_type, status->light_mode);
+    Log_i("Countdown: light_en=%d, light=%lu min, light_left=%lu sec\n",
+           status->light_countdown_en, (unsigned long)status->light_countdown, 
+           (unsigned long)status->light_countdown_left);
+    Log_i("Countdown: fan_en=%d, fan=%lu min, fan_left=%lu sec\n",
+           status->fan_countdown_en, (unsigned long)status->fan_countdown,
+           (unsigned long)status->fan_countdown_left);
     Log_i("Mode: mute=%d, anti_theft=%d, dnd=%d\n",
            status->mute, status->anti_theft, status->dnd);
 }

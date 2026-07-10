@@ -16,7 +16,7 @@
 #include "colink_wifi_driver_port.h"
 #include "colink_ble_driver_port.h"
 #include "colink_lan.h"
-#include "colink_light_control.h"
+//#include "colink_light_control.h"
 #include "colink_factory_test.h"
 #include "colink_user_config.h"
 
@@ -224,7 +224,7 @@ static bool colink_get_id_info(void)
         else
         {
 #ifdef COLINK_DEVELOP_MODE
-            strcpy(p_xcrypt->colinkChipid, COLINK_TEST_CHIPID);
+            strcpy((char *)p_xcrypt->colinkChipid, COLINK_TEST_CHIPID);
             ln_kv_set((const char *)DEVICE_COLINK_CHIPID, (void *)(p_xcrypt->colinkChipid), COLINK_CHIPID_LEN);
 #else
             uint8_t colink_chip_id[16];
@@ -247,10 +247,10 @@ static bool colink_get_id_info(void)
     {
 #ifdef COLINK_DEVELOP_MODE
         Log_i("use default key\n");
-        strcpy(p_xcrypt->colinkId, COLINK_TEST_PID);
-        strcpy(p_xcrypt->colinkApikey, COLINK_TEST_APIKEY);
-        strcpy(p_xcrypt->colinkChipid, COLINK_TEST_CHIPID);
-        strcpy(p_xcrypt->colinkModel, COLINK_TEST_MODEL);
+        strcpy((char *)p_xcrypt->colinkId, COLINK_TEST_PID);
+        strcpy((char *)p_xcrypt->colinkApikey, COLINK_TEST_APIKEY);
+        strcpy((char *)p_xcrypt->colinkChipid, COLINK_TEST_CHIPID);
+        strcpy((char *)p_xcrypt->colinkModel, COLINK_TEST_MODEL);
         p_xcrypt->colinkUiid =  COLINK_TEST_UIID;
 
         ln_kv_set((const char *)DEVICE_COLINK_ID, (void *)(p_xcrypt->colinkId), COLINK_ID_LEN);
@@ -432,7 +432,7 @@ static void colink_connect_ap(void *pDta)
         colink_ble_adv_start();
 #endif
 #if COLINK_MDNS_SUPPORT
-    get_colink_wifi_handle()->mdns_init();
+    get_colink_lan_handle()->mdns_init();
 #endif
 
     colinkProcessStart();

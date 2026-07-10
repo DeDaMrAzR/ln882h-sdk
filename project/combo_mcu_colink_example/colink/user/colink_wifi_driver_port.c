@@ -54,8 +54,6 @@ static COLINK_WIFI_DRIVER_ADAPTER s_colinkWifiDrvAdapter = {
 	.cfg_softap = ln_cfg_softap,
 	.stop = ln_wifi_stop,
 	
-	.mdns_init = ln_mdns_init,
-	
 	.ssid_buf = ln_get_sta_ssid_buf,
 	.pwd_buf = ln_get_sta_pwd_buf,
 	.bssid_buf = ln_get_sta_bssid_buf,

@@ -36,14 +36,21 @@ extern "C" {
 
 /* ========== 枚举定义 ========== */
 
+typedef enum {
+    COLINK_CMD_SRC_NET_UPD, //数据源长链接
+    COLINK_CMD_SRC_LAN, //数据源长局域网
+    COLINK_CMD_SRC_REM_CTL, //数据源遥控器
+    COLINK_CMD_SRC_BLE, //数据源ble
+} colink_cmd_source_t;
+
 /**
  * @brief 灯光模式枚举（能力位掩码）
  */
 typedef enum {
-    LIGHT_MODE_SCENE = 1,      // 情景模式
-    LIGHT_MODE_WHITE = 2,      // 白光模式
-    LIGHT_MODE_COLOR = 4,      // 彩光模式
-    LIGHT_MODE_WHITE_COLOR = 8 // 白光+彩光共存模式
+    LIGHT_CAP_SCENE       = 1,  // 情景模式
+    LIGHT_CAP_WHITE       = 2,  // 白光模式
+    LIGHT_CAP_COLOR       = 4,  // 彩光模式
+    LIGHT_CAP_WHITE_COLOR = 8   // 白光+彩光共存模式
 } light_mode_t;
 
 /**

@@ -99,8 +99,8 @@ void json_init_capabilities(void) {
     
     /* 灯光能力 */
     caps->light.l_total_control = true;
-    caps->light.model = LIGHT_MODE_WHITE; // 1|2|4=7
-    caps->light.light_relations = LIGHT_MODE_WHITE;
+    caps->light.model = LIGHT_CAP_WHITE; // 1|2|4=7
+    caps->light.light_relations = LIGHT_CAP_WHITE;
     caps->light.fade_max = 10;
     caps->light.fade_min = 0;
     caps->light.timer = true;
@@ -950,9 +950,9 @@ void json_print_capabilities(const device_capabilities_t *caps) {
     Log_i("Light:\n");
     Log_i("  lTotalControl: %s\n", caps->light.l_total_control ? "true" : "false");
     Log_i("  model: %d (", caps->light.model);
-    if (caps->light.model & LIGHT_MODE_SCENE) Log_i("SCENE ");
-    if (caps->light.model & LIGHT_MODE_WHITE) Log_i("WHITE ");
-    if (caps->light.model & LIGHT_MODE_COLOR) Log_i("COLOR ");
+    if (caps->light.model & LIGHT_CAP_SCENE) Log_i("SCENE ");
+    if (caps->light.model & LIGHT_CAP_WHITE) Log_i("WHITE ");
+    if (caps->light.model & LIGHT_CAP_COLOR) Log_i("COLOR ");
     Log_i(")\n");
     Log_i("  fade: [%d, %d] seconds\n", caps->light.fade_min, caps->light.fade_max);
     Log_i("  whiteLight: control=%s, bright=%s, tem=%s, temRange=[%d, %d]\n",
@@ -1398,7 +1398,7 @@ int colink_cmd_json_parse(char *data, uint8_t type)
 
         if (json_build_changed_attrs(changes, &g_device_sta, attrs, &attr_count) == 0) {
             Log_i("sending %d changed attrs via UART\n", attr_count);
-            colink_uart_send_set_attrs(attrs, attr_count);
+            colink_uart_send_set_attrs(attrs, attr_count, type);
         }
     }
 
@@ -1522,11 +1522,12 @@ int serial_attrs_map_to_dev_status(const serial_attribute_t *attrs, uint8_t attr
                 if (a->param_len >= 1) status->light.l_countdown_enable = (a->param[0] != 0);
                 break;
             case ATTR_LIGHT_COUNTDOWN:
+                // 串口协议单位: 分钟, JSON层单位: 秒, 需要转换
                 if (a->param_len >= 4) {
-                    status->light.l_countdown_time = ((uint32_t)a->param[0] << 24) |
-                                                      ((uint32_t)a->param[1] << 16) |
-                                                      ((uint32_t)a->param[2] << 8)  |
-                                                       (uint32_t)a->param[3];
+                    status->light.l_countdown_time = (((uint32_t)a->param[0] << 24) |
+                                                       ((uint32_t)a->param[1] << 16) |
+                                                       ((uint32_t)a->param[2] << 8)  |
+                                                        (uint32_t)a->param[3]) * 60;
                 }
                 break;
 
@@ -1550,34 +1551,77 @@ int serial_attrs_map_to_dev_status(const serial_attribute_t *attrs, uint8_t attr
                 if (a->param_len >= 1) status->fan.f_countdown_enable = (a->param[0] != 0);
                 break;
             case ATTR_FAN_COUNTDOWN:
+                // 串口协议单位: 分钟, JSON层单位: 秒, 需要转换
                 if (a->param_len >= 4) {
-                    status->fan.f_countdown_time = ((uint32_t)a->param[0] << 24) |
-                                                    ((uint32_t)a->param[1] << 16) |
-                                                    ((uint32_t)a->param[2] << 8)  |
-                                                     (uint32_t)a->param[3];
+                    status->fan.f_countdown_time = (((uint32_t)a->param[0] << 24) |
+                                                     ((uint32_t)a->param[1] << 16) |
+                                                     ((uint32_t)a->param[2] << 8)  |
+                                                      (uint32_t)a->param[3]) * 60;
                 }
                 break;
 
             /* 上电反应 */
             case ATTR_FAN_STARTUP:
+                // 规范: fStartup + fMode + fSpeed + fSwitch
                 if (a->param_len >= 1) {
                     status->f_startup = (startup_t)a->param[0];
                     if (a->param[0] == STARTUP_CUSTOM && a->param_len >= 4) {
-                        status->f_startup_custom.f_switch = (a->param[1] != 0);
-                        status->f_startup_custom.f_mode = (fan_mode_t)a->param[2];
-                        status->f_startup_custom.f_speed = a->param[3];
+                        status->f_startup_custom.f_mode  = (fan_mode_t)a->param[1];
+                        status->f_startup_custom.f_speed = a->param[2];
+                        status->f_startup_custom.f_switch = (a->param[3] != 0);
                     }
                 }
                 break;
             case ATTR_LIGHT_STARTUP:
+                // 规范: lStartup + lSwitch + lType + lcwSwitch + param1~6 (变长, 按lType不同)
+                // 简化处理: 仅解析启动策略 + 常用字段
                 if (a->param_len >= 1) {
                     status->l_startup = (startup_t)a->param[0];
-                    if (a->param[0] == STARTUP_CUSTOM && a->param_len >= 6) {
+                    if (a->param[0] == STARTUP_CUSTOM && a->param_len >= 4) {
                         status->l_startup_custom.l_switch = (a->param[1] != 0);
-                        status->l_startup_custom.l_type = (light_type_t)a->param[2];
-                        status->l_startup_custom.white_br = a->param[3];
-                        status->l_startup_custom.white_ct = a->param[4];
-                        status->l_startup_custom.color_br = a->param[5];
+                        status->l_startup_custom.l_type   = (light_type_t)a->param[2];
+                        // lcwSwitch: bit0=白光开关, bit1=彩光开关
+                        if (a->param_len >= 5) {
+                            status->l_startup_custom.lw_switch = ((a->param[3] & 0x01) != 0);
+                            status->l_startup_custom.lc_switch = ((a->param[3] & 0x02) != 0);
+                        }
+                        // 按 lType 解析 param1~6 (offset+4)
+                        if (a->param_len >= 6) {
+                            uint8_t *p = &a->param[4];  // param1~6 starts here
+                            switch (a->param[2]) {
+                                case L_TYPE_WHITE:       // 白光: param1=whiteBr, param2=ct
+                                    if (a->param_len >= 6) {
+                                        status->l_startup_custom.white_br = p[0];
+                                        status->l_startup_custom.white_ct = p[1];
+                                    }
+                                    break;
+                                case L_TYPE_COLOR:       // 彩光: param1=colorBr, param2=R, param3=G, param4=B
+                                    if (a->param_len >= 8) {
+                                        status->l_startup_custom.color_br = p[0];
+                                        status->l_startup_custom.color.r = p[1];
+                                        status->l_startup_custom.color.g = p[2];
+                                        status->l_startup_custom.color.b = p[3];
+                                    }
+                                    break;
+                                case L_TYPE_WHITE_COLOR: // 白光+彩光: param1=whiteBr, param2=ct, param3=colorBr, param4=R, param5=G, param6=B
+                                    if (a->param_len >= 10) {
+                                        status->l_startup_custom.white_br = p[0];
+                                        status->l_startup_custom.white_ct = p[1];
+                                        status->l_startup_custom.color_br = p[2];
+                                        status->l_startup_custom.color.r = p[3];
+                                        status->l_startup_custom.color.g = p[4];
+                                        status->l_startup_custom.color.b = p[5];
+                                    }
+                                    break;
+                                case L_TYPE_SCENE:       // 情景: param1=sceneType
+                                    if (a->param_len >= 5) {
+                                        status->l_startup_custom.white_br = p[0];  // sceneType暂存
+                                    }
+                                    break;
+                                default:
+                                    break;
+                            }
+                        }
                     }
                 }
                 break;

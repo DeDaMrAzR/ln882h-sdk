@@ -65,11 +65,11 @@ int bridge_json_status_to_serial_status(const device_status_t *json_status,
     serial_status->anti_theft = json_status->anti_theft ? 1 : 0;
     serial_status->dnd = json_status->dnd ? 1 : 0;
     
-    /* 倒计时转换（分钟转秒） */
+    /* 倒计时转换（JSON层 select字段单位为分钟，串口层也是分钟） */
     serial_status->light_countdown_en = json_status->light.l_countdown_enable ? 1 : 0;
-    serial_status->light_countdown = json_status->light.l_countdown_select * 60;
+    serial_status->light_countdown = json_status->light.l_countdown_select;
     serial_status->fan_countdown_en = json_status->fan.f_countdown_enable ? 1 : 0;
-    serial_status->fan_countdown = json_status->fan.f_countdown_select * 60;
+    serial_status->fan_countdown = json_status->fan.f_countdown_select;
     
     return 0;
 }
@@ -121,11 +121,13 @@ int bridge_serial_status_to_json_status(const serial_device_status_t *serial_sta
     json_status->anti_theft = serial_status->anti_theft > 0;
     json_status->dnd = serial_status->dnd > 0;
     
-    /* 倒计时转换（秒转分钟） */
+    /* 倒计时转换（串口单位:分钟, JSON层: time=秒, select=分钟） */
     json_status->light.l_countdown_enable = serial_status->light_countdown_en > 0;
-    json_status->light.l_countdown_select = serial_status->light_countdown / 60;
+    json_status->light.l_countdown_time = serial_status->light_countdown * 60;
+    json_status->light.l_countdown_select = serial_status->light_countdown;
     json_status->fan.f_countdown_enable = serial_status->fan_countdown_en > 0;
-    json_status->fan.f_countdown_select = serial_status->fan_countdown / 60;
+    json_status->fan.f_countdown_time = serial_status->fan_countdown * 60;
+    json_status->fan.f_countdown_select = serial_status->fan_countdown;
     
     return 0;
 }
@@ -538,6 +540,54 @@ int bridge_serial_attrs_to_status(const serial_attribute_t *attrs,
             case ATTR_DND:
                 if (attr->param_len > 0) {
                     serial_status->dnd = attr->param[0];
+                }
+                break;
+
+            case ATTR_LIGHT_COUNTDOWN_EN:
+                if (attr->param_len > 0) {
+                    serial_status->light_countdown_en = attr->param[0];
+                }
+                break;
+
+            case ATTR_LIGHT_COUNTDOWN:
+                if (attr->param_len >= 4) {
+                    serial_status->light_countdown = ((uint32_t)attr->param[0] << 24) |
+                                                      ((uint32_t)attr->param[1] << 16) |
+                                                      ((uint32_t)attr->param[2] << 8)  |
+                                                       (uint32_t)attr->param[3];
+                }
+                break;
+
+            case ATTR_LIGHT_COUNTDOWN_LEFT:
+                if (attr->param_len >= 4) {
+                    serial_status->light_countdown_left = ((uint32_t)attr->param[0] << 24) |
+                                                           ((uint32_t)attr->param[1] << 16) |
+                                                           ((uint32_t)attr->param[2] << 8)  |
+                                                            (uint32_t)attr->param[3];
+                }
+                break;
+
+            case ATTR_FAN_COUNTDOWN_EN:
+                if (attr->param_len > 0) {
+                    serial_status->fan_countdown_en = attr->param[0];
+                }
+                break;
+
+            case ATTR_FAN_COUNTDOWN:
+                if (attr->param_len >= 4) {
+                    serial_status->fan_countdown = ((uint32_t)attr->param[0] << 24) |
+                                                    ((uint32_t)attr->param[1] << 16) |
+                                                    ((uint32_t)attr->param[2] << 8)  |
+                                                     (uint32_t)attr->param[3];
+                }
+                break;
+
+            case ATTR_FAN_COUNTDOWN_LEFT:
+                if (attr->param_len >= 4) {
+                    serial_status->fan_countdown_left = ((uint32_t)attr->param[0] << 24) |
+                                                         ((uint32_t)attr->param[1] << 16) |
+                                                         ((uint32_t)attr->param[2] << 8)  |
+                                                          (uint32_t)attr->param[3];
                 }
                 break;
                 

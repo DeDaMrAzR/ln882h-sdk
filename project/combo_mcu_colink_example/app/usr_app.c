@@ -84,7 +84,7 @@ static void usr_app_task_entry(void *params)
     json_init_capabilities();
 
     /* 初始化串口驱动 (UART1, 9600, 先释放 AT 模块占用，与 colink_uart_proto 绑定) */
-    //colink_uart_driver_init(NULL);
+    colink_uart_driver_init(NULL);
 
     /* 注册 MCU→Cloud 上报回调：MCU 通过 IND_REQ 上报的属性变更自动同步到云端 */
     colink_uart_set_cloud_report_cb(colink_uart_attrs_to_cloud);
@@ -125,6 +125,8 @@ static void temp_cal_app_task_entry(void *params)
         wifi_do_temp_cal_period(adc_val);
 
         curr_adc = (adc_val & 0xFFF);
+        LOG(LOG_LVL_INFO, "Total:%d; Free:%ld;\r\n", 
+                            OS_HeapSizeGet(), OS_GetFreeHeapSize());
 
         cnt++;
         if ((cnt % 60) == 0) {

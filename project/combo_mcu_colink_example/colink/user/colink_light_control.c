@@ -11,7 +11,7 @@
 #include "colink_light_control.h"
 #include "colink_network.h"
 #include "colink_profile.h"
-#include "colink_json_parse.h"
+#include "colink_net_proto.h"
 #include "colink_lan.h"
 #include "colink_user_config.h"
 //#include "json/cJSON.h"
@@ -279,7 +279,7 @@ static int colink_light_update(void)
         colink_cmd_json_packet("switch", &light_data);
         if(light_data){
             colinkSendUpdate(light_data);
-            ln_mdns_update(light_data, strlen(light_data));
+            get_colink_lan_handle()->mdns_update(light_data, strlen(light_data));
             OS_Free(light_data);
         }
     }

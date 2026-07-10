@@ -1,7 +1,7 @@
 #include "colink_ble_driver_port.h"
 #include "colink_wifi_driver_port.h"
 #include "colink_light_control.h"
-#include "colink_json_parse.h"
+#include "colink_net_proto.h"
 
 #include "usr_app.h"
 #include "ble_port.h"
@@ -489,16 +489,16 @@ static void colink_ble_server_info_response(uint8_t *pDta, uint16_t len)
 static void colink_ble_ctrl_response(uint8_t *pDta, uint16_t len)
 {
     COLINK_BLE_DRIVER_ADAPTER* p = get_colink_ble_handle();
-    char *dst_code = NULL;
+    uint8_t *dst_code = NULL;
     LN_COLINK_MALLOC(dst_code, 1024, 0);
     Log_d("%p", pDta);
-    p->pXcrypt->decrypt(pDta, p->pXcrypt->iv, p->pXcrypt->pKeyMd5, dst_code);
+    p->pXcrypt->decrypt(pDta, (uint8_t *)p->pXcrypt->iv, p->pXcrypt->pKeyMd5, dst_code);
 
-    //colink_cmd_json_parse(dst_code, COLINK_APP_CMD_BLE);
+    //colink_cmd_json_parse(dst_code, COLINK_CMD_SRC_BLE);
 
     memset(dst_code, 0, 1024);
 
-    p->pXcrypt->encrypt(pDta, p->pXcrypt->iv, p->pXcrypt->pKeyMd5, dst_code);
+    p->pXcrypt->encrypt(pDta, (uint8_t *)p->pXcrypt->iv, p->pXcrypt->pKeyMd5, dst_code);
     LN_COLINK_FREE(dst_code);
 
 }

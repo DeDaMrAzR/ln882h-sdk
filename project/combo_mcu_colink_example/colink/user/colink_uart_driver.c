@@ -269,7 +269,7 @@ int colink_uart_send_data(const uint8_t *data, uint16_t len)
 
     int ret = serial_write(&g_uart_serial, data, len);
 
-#if 0  /* 调试日志 */
+#if 1  /* 调试日志 */
     Log_i("[UART] TX %d bytes: ", ret);
     for (int i = 0; i < ret; i++) {
         Log_i("%02X ", data[i]);
@@ -429,7 +429,7 @@ void colink_uart_handle_frame(serial_frame_t *frame)
 
     switch (frame->opcode) {
         case OPCODE_SET_REQ:
-            /* WIFI -> MCU: 写属性或执行动作 (从 MCU 收到的可能是 MCU 主动发来的 SET_REQ) */
+            /* WIFI -> MCU: 写属性或执行动作 */
             Log_i("[UART] RX SET_REQ, tseq=%d, attrs=%d\n", 
                    frame->tseq, frame->attr_count);
 
@@ -441,6 +441,25 @@ void colink_uart_handle_frame(serial_frame_t *frame)
                 serial_frame_t rsp_frame;
                 if (serial_create_set_rsp(&rsp_frame, frame->tseq, ERR_SUCCESS) == 0) {
                     colink_uart_send_frame(&rsp_frame);
+                }
+            }
+
+            /* 数据源判断: cloud源(0x00)不上报，remote(0x01)/LAN(0x02)需上报 */
+            /* 提取数据源属性值，默认为cloud(不上报) */
+            {
+                uint8_t data_source = DATA_SRC_LONG_CONN;  // 默认cloud，不触发上报
+                for (uint8_t i = 0; i < frame->attr_count; i++) {
+                    if (frame->attrs[i].attr_id == ATTR_DATA_SOURCE && 
+                        frame->attrs[i].param_len >= 1) {
+                        data_source = frame->attrs[i].param[0];
+                        break;
+                    }
+                }
+
+                /* 仅当数据源为遥控器或局域网时，才同步变更到云端 */
+                if (g_cloud_report_cb && data_source != DATA_SRC_LONG_CONN) {
+                    Log_i("[UART] SET_REQ from source=%d, syncing to cloud\n", data_source);
+                    g_cloud_report_cb(frame->attrs, frame->attr_count);
                 }
             }
             break;
@@ -486,22 +505,45 @@ void colink_uart_handle_frame(serial_frame_t *frame)
 
 /**
  * @brief 发送 SET_REQ 帧（带属性列表）
+ *
+ * 当 type > ATTR_LIGHT_TOTAL_SW 时，说明下发的是灯/风扇控制类属性，
+ * 需在协议帧中附带 ATTR_DATA_SOURCE 以告知 MCU 数据来源。
  */
-int colink_uart_send_set_attrs(const serial_attribute_t *attrs, uint8_t attr_count)
+int colink_uart_send_set_attrs(const serial_attribute_t *attrs, uint8_t attr_count, uint8_t type)
 {
     if (!g_uart_inited || attrs == NULL || attr_count == 0) {
         return -1;
     }
 
+    /* 构建属性列表，可能需要追加 ATTR_DATA_SOURCE */
+    const serial_attribute_t *attrs_to_send = attrs;
+    uint8_t send_count = attr_count;
+    serial_attribute_t ext_attrs[SERIAL_MAX_ATTRIBUTES + 1];  /* +1 为 DATA_SOURCE 预留 */
+
+    if (type > ATTR_LIGHT_TOTAL_SW) {
+        /* 灯/风扇控制类属性，需附带数据源 */
+        if (attr_count < SERIAL_MAX_ATTRIBUTES) {
+            memcpy(ext_attrs, attrs, attr_count * sizeof(serial_attribute_t));
+            ext_attrs[attr_count].attr_id   = ATTR_DATA_SOURCE;
+            ext_attrs[attr_count].param_len = 1;
+            ext_attrs[attr_count].param[0]  = type;
+            attrs_to_send = ext_attrs;
+            send_count = attr_count + 1;
+            Log_i("[UART] appending ATTR_DATA_SOURCE=0x%02X\n", type);
+        } else {
+            Log_i("[UART] attr_count(%d) >= MAX, cannot append data_source\n", attr_count);
+        }
+    }
+
     serial_frame_t frame;
     uint8_t tseq = get_next_tseq();
 
-    if (serial_create_set_req(&frame, tseq, attrs, attr_count) != 0) {
+    if (serial_create_set_req(&frame, tseq, attrs_to_send, send_count) != 0) {
         Log_i("[UART] create SET_REQ failed\n");
         return -1;
     }
 
-    Log_i("[UART] send SET_REQ, tseq=%d, attrs=%d\n", tseq, attr_count);
+    Log_i("[UART] send SET_REQ, tseq=%d, attrs=%d\n", tseq, send_count);
     return colink_uart_send_frame(&frame);
 }
 
