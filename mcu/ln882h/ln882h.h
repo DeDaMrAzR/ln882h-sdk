@@ -164,10 +164,10 @@ typedef enum IRQn
  * LN882H_SDK_MAJOR_V:    0-255
  * LN882H_SDK_MINOR_V:    0-255
  */
-#define LN882H_SDK_MAJOR_V        1
-#define LN882H_SDK_MINOR_V        8
+#define LN882H_SDK_MAJOR_V        2
+#define LN882H_SDK_MINOR_V        1
 
-#define LN882H_SDK_RC_V           255/* 0: development, 255: release, 1-254: release candidates */
+#define LN882H_SDK_RC_V           2/* 0: development, 255: release, 1-254: release candidates */
 
 #define LN882H_SDK_RC_RELEASE     255
 #define LN882H_SDK_RC_DEVELOPMENT 0

@@ -41,6 +41,11 @@ typedef struct
 
 const wlib_wifi_data_rate_t *wlib_data_rate_info_get(void);
 
+void  wlib_get_xtal_cap_table(uint8_t *tab, uint16_t tab_size);
+void  wlib_get_tx_scal_table(uint8_t *tab, uint16_t tab_size);
+void  wlib_update_rf_temp_cfg_hook(uint8_t temp_sect);
+void  wlib_rf_init_hook(void);
+
 /* hardware for MAC Interrupt */
 void    wlib_mac_isr_enable(void);
 void    wlib_mac_isr_disable(void);
@@ -64,6 +69,7 @@ int     wlib_str2bytes(uint8_t *bytes, const char *str);
 int     wlib_is_valid_mac_str(const char* mac_str);
 int     wlib_is_valid_mac(const char *mac);
 int     wlib_mac_str2hex(const uint8_t *str, uint8_t *hex);
+void    wlib_get_1f_20_cfg(uint8_t *val_1f, uint8_t *val_20);
 
 /* hmac-sha1 psk */
 void wlib_hmac_sha1(uint8_t  * k,    /* secret key */
@@ -116,7 +122,7 @@ void wlib_aes_encrypt(void *ctx, const uint8_t *ptext, uint8_t *ctext);
 void wlib_aes_decrypt(void *ctx, const uint8_t *ctext, uint8_t *ptext);
 
 /* tx power external compensation */
-void   wlib_get_tx_power_ext_comp_val(int8_t *bgn_pwr, int8_t *b_pwr, int8_t *gn_pwr);
+void wlib_get_tx_power_ext_comp_val(int8_t *bgn_pwr, int8_t *b_pwr, int8_t *gn_pwr, int8_t *b_lmh, int8_t *gn_lmh);
 
 /* heap memory manager */
 void  *wlib_malloc(uint32_t size);

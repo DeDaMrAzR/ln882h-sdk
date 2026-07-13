@@ -233,30 +233,41 @@ void wlib_aes_decrypt(void *ctx, const uint8_t *ctext, uint8_t *ptext)
 }
 
 /* tx power external compensation */
-void wlib_get_tx_power_ext_comp_val(int8_t *bgn_pwr, int8_t *b_pwr, int8_t *gn_pwr)
+void wlib_get_tx_power_ext_comp_val(int8_t *bgn_pwr, int8_t *b_pwr, int8_t *gn_pwr, int8_t *b_lmh, int8_t *gn_lmh)
 {
-    uint8_t rd_val1 = 0, rd_val2 = 0, rd_val3 = 0;
-    if (!bgn_pwr || !b_pwr || !gn_pwr) {
+    uint8_t ate_result = 0, rd_val1 = 0, rd_val2 = 0, rd_val3 = 0;
+    uint8_t rd_b[4] = {0}, rd_gn[4] = {0};
+    if (!bgn_pwr || !b_pwr || !gn_pwr || !b_lmh || !gn_lmh) {
         return;
     }
 
-    if (NVDS_ERR_OK != ln_nvds_get_ate_result(&rd_val1)) {
-        return;
+    if (NVDS_ERR_OK != ln_nvds_get_ate_result(&ate_result)) {
+        goto __exit;
     } else {
-        if (rd_val1 != NV9_ATE_RESULT_OK) {
-           return; 
+        if (ate_result != NV9_ATE_RESULT_OK) {
+            goto __exit;
         }
     }
 
     if (NVDS_ERR_OK != ln_nvds_get_tx_power_comp(&rd_val1)) {
-        return;
+        goto __exit;
     }
     if (NVDS_ERR_OK != ln_nvds_get_tx_power_b_comp(&rd_val2)) {
-        return;
+        goto __exit;
     }
     if (NVDS_ERR_OK != ln_nvds_get_tx_power_gn_comp(&rd_val3)) {
-        return;
+        goto __exit;
     }
+
+    if (NVDS_ERR_OK != ln_nvds_get_tx_power_b_low_mid_hi_comp(&rd_b[0], &rd_b[1], &rd_b[2], &rd_b[3])) {
+        goto __exit;
+    }
+    if (NVDS_ERR_OK != ln_nvds_get_tx_power_gn_low_mid_hi_comp(&rd_gn[0], &rd_gn[1], &rd_gn[2], &rd_gn[3])) {
+        goto __exit;
+    }
+
+    memcpy(b_lmh, rd_b, 4);
+    memcpy(gn_lmh, rd_gn, 4);
 
     if (rd_val1 == 0xFF) {
         rd_val1 = 0;
@@ -268,6 +279,7 @@ void wlib_get_tx_power_ext_comp_val(int8_t *bgn_pwr, int8_t *b_pwr, int8_t *gn_p
         rd_val3 = 0;
     }
 
+__exit:
     *bgn_pwr = (int8_t)rd_val1;
     *b_pwr   = (int8_t)rd_val2;
     *gn_pwr  = (int8_t)rd_val3;
@@ -477,10 +489,10 @@ wlib_thread_t wlib_os_thread_creat(const char *name, void *entry, void *arg)
     }
 
     if (strstr(name, "mac")) {
-        priority = OS_PRIORITY_REAL_TIME;
+        priority = WIFI_MAC_TASK_PRIORITY;
         stksize  = WIFI_MAC_TASK_STACK_SIZE;
     } else if (strstr(name, "cfg")) {
-        priority = OS_PRIORITY_NORMAL;
+        priority = WIFI_CFG_TASK_PRIORITY;
         stksize  = WIFI_CFG_TASK_STACK_SIZE;
     } else {
         return NULL;
@@ -705,3 +717,198 @@ const wlib_wifi_data_rate_t *wlib_data_rate_info_get(void)
 {
     return (const wlib_wifi_data_rate_t *)(&g_wlib_wifi_dr);
 }
+
+void wlib_get_1f_20_cfg(uint8_t *val_1f, uint8_t *val_20)
+{
+    *val_1f = 0x4C;  //1f=>11A=>GN [default value]
+    *val_20 = 0x3C;  //20=>11B=>B  [default value]
+}
+
+void wlib_get_xtal_cap_table(uint8_t *tab, uint16_t tab_size)
+{
+    if (tab == NULL) { return; }
+
+    const static int16_t _xtal_cap_table[8][3] = {
+        #define TEMP_MIN_ADC_VAL (0)     //600=-30C
+        #define TEMP_n10_ADC_VAL (680)   //vtrim1=680;vtrim2=660;
+        #define TEMP_10_ADC_VAL  (735)   //vtrim1=735;vtrim2=715;
+        #define TEMP_40_ADC_VAL  (810)   //vtrim1=810;vtrim2=790;
+        #define TEMP_80_ADC_VAL  (910)   //vtrim1=910;vtrim2=890;
+        #define TEMP_100_ADC_VAL (960)   //100,cap=56,73,90,110;
+        #define TEMP_110_ADC_VAL (1000)  //vtrim1=1000;vtrim2=990; 
+        #define TEMP_120_ADC_VAL (1020)  //vtrim1=1020;vtrim2=1010;
+        #define TEMP_MAX_ADC_VAL (2048)  //1000=120C
+
+        /* XTAL_105C hardware xtal both sides 4.7pF cap */
+        {TEMP_MIN_ADC_VAL,  TEMP_n10_ADC_VAL,   40, },  /* MIN ~ n10 */
+        {TEMP_n10_ADC_VAL,  TEMP_10_ADC_VAL,    35, },  /* n10 ~ 10  */
+        {TEMP_10_ADC_VAL,   TEMP_40_ADC_VAL,    35, },  /* 10  ~ 40  */
+        {TEMP_40_ADC_VAL,   TEMP_80_ADC_VAL,    35, },  /* 40  ~ 80  */
+        {TEMP_80_ADC_VAL,   TEMP_100_ADC_VAL,   50, },  /* 80  ~ 100 */
+        {TEMP_100_ADC_VAL,  TEMP_110_ADC_VAL,   70, },  /* 100 ~ 110 */
+        {TEMP_110_ADC_VAL,  TEMP_120_ADC_VAL,   70, },  /* 110 ~ 120 */
+        {TEMP_120_ADC_VAL,  TEMP_MAX_ADC_VAL,   70, }   /* 120 ~ MAX */
+    };
+
+    memcpy(tab, _xtal_cap_table, tab_size);
+}
+
+
+#if defined(__CONFIG_COZFLIFE_WH_PLUG) && defined(__CONFIG_COZFLIFE_WH_PLUG)
+  #define RF0_REG53_VAL  0x06B2
+  #define RF0_REG54_VAL  0x06B2
+#else
+  #define RF0_REG53_VAL  0x0732
+  #define RF0_REG54_VAL  0x0732
+#endif
+
+void wlib_get_tx_scal_table(uint8_t *tab, uint16_t tab_size)
+{
+    if (tab == NULL) { return; }
+
+#if defined(__CONFIG_COZFLIFE_WH_PLUG) && defined(__CONFIG_COZFLIFE_WH_PLUG)
+    const static uint8_t _table[3][20] = {
+        {/* RSSI < LOW_RSSI_LEVEL */
+            16, 16, 8, 8, 8, 8, 8, 0,/* 11n */
+            16, 16, 8, 8, 8, 8, 8, 0,/* 11g */
+            24, 16, 8, 8,            /* tuya long range*/
+        },
+        
+        {/* EVM-test / normal(RSSI >= LOW_RSSI_LEVEL || RSSI <= BIG_RSSI_LEVEL) */
+            16, 16, 8, 8, 8, 8, 8, 0,/* 11n */
+            16, 16, 8, 8, 8, 8, 8, 0,/* 11g */
+            12, 8, 4, 0,              /* FCC_EMC2 */
+        },
+        
+        {/* RSSI > BIG_RSSI_LEVEL */
+            8, 8, 8, 0, 0, 0, 0, 0,/* 11n */
+            8, 0, 0, 8, 8, 8, 8, 0,/* 11g */
+            0, 0, 0, 0,            /* FCC_EMC2 */
+        },
+    };
+#else
+    const static uint8_t _table[3][20] = {
+        {/* RSSI < LOW_RSSI_LEVEL */
+            32, 24, 24, 16, 16, 8, 8, 0,/* 11n */
+            32, 24, 24, 16, 16, 8, 8, 0,/* 11g */
+            28, 20, 20, 20,             /* tuya long range*/
+        },
+        
+        {/* EVM-test / normal(RSSI >= LOW_RSSI_LEVEL || RSSI <= BIG_RSSI_LEVEL) */
+            32, 24, 24, 16, 16, 8, 8, 0,/* 11n */
+            32, 24, 24, 16, 16, 8, 8, 0,/* 11g */
+            8, 0, 0, 0,                 /* FCC_EMC2 */
+        },
+        
+        {/* RSSI > BIG_RSSI_LEVEL */
+            8, 8, 8, 0, 0, 0, 0, 0,/* 11n */
+            8, 0, 0, 8, 8, 8, 8, 0,/* 11g */
+            0, 0, 0, 0,            /* FCC_EMC2 */
+        },
+    };
+#endif
+
+    memcpy(tab, _table, tab_size);
+}
+
+static void _rf_wr_ln882x(uint8_t id, uint8_t addr, uint16_t data) {
+    *(volatile uint32_t *)(((id == 0) ? 0x40012000 : 0x40012400) + 4*addr) = data;
+}
+static uint16_t _rf_rd_ln882x(uint8_t id, uint8_t addr) {
+    return *(volatile uint32_t *)(((id == 0) ? 0x40012000 : 0x40012400) + 4*addr);
+}
+static void _cpu_lna_tune_set(uint8_t val) {
+    uint16_t temp_val = _rf_rd_ln882x(0, 0x06);
+    temp_val &= ~(0x07 << 12); /* bit12~14 */
+    temp_val |= ((val & 0x07) << 12);
+    _rf_wr_ln882x(0, 0x06, temp_val);
+}
+
+void wlib_update_rf_temp_cfg_hook(uint8_t temp_sect)
+{
+    if ((temp_sect == 0)||(temp_sect == 1)) {
+        wlib_awo_set_r_vtrim(3);//V0228=3;
+        _rf_wr_ln882x(0, 0x44, 0x0004);
+        _rf_wr_ln882x(0, 0x46, 0x0003);
+        _rf_wr_ln882x(0, 0x4A, 0x0C2A);
+        _rf_wr_ln882x(0, 0x4C, 0x0032);
+        _rf_wr_ln882x(0, 0x52, 0x06Be);
+        _rf_wr_ln882x(0, 0x53, 0x05F4); //V0228=05F4;
+        _rf_wr_ln882x(0, 0x54, 0x05F4); //V0228=05F4;
+        _rf_wr_ln882x(0, 0x56, 0x7E83);
+        _rf_wr_ln882x(0, 0x57, 0x7E00);
+        _rf_wr_ln882x(0, 0x7F, 0x80EF);// 812f
+        _cpu_lna_tune_set(5); // 4 -> 5
+        _rf_wr_ln882x(0, 0x2C, 0x0002);//PA ICTRL 5uA
+        wlib_xtal40m_vol_set(1); //xtal voltage
+        wlib_r_xtal40m_ibsel(3); //XTAL IBSEL
+    } else if(temp_sect == 2) {
+        wlib_awo_set_r_vtrim(1);
+        _rf_wr_ln882x(0, 0x44, 0x0004);
+        _rf_wr_ln882x(0, 0x46, 0x0003);
+        _rf_wr_ln882x(0, 0x4A, 0x0C2A);
+        _rf_wr_ln882x(0, 0x4C, 0x0032);
+        _rf_wr_ln882x(0, 0x52, 0x06B2); //LP=6b2;FCC=732;
+        _rf_wr_ln882x(0, 0x53, RF0_REG53_VAL); //LP=6b2;FCC=732;
+        _rf_wr_ln882x(0, 0x54, RF0_REG54_VAL); //LP=6b2;FCC=732;
+        _rf_wr_ln882x(0, 0x56, 0x7E83);
+        _rf_wr_ln882x(0, 0x57, 0x7E00);
+        _rf_wr_ln882x(0, 0x7F, 0x80EF); //
+        _cpu_lna_tune_set(4);
+        _rf_wr_ln882x(0, 0x2C, 0x0004);//PA ICTRL 12uA
+        wlib_xtal40m_vol_set(3); //xtal voltage
+        wlib_r_xtal40m_ibsel(3); //XTAL IBSEL
+    } else if((temp_sect == 3)||(temp_sect == 4)) {
+        wlib_awo_set_r_vtrim(1);
+        _rf_wr_ln882x(0, 0x44, 0x0005);
+        _rf_wr_ln882x(0, 0x46, 0x0003);
+        _rf_wr_ln882x(0, 0x4A, 0x0C2A);
+        _rf_wr_ln882x(0, 0x4C, 0x0032);
+        _rf_wr_ln882x(0, 0x52, 0x06B2); //LP=6b2;FCC=732;
+        _rf_wr_ln882x(0, 0x53, RF0_REG53_VAL); //LP=6b2;FCC=732;
+        _rf_wr_ln882x(0, 0x54, RF0_REG54_VAL); //LP=6b2;FCC=732;
+        _rf_wr_ln882x(0, 0x56, 0x7E83); 
+        _rf_wr_ln882x(0, 0x57, 0x7E08);
+        _rf_wr_ln882x(0, 0x7F, 0x80EF); //
+        _cpu_lna_tune_set(5);
+        _rf_wr_ln882x(0, 0x2C, 0x0004);//PA ICTRL 12uA
+        wlib_xtal40m_vol_set(4); //xtal voltage
+        wlib_r_xtal40m_ibsel(3); //XTAL IBSEL
+    } else if ((temp_sect == 5) || (temp_sect == 6) || (temp_sect == 7)) {
+        wlib_awo_set_r_vtrim(1);
+        _rf_wr_ln882x(0, 0x44, 0x0006);
+        _rf_wr_ln882x(0, 0x46, 0x0003);
+        _rf_wr_ln882x(0, 0x4A, 0x0C2A);
+        _rf_wr_ln882x(0, 0x4C, 0x0032); // optimize bw of LPF
+        _rf_wr_ln882x(0, 0x52, 0x06B2); //LP=6b2;FCC=732;
+        _rf_wr_ln882x(0, 0x53, 0x06B2); 
+        _rf_wr_ln882x(0, 0x54, 0x06B2);
+        _rf_wr_ln882x(0, 0x56, 0x7E84);//2Mbps
+        _rf_wr_ln882x(0, 0x57, 0x7E08);
+        _rf_wr_ln882x(0, 0x7F, 0x80EF); //
+        _cpu_lna_tune_set(7);
+        _rf_wr_ln882x(0, 0x2C, 0x0004);//PA ICTRL 10uA
+        wlib_xtal40m_vol_set(7); //xtal voltage
+        wlib_r_xtal40m_ibsel(3); //XTAL IBSEL
+    }
+    
+    if((temp_sect == 0)||(temp_sect == 1)) {
+        _rf_wr_ln882x(0, 0x45, 0x7fa4);
+    } else {
+        _rf_wr_ln882x(0, 0x45, 0x7f96);
+    }
+    
+    if (temp_sect == 0){
+        _rf_wr_ln882x(0, 0x80, 0x38C2);// pa_ibase
+    } else {
+        _rf_wr_ln882x(0, 0x80, 0x18C2);// pa_ibase
+    }
+}
+
+void wlib_rf_init_hook(void)
+{
+    _rf_wr_ln882x(0, 0x52, 0x06B2); // //LP=6B2,FCC=732;pa 11b.//0x0018 CLASSC=0763; CLASSAB=0036;
+    _rf_wr_ln882x(0, 0x53, RF0_REG53_VAL); // //LP=6B2,FCC=732;PA 11G.//0x0030
+    _rf_wr_ln882x(0, 0x54, RF0_REG54_VAL); // //LP=6B2,FCC=732;PA 11N.//0x0030
+}
+
