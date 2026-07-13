@@ -292,11 +292,24 @@ static void colink_plug_ctl_task_entry(void *params)
                     if(key_idx) {
                         uint8_t ch = key_idx-1;
                         int ret = colink_plug_mutex_get_idx(ch);
-                        for(int i=0;i<p_plug_drv->max_outlet;i++) {
-                            if(i == ch)
-                                p_plug_drv->plug_old_sta[i] = !p_plug_drv->plug_old_sta[i];
+                        if(ch >= p_plug_drv->max_outlet)
+                            break;
+                        switch(op)
+                        {
+                            case COLINK_PLUG_OPR_OFF:
+                                    p_plug_drv->plug_old_sta[ch] = 0;
+                                break;
+                            case COLINK_PLUG_OPR_ON:
+                                    p_plug_drv->plug_old_sta[ch] = 1;
+                                break;
+                            case COLINK_PLUG_OPR_TOGGLE:
+                                p_plug_drv->plug_old_sta[ch] = !p_plug_drv->plug_old_sta[ch];
+                                break;
+                            default:
+                                break;
                         }
-                        if(ret >= 0) {
+                        //当打开继电器，且有互锁功能的时候，关闭其他通道
+                        if(ret >= 0 && p_plug_drv->plug_old_sta[ch]) {
                             for(int j=0;j<p_plug_drv->lock[ret].num;j++) {
                                 if(ch != p_plug_drv->lock[ret].ch[j])
                                     p_plug_drv->plug_old_sta[p_plug_drv->lock[ret].ch[j]] = 0;

@@ -51,6 +51,7 @@ typedef struct  {
     uint8_t switch_count;
     uint8_t active_level;
     uint8_t hold_tmr_count;
+    uint8_t debounce;
 } mcu_switch_sta_t;
 
 typedef struct  {

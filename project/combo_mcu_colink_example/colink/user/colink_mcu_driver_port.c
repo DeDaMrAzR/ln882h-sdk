@@ -178,6 +178,12 @@ static void ln_scan_key_switch_check(void)
     for(uint8_t i=0;i<usr_cfg->switch_num;i++) {
         key_state = hal_gpio_pin_read(usr_cfg->sw[i].port, usr_cfg->sw[i].pin); /**< Get the level of the button*/
         if(mcu_drv->switch_sta[i].state != key_state) {
+            if((mcu_drv->switch_sta[i].debounce) <= KEY_DEBOUNCE_TIMER) {
+                mcu_drv->switch_sta[i].debounce++;
+                continue;
+            } else {
+                mcu_drv->switch_sta[i].debounce = 0;
+            }
             usrPlugCtlEvt evt;
             evt.ch = i+1;
             if(key_state == mcu_drv->switch_sta[i].active_level)
@@ -195,6 +201,7 @@ static void ln_scan_key_switch_check(void)
                 Log_i("factory reset");
                 get_colink_mcu_handle()->reset_factory();
             }
+            Log_i("key_state %d, op %d",key_state, evt.op);
             Log_i("idx %d,sta %d,switch %d,hold%d",i, mcu_drv->switch_sta[i].state, mcu_drv->switch_sta[i].switch_count, mcu_drv->switch_sta[i].hold_tmr_count);
         } else {
             //检查是否有多次电平翻转
@@ -213,7 +220,7 @@ static void ln_scan_key_switch_check(void)
                     mcu_drv->switch_sta[i].switch_count = 0;
                     mcu_drv->switch_sta[i].hold_tmr_count = 0;
                 }
-                Log_i("2 sta %d,switch %d,hold%d", mcu_drv->switch_sta[i].state, mcu_drv->switch_sta[i].switch_count, mcu_drv->switch_sta[i].hold_tmr_count);
+                Log_i("sta %d,count %d,hold%d", mcu_drv->switch_sta[i].state, mcu_drv->switch_sta[i].switch_count, mcu_drv->switch_sta[i].hold_tmr_count);
             }
         }
     }
@@ -708,6 +715,7 @@ static void ln_mcu_key_gpio_init(void)
             gpio_init.pin   = usr_cfg->sw[i].pin;
             hal_gpio_init(usr_cfg->sw[i].port, &gpio_init);
 
+            OS_MsDelay(10);
             if(COLINK_KEY_TYPE_BTN == usr_cfg->btn_type) {
                 p_mcu_drv->button_sta[i].active_level = usr_cfg->sw_act_lvl;
                 p_mcu_drv->button_sta[i].state = !p_mcu_drv->button_sta[i].active_level;
@@ -716,7 +724,7 @@ static void ln_mcu_key_gpio_init(void)
             //保证上电翘板处于开状态时，能打开继电器
             if(COLINK_KEY_TYPE_SW == usr_cfg->btn_type) {
                 p_mcu_drv->switch_sta[i].active_level = usr_cfg->sw_act_lvl;
-                p_mcu_drv->switch_sta[i].state = !p_mcu_drv->switch_sta[i].active_level;
+                p_mcu_drv->switch_sta[i].state = hal_gpio_pin_read(usr_cfg->sw[i].port, usr_cfg->sw[i].pin);//!p_mcu_drv->switch_sta[i].active_level;
             }
         }
     }

@@ -72,7 +72,7 @@ static void colink_remote_plug_set(uint8_t op, uint8_t ch)
 {
 #if 1
     remote_ctl_evt_t evt;
-    if(0xff != ch)
+    if(0xff == ch)
         evt.ch = 0;
     else
         evt.ch = ch;
