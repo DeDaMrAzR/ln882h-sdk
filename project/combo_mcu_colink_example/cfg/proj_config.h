@@ -5,7 +5,7 @@
 #define ENABLE                                  (1)
 
 
-#define __CONFIG_COZFLIFE_WH_PLUG   1  /* 如果是WH插座 通断器 需要 优化电流，WH底板电源比较差 */
+#define __CONFIG_COZFLIFE_WH_PLUG   1
 
 #define __CONFIG_OS_KERNEL
 #define __CFG_OS_TICKLESS_EN                    (0) //(LN882H)ble project not support,set 0
