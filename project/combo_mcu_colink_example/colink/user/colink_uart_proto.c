@@ -70,8 +70,9 @@ int serial_build_frame(serial_frame_t *frame) {
         return -1;
     }
     
-    // 计算帧长度
-    uint8_t len = 1 + 1 + 1 + frame->attr_count;  // opcode + tseq + 属性
+    // 计算帧长度（包含长度字节本身）
+    uint8_t len = 1;  // 长度字节本身
+    len += 1 + 1;     // opcode + tseq
     for (uint8_t i = 0; i < frame->attr_count; i++) {
         len += 1 + frame->attrs[i].param_len;  // attr_id + param
     }
@@ -126,9 +127,9 @@ int serial_parse_frame(const uint8_t *data, uint8_t data_len, serial_frame_t *fr
         return -1;
     }
     
-    // 解析长度
+    // 解析长度（len 已包含自身，仅需减帧头2字节）
     uint8_t length = data[2];
-    if (length > data_len - 3) {  // 减去帧头2字节和长度1字节
+    if (length > data_len - 2) {  // 总帧长 = 帧头(2) + 长度字节(包含自身)
         Log_i("Frame length mismatch\n");
         return -1;
     }
@@ -148,7 +149,7 @@ int serial_parse_frame(const uint8_t *data, uint8_t data_len, serial_frame_t *fr
     
     // 解析属性
     uint8_t *p = (uint8_t*)&data[5];
-    uint8_t parsed_len = 3;  // opcode + tseq + 已解析的字节数
+    uint8_t parsed_len = 3;  // 长度(1) + opcode(1) + tseq(1) = 3
     frame->attr_count = 0;
     
     while (parsed_len < length - 1 && frame->attr_count < SERIAL_MAX_ATTRIBUTES) {
@@ -179,7 +180,22 @@ int serial_parse_frame(const uint8_t *data, uint8_t data_len, serial_frame_t *fr
  */
 static uint8_t serial_get_attr_param_len(uint8_t attr_id) {
     switch (attr_id) {
-        case ATTR_ERROR_CODE: return 2;  // attr_id + error_code
+        /* ---- 通用属性 ---- */
+        case ATTR_ERROR_CODE:    return 2;  // target_attr_id(1) + error_code(1)
+        case ATTR_FIRMWARE_VER:  return 4;  // uint32 version_number
+        case ATTR_NETWORK_STATE: return 1;  // uint8 network_state
+        case ATTR_SERIAL_FRAME:  return 0;  // NULL, 无参数
+        case ATTR_DELETE_DEVICE: return 0;  // NULL, 无参数
+        case ATTR_DATA_SOURCE:   return 1;  // uint8 data_source
+        case ATTR_PROTOCOL_VER:  return 1;  // uint8 version
+        case ATTR_HEARTBEAT:     return 1;  // uint8 heart_beat
+        case ATTR_PAIR_NETWORK:  return 3;  // uint8*3 (pair_act + pair_type + pair_result)
+        case ATTR_TIME_INFO:     return 8;  // uint8*2 + uint32 + int16
+
+        /* ---- 可选功能清单 ---- */
+        case ATTR_OPT_FEATURE:   return 4;  // uint32 opt_feature_map
+
+        /* ---- 灯/风扇控制 - 1字节属性 ---- */
         case ATTR_LIGHT_TOTAL_SW:
         case ATTR_WHITE_LIGHT_SW:
         case ATTR_COLOR_LIGHT_SW:
@@ -191,23 +207,50 @@ static uint8_t serial_get_attr_param_len(uint8_t attr_id) {
         case ATTR_DND:
         case ATTR_LIGHT_COUNTDOWN_EN:
         case ATTR_FAN_COUNTDOWN_EN:
+        case ATTR_LIGHT_MODE:          // uint8 lType
+        case ATTR_TOTAL_SW:            // uint8 onoff
             return 1;
-        case ATTR_WHITE_LIGHT_CFG: return 2;  // br + ct
+
+        /* ---- 灯/风扇配置 - 多字节属性 ---- */
+        case ATTR_WHITE_LIGHT_CFG: return 2;  // br(1) + ct(1)
         case ATTR_COLOR_LIGHT_CFG: return 4;  // R + G + B + ColorBr
+
+        /* ---- 灯/风扇控制 - 1字节 ---- */
         case ATTR_FADE_ON:
         case ATTR_FADE_OFF:
         case ATTR_FAN_SPEED:
         case ATTR_FAN_MODE:
         case ATTR_SCENE_SWITCH:
+        case ATTR_CT_STEP:             // uint8 ctStep
+        case ATTR_BR_STEP:             // uint8 brStep
             return 1;
-        case ATTR_FAN_STARTUP: return 4;  // startup + mode + switch + speed
-        case ATTR_LIGHT_STARTUP: return 10; // 变长, 最大10字节(启动+开关+模式+共存开关+6参数)
+
+        /* ---- 上电状态 ---- */
+        case ATTR_FAN_STARTUP:   return 4;   // startup + mode + speed + switch
+        case ATTR_LIGHT_STARTUP: return 10;   // 变长, 最大10字节
+
+        /* ---- 延时关闭(弃用) ---- */
+        case ATTR_DELAY_OFF:     return 4;   // uint32 delay_s
+
+        /* ---- 能力集 ---- */
+        case ATTR_CAP_TOTAL:     return 4;   // uint8*4 (totalControl+mute+antiTheft+dnd)
+        case ATTR_CAP_LIGHT:     return 13;  // uint8*5 + uint16*4
+        case ATTR_CAP_WHITE:     return 7;   // uint8*3 + uint16*2
+        case ATTR_CAP_COLOR:     return 3;   // uint8*3 (onoff+bright+setColor)
+        case ATTR_CAP_FAN:       return 12;  // uint8*8 + uint16*2
+
+        /* ---- 倒计时 ---- */
         case ATTR_LIGHT_COUNTDOWN:
         case ATTR_FAN_COUNTDOWN:
             return 4;  // uint32, 单位: 分钟
         case ATTR_LIGHT_COUNTDOWN_LEFT:
         case ATTR_FAN_COUNTDOWN_LEFT:
             return 4;  // uint32, 单位: 秒
+
+        /* ---- 变长属性 ---- */
+        case ATTR_SCENE_CONFIG:
+            return 0;  // 变长(固定头5字节 + 变长RGB列表), 需要特殊处理
+
         default:
             return 0;  // 需要特殊处理
     }

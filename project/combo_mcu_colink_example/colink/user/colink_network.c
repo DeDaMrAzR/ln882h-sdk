@@ -64,13 +64,20 @@ static void colinkNotifyDevStatus(int32_t status)
     }
     else if(status == DEVICE_ONLINE)
     {
-        char *cap = NULL;
+        char *update = NULL;
 
-        colink_cmd_json_packet("capabilities", &cap);
-        if(cap)
+        colink_cmd_json_packet("capabilities", &update);
+        if(update)
         {
-            colinkSendUpdate(cap);
-            OS_Free(cap);
+            colinkSendUpdate(update);
+            OS_Free(update);
+        }
+
+        colink_cmd_json_packet("status", &update);
+        if(update)
+        {
+            colinkSendUpdate(update);
+            OS_Free(update);
         }
 
         colinkSendUTCRequest();

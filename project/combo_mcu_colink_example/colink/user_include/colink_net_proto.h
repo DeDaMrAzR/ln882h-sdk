@@ -37,9 +37,9 @@ extern "C" {
 /* ========== 枚举定义 ========== */
 
 typedef enum {
-    COLINK_CMD_SRC_NET_UPD, //数据源长链接
-    COLINK_CMD_SRC_LAN, //数据源长局域网
+    COLINK_CMD_SRC_NET_UPD = 0, //数据源长链接
     COLINK_CMD_SRC_REM_CTL, //数据源遥控器
+    COLINK_CMD_SRC_LAN, //数据源长局域网
     COLINK_CMD_SRC_BLE, //数据源ble
 } colink_cmd_source_t;
 
@@ -85,12 +85,28 @@ typedef enum {
  * @brief 上电状态枚举
  */
 typedef enum {
-    STARTUP_OFF = 0,       // 上电关
-    STARTUP_ON = 1,        // 上电开
-    STARTUP_STAY = 2,      // 恢复断电前状态
-    STARTUP_TOGGLE = 3,    // 反转（跟断电前状态相反）
-    STARTUP_CUSTOM = 4     // 自定义
+    STARTUP_OFF = 1,       // 上电关
+    STARTUP_ON = 2,        // 上电开
+    STARTUP_STAY = 4,      // 恢复断电前状态
+    STARTUP_TOGGLE = 8,    // 反转（跟断电前状态相反）
+    STARTUP_CUSTOM = 16     // 自定义
 } startup_t;
+
+/**
+ * @brief 将 startup_t bitmask 枚举值转换为 0-4 的数组索引
+ * @param s startup_t 值（单一值，非组合）
+ * @return 0-4 的索引，未知值返回 0
+ */
+static inline uint8_t startup_to_index(startup_t s) {
+    switch (s) {
+        case STARTUP_OFF:    return 0;
+        case STARTUP_ON:     return 1;
+        case STARTUP_STAY:   return 2;
+        case STARTUP_TOGGLE: return 3;
+        case STARTUP_CUSTOM: return 4;
+        default:             return 0;  // fallback
+    }
+}
 
 /**
  * @brief 情景类型枚举
@@ -225,6 +241,11 @@ typedef struct {
     rgb_color_t color;     // 彩光颜色
     uint8_t color_br;      // 彩光亮度 [0, 100]
     scene_type_t scene_type; // 情景类型（枚举）
+    uint8_t scene_br;      // 情景亮度 [1, 100]（动态情景用）
+    uint8_t scene_tf;      // 颜色变换模式 [1, 3]
+    uint8_t scene_sp;      // 颜色变化速度 [1, 100]
+    uint8_t scene_color_num;   // 情景颜色数量
+    rgb_color_t scene_colors[JSON_MAX_COLOR_COUNT]; // 情景颜色列表
     float fade_on;         // 开灯渐明时间（秒）
     float fade_off;        // 关灯渐暗时间（秒）
     bool l_countdown_enable;    // 灯倒计时使能
@@ -288,18 +309,6 @@ typedef struct {
     sled_status_t sled_online;   // 网络指示灯（枚举类型）
 } device_status_t;
 
-/**
- * @brief 动态情景配置结构
- */
-typedef struct {
-    scene_type_t scene_type;   // 情景类型
-    uint8_t br;                // 亮度 [1, 100]
-    uint8_t tf;                // 颜色变换模式 [1, 3]
-    uint8_t sp;                // 颜色变化速度 [1, 100]
-    uint8_t color_num;         // 颜色数量
-    rgb_color_t colors[JSON_MAX_COLOR_COUNT]; // 颜色列表
-} scene_config_t;
-
 /* ========== API函数声明 ========== */
 
 /**
@@ -341,24 +350,6 @@ int json_generate_capabilities(const device_capabilities_t *caps,
  */
 int json_generate_status(const device_status_t *status,
                           char *json_str, size_t buf_size);
-
-/**
- * @brief 生成情景配置JSON
- * @param config 情景配置结构指针
- * @param json_str JSON字符串缓冲区
- * @param buf_size 缓冲区大小
- * @return 0:成功, -1:失败
- */
-int json_generate_scene_config(const scene_config_t *config,
-                                char *json_str, size_t buf_size);
-
-/**
- * @brief 解析情景配置JSON
- * @param json_str JSON字符串
- * @param config 情景配置结构指针（输出）
- * @return 0:成功, -1:失败
- */
-int json_parse_scene_config(const char *json_str, scene_config_t *config);
 
 /**
  * @brief 打印设备能力（调试用）
@@ -426,6 +417,7 @@ typedef enum {
     COLINK_CHG_MUTE               = (1UL << 21),  // ATTR_MUTE
     COLINK_CHG_ANTI_THEFT         = (1UL << 22),  // ATTR_ANTI_THEFT
     COLINK_CHG_DND                = (1UL << 23),  // ATTR_DND
+    COLINK_CHG_SCENE_CONFIG       = (1UL << 24),  // ATTR_SCENE_CONFIG
 } colink_change_flag_t;
 
 /**

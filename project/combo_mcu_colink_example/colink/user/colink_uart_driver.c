@@ -270,11 +270,11 @@ int colink_uart_send_data(const uint8_t *data, uint16_t len)
     int ret = serial_write(&g_uart_serial, data, len);
 
 #if 1  /* 调试日志 */
-    Log_i("[UART] TX %d bytes: ", ret);
+    LOG(LOG_LVL_INFO, "[UART] TX %d bytes: ", ret);
     for (int i = 0; i < ret; i++) {
-        Log_i("%02X ", data[i]);
+        LOG(LOG_LVL_INFO, "%02X ", data[i]);
     }
-    Log_i("\n");
+    LOG(LOG_LVL_INFO, "\r\n");
 #endif
 
     return ret;
@@ -288,10 +288,12 @@ int colink_uart_send_data(const uint8_t *data, uint16_t len)
  */
 void colink_uart_process_byte(uint8_t byte)
 {
+    Log_i("[UART] RX sta %d,byte=%02x: ", g_rx_state, byte);
+
     switch (g_rx_state) {
         case UART_RX_STATE_IDLE:
-            /* 等待帧头第一个字节 0x55 */
-            if (byte == 0x55) {
+            /* 等待帧头高字节 0xAA（大端序） */
+            if (byte == 0xAA) {
                 g_rx_buffer[0] = byte;
                 g_rx_index = 1;
                 g_rx_state = UART_RX_STATE_HEADER;
@@ -299,15 +301,15 @@ void colink_uart_process_byte(uint8_t byte)
             break;
 
         case UART_RX_STATE_HEADER:
-            /* 等待帧头第二个字节 0xAA */
-            if (byte == 0xAA) {
+            /* 等待帧头低字节 0x55（大端序） */
+            if (byte == 0x55) {
                 g_rx_buffer[1] = byte;
                 g_rx_index = 2;
                 g_rx_state = UART_RX_STATE_LENGTH;
             } else {
                 /* 帧头错误，回到空闲状态 */
                 g_rx_state = UART_RX_STATE_IDLE;
-                if (byte == 0x55) {
+                if (byte == 0xAA) {
                     /* 可能是新的帧头 */
                     g_rx_buffer[0] = byte;
                     g_rx_index = 1;
@@ -355,7 +357,7 @@ void colink_uart_process_byte(uint8_t byte)
 
         /* 调用协议层解析帧 */
         if (serial_parse_frame(g_rx_buffer, g_rx_frame_len, &frame) == 0) {
-#if 0  /* 调试日志 */
+#if 1  /* 调试日志 */
             Log_i("[UART] RX frame OK: opcode=0x%02X, tseq=%d, attrs=%d\n",
                    frame.opcode, frame.tseq, frame.attr_count);
             serial_print_frame(&frame);

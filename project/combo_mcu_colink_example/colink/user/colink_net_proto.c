@@ -26,7 +26,8 @@
 #include <time.h>
 
 
-device_status_t g_dev_info;
+device_capabilities_t g_dev_cap;
+device_status_t g_device_sta; 
 
 /* ========== 时间转换函数 ========== */
 
@@ -87,10 +88,11 @@ uint32_t json_string_to_timestamp(const char *time_str) {
  * @param caps 设备能力结构指针
  */
 void json_init_capabilities(void) {
-    device_capabilities_t *caps = &g_dev_info;
+    device_capabilities_t *caps = &g_dev_cap;
 
     memset(caps, 0, sizeof(device_capabilities_t));
-    
+
+#if 1
     /* 设备总控 */
     caps->total_control = true;
     caps->mute = true;
@@ -99,12 +101,12 @@ void json_init_capabilities(void) {
     
     /* 灯光能力 */
     caps->light.l_total_control = true;
-    caps->light.model = LIGHT_CAP_WHITE; // 1|2|4=7
-    caps->light.light_relations = LIGHT_CAP_WHITE;
+    caps->light.model = LIGHT_CAP_SCENE | LIGHT_CAP_WHITE | LIGHT_CAP_COLOR; // 1|2|4=7
+    caps->light.light_relations = LIGHT_CAP_SCENE | LIGHT_CAP_WHITE | LIGHT_CAP_COLOR;
     caps->light.fade_max = 10;
     caps->light.fade_min = 0;
     caps->light.timer = true;
-    caps->light.start_up = (1 << STARTUP_ON); // 0b11111=31
+    caps->light.start_up = STARTUP_OFF | STARTUP_ON | STARTUP_STAY | STARTUP_TOGGLE | STARTUP_CUSTOM; // 0b11111=31
     caps->light.countdown_max = 1440;
     caps->light.countdown_min = 0;
     
@@ -130,7 +132,8 @@ void json_init_capabilities(void) {
     caps->fan.countdown_max = 1440;
     caps->fan.countdown_min = 0;
     caps->fan.timer = true;
-    caps->fan.start_up = STARTUP_OFF;
+    caps->fan.start_up = STARTUP_OFF | STARTUP_ON | STARTUP_STAY | STARTUP_TOGGLE | STARTUP_CUSTOM; // 0b11111=31
+#endif
 }
 
 /**
@@ -140,7 +143,7 @@ void json_init_capabilities(void) {
 void json_init_status(device_status_t *status) {
     if (!status) return;
     memset(status, 0, sizeof(device_status_t));
-    
+#if 0
     /* 灯光默认状态 */
     status->light.l_switch = false;
     status->light.l_type = L_TYPE_WHITE;  // 默认白光模式
@@ -153,6 +156,10 @@ void json_init_status(device_status_t *status) {
     status->light.color.b = 255;
     status->light.color_br = 50;
     status->light.scene_type = SCENE_BRIGHT;  // 默认明亮情景
+    status->light.scene_br = 50;
+    status->light.scene_tf = 1;        // 默认静态
+    status->light.scene_sp = 30;
+    status->light.scene_color_num = 0; // 默认无色
     status->light.fade_on = 0;
     status->light.fade_off = 0;
     status->light.l_countdown_enable = false;
@@ -194,6 +201,7 @@ void json_init_status(device_status_t *status) {
     status->l_startup_custom.color.g = 255;
     status->l_startup_custom.color.b = 255;
     status->l_startup_custom.color_br = 50;
+#endif
 }
 
 /* ========== JSON解析函数 ========== */
@@ -276,25 +284,75 @@ int json_parse_command(const char *json_str, device_status_t *status) {
         status->light.color_br = (uint8_t)item->valuedouble;
     }
     
-    /* 解析情景类型 */
-    item = cJSON_GetObjectItem(root, "sceneType");
-    if (item && cJSON_IsString(item)) {
-        if (strcmp(item->valuestring, "bright") == 0) {
-            status->light.scene_type = SCENE_BRIGHT;
-        } else if (strcmp(item->valuestring, "goodNight") == 0) {
-            status->light.scene_type = SCENE_GOODNIGHT;
-        } else if (strcmp(item->valuestring, "read") == 0) {
-            status->light.scene_type = SCENE_READ;
-        } else if (strcmp(item->valuestring, "nightLight") == 0) {
-            status->light.scene_type = SCENE_NIGHTLIGHT;
-        } else if (strcmp(item->valuestring, "party") == 0) {
-            status->light.scene_type = SCENE_PARTY;
-        } else if (strcmp(item->valuestring, "leisure") == 0) {
-            status->light.scene_type = SCENE_LEISURE;
-        } else if (strcmp(item->valuestring, "soft") == 0) {
-            status->light.scene_type = SCENE_SOFT;
-        } else if (strcmp(item->valuestring, "colorful") == 0) {
-            status->light.scene_type = SCENE_COLORFUL;
+    /* 解析情景类型 + 情景子对象数据 */
+    {
+        const char *scene_names[] = {"bright", "goodNight", "read", "nightLight", 
+                                     "party", "leisure", "soft", "colorful"};
+        scene_type_t scene_types[] = {SCENE_BRIGHT, SCENE_GOODNIGHT, SCENE_READ, SCENE_NIGHTLIGHT,
+                                      SCENE_PARTY, SCENE_LEISURE, SCENE_SOFT, SCENE_COLORFUL};
+        /* 静态情景（含白光ct），动态情景（含colorList） */
+        bool scene_is_dynamic[] = {false, false, false, false, true, true, true, true};
+        
+        int scene_idx = -1;
+        
+        /* 通过 sceneType 字段确定情景类型 */
+        item = cJSON_GetObjectItem(root, "sceneType");
+        if (item && cJSON_IsString(item)) {
+            for (int i = 0; i < 8; i++) {
+                if (strcmp(item->valuestring, scene_names[i]) == 0) {
+                    status->light.scene_type = scene_types[i];
+                    scene_idx = i;
+                    break;
+                }
+            }
+        }
+        
+        /* 解析情景子对象数据（如 "bright": {"br":100, "ct":50} 或 "colorful": {"br":60, "tf":3, "sp":60, "colorList":[...]}） */
+        if (scene_idx >= 0) {
+            cJSON *scene_obj = cJSON_GetObjectItem(root, scene_names[scene_idx]);
+            if (scene_obj && cJSON_IsObject(scene_obj)) {
+                if (scene_is_dynamic[scene_idx]) {
+                    /* 动态情景：解析 br/tf/sp/colorList */
+                    cJSON *val = cJSON_GetObjectItem(scene_obj, "br");
+                    if (val && cJSON_IsNumber(val)) status->light.scene_br = (uint8_t)val->valuedouble;
+                    
+                    val = cJSON_GetObjectItem(scene_obj, "tf");
+                    if (val && cJSON_IsNumber(val)) status->light.scene_tf = (uint8_t)val->valuedouble;
+                    
+                    val = cJSON_GetObjectItem(scene_obj, "sp");
+                    if (val && cJSON_IsNumber(val)) status->light.scene_sp = (uint8_t)val->valuedouble;
+                    
+                    /* 解析 colorList */
+                    cJSON *color_list = cJSON_GetObjectItem(scene_obj, "colorList");
+                    if (!color_list) color_list = cJSON_GetObjectItem(scene_obj, "colors");  // 兼容旧 key
+                    if (color_list && cJSON_IsArray(color_list)) {
+                        int count = cJSON_GetArraySize(color_list);
+                        if (count > JSON_MAX_COLOR_COUNT) count = JSON_MAX_COLOR_COUNT;
+                        status->light.scene_color_num = (uint8_t)count;
+                        for (int j = 0; j < count; j++) {
+                            cJSON *c = cJSON_GetArrayItem(color_list, j);
+                            if (c && cJSON_IsObject(c)) {
+                                cJSON *r = cJSON_GetObjectItem(c, "r");
+                                cJSON *g = cJSON_GetObjectItem(c, "g");
+                                cJSON *b = cJSON_GetObjectItem(c, "b");
+                                if (r && cJSON_IsNumber(r)) status->light.scene_colors[j].r = (uint8_t)r->valuedouble;
+                                if (g && cJSON_IsNumber(g)) status->light.scene_colors[j].g = (uint8_t)g->valuedouble;
+                                if (b && cJSON_IsNumber(b)) status->light.scene_colors[j].b = (uint8_t)b->valuedouble;
+                            }
+                        }
+                        /* 清空超出本次使用数量的残留颜色，避免旧数据干扰对比 */
+                        for (int j = count; j < JSON_MAX_COLOR_COUNT; j++)
+                            memset(&status->light.scene_colors[j], 0, sizeof(rgb_color_t));
+                    }
+                } else {
+                    /* 静态情景：解析 br/ct → 映射为白光配置 */
+                    cJSON *val = cJSON_GetObjectItem(scene_obj, "br");
+                    if (val && cJSON_IsNumber(val)) status->light.white_br = (uint8_t)val->valuedouble;
+                    
+                    val = cJSON_GetObjectItem(scene_obj, "ct");
+                    if (val && cJSON_IsNumber(val)) status->light.white_ct = (uint8_t)val->valuedouble;
+                }
+            }
         }
     }
     
@@ -710,10 +768,10 @@ int json_generate_status(const device_status_t *status,
     cJSON_AddBoolToObject(root, "antiTheft", status->anti_theft);
     cJSON_AddBoolToObject(root, "dnd", status->dnd);
     
-    /* 添加上电反应（枚举转字符串） */
+    /* 添加上电反应（枚举转字符串，需用 startup_to_index 转换 bitmask 值到索引） */
     const char *startup_str[] = {"off", "on", "stay", "toggle", "custom"};
-    cJSON_AddStringToObject(root, "fStartup", startup_str[status->f_startup]);
-    cJSON_AddStringToObject(root, "lStartup", startup_str[status->l_startup]);
+    cJSON_AddStringToObject(root, "fStartup", startup_str[startup_to_index(status->f_startup)]);
+    cJSON_AddStringToObject(root, "lStartup", startup_str[startup_to_index(status->l_startup)]);
     
     /* 网络指示灯状态（枚举转字符串） */
     const char *sled_str[] = {"off", "on"};
@@ -786,154 +844,6 @@ int json_generate_status(const device_status_t *status,
     cJSON_Delete(root);
     
     return result;
-}
-
-/**
- * @brief 生成情景配置JSON
- * @param config 情景配置结构指针
- * @param json_str JSON字符串缓冲区
- * @param buf_size 缓冲区大小
- * @return 0:成功, -1:失败
- */
-int json_generate_scene_config(const scene_config_t *config,
-                                char *json_str, size_t buf_size) {
-    if (!config || !json_str || buf_size == 0) return -1;
-    
-    /* 创建根对象 */
-    cJSON *root = cJSON_CreateObject();
-    if (!root) return -1;
-    
-    /* 添加情景类型 */
-    const char *scene_str[] = {"bright", "goodNight", "read", "nightLight", 
-                               "party", "leisure", "soft", "colorful"};
-    cJSON_AddStringToObject(root, "sceneType", scene_str[config->scene_type]);
-    
-    /* 添加亮度和变换参数 */
-    cJSON_AddNumberToObject(root, "br", config->br);
-    cJSON_AddNumberToObject(root, "tf", config->tf);
-    cJSON_AddNumberToObject(root, "sp", config->sp);
-    cJSON_AddNumberToObject(root, "colorNum", config->color_num);
-    
-    /* 添加颜色数组 */
-    cJSON *colors = cJSON_CreateArray();
-    if (!colors) {
-        cJSON_Delete(root);
-        return -1;
-    }
-    cJSON_AddItemToObject(root, "colors", colors);
-    
-    for (int i = 0; i < config->color_num && i < JSON_MAX_COLOR_COUNT; i++) {
-        cJSON *color = cJSON_CreateObject();
-        if (!color) {
-            cJSON_Delete(root);
-            return -1;
-        }
-        cJSON_AddItemToArray(colors, color);
-        cJSON_AddNumberToObject(color, "r", config->colors[i].r);
-        cJSON_AddNumberToObject(color, "g", config->colors[i].g);
-        cJSON_AddNumberToObject(color, "b", config->colors[i].b);
-    }
-    
-    /* 生成JSON字符串 */
-    char *json_out = cJSON_PrintUnformatted(root);
-    if (!json_out) {
-        cJSON_Delete(root);
-        return -1;
-    }
-    
-    /* 复制到输出缓冲区 */
-    int result = 0;
-    if (strlen(json_out) >= buf_size) {
-        result = -1;
-    } else {
-        strncpy(json_str, json_out, buf_size - 1);
-        json_str[buf_size - 1] = '\0';
-    }
-    
-    /* 清理 */
-    cJSON_free(json_out);
-    cJSON_Delete(root);
-    
-    return result;
-}
-
-/**
- * @brief 解析情景配置JSON
- * @param json_str JSON字符串
- * @param config 情景配置结构指针（输出）
- * @return 0:成功, -1:失败
- */
-int json_parse_scene_config(const char *json_str, scene_config_t *config) {
-    if (!json_str || !config) return -1;
-    
-    /* 解析JSON字符串 */
-    cJSON *root = cJSON_Parse(json_str);
-    if (!root) return -1;
-    
-    /* 解析情景类型 */
-    cJSON *item = cJSON_GetObjectItem(root, "sceneType");
-    if (item && cJSON_IsString(item)) {
-        if (strcmp(item->valuestring, "bright") == 0) {
-            config->scene_type = SCENE_BRIGHT;
-        } else if (strcmp(item->valuestring, "goodNight") == 0) {
-            config->scene_type = SCENE_GOODNIGHT;
-        } else if (strcmp(item->valuestring, "read") == 0) {
-            config->scene_type = SCENE_READ;
-        } else if (strcmp(item->valuestring, "nightLight") == 0) {
-            config->scene_type = SCENE_NIGHTLIGHT;
-        } else if (strcmp(item->valuestring, "party") == 0) {
-            config->scene_type = SCENE_PARTY;
-        } else if (strcmp(item->valuestring, "leisure") == 0) {
-            config->scene_type = SCENE_LEISURE;
-        } else if (strcmp(item->valuestring, "soft") == 0) {
-            config->scene_type = SCENE_SOFT;
-        } else if (strcmp(item->valuestring, "colorful") == 0) {
-            config->scene_type = SCENE_COLORFUL;
-        }
-    }
-    
-    /* 解析亮度和变换参数 */
-    item = cJSON_GetObjectItem(root, "br");
-    if (item && cJSON_IsNumber(item)) {
-        config->br = (uint8_t)item->valuedouble;
-    }
-    
-    item = cJSON_GetObjectItem(root, "tf");
-    if (item && cJSON_IsNumber(item)) {
-        config->tf = (uint8_t)item->valuedouble;
-    }
-    
-    item = cJSON_GetObjectItem(root, "sp");
-    if (item && cJSON_IsNumber(item)) {
-        config->sp = (uint8_t)item->valuedouble;
-    }
-    
-    item = cJSON_GetObjectItem(root, "colorNum");
-    if (item && cJSON_IsNumber(item)) {
-        config->color_num = (uint8_t)item->valuedouble;
-    }
-    
-    /* 解析颜色数组 */
-    item = cJSON_GetObjectItem(root, "colors");
-    if (item && cJSON_IsArray(item)) {
-        int color_count = cJSON_GetArraySize(item);
-        for (int i = 0; i < color_count && i < JSON_MAX_COLOR_COUNT; i++) {
-            cJSON *color = cJSON_GetArrayItem(item, i);
-            if (color && cJSON_IsObject(color)) {
-                cJSON *r = cJSON_GetObjectItem(color, "r");
-                cJSON *g = cJSON_GetObjectItem(color, "g");
-                cJSON *b = cJSON_GetObjectItem(color, "b");
-                if (r && cJSON_IsNumber(r)) config->colors[i].r = (uint8_t)r->valuedouble;
-                if (g && cJSON_IsNumber(g)) config->colors[i].g = (uint8_t)g->valuedouble;
-                if (b && cJSON_IsNumber(b)) config->colors[i].b = (uint8_t)b->valuedouble;
-            }
-        }
-    }
-    
-    /* 清理JSON对象 */
-    cJSON_Delete(root);
-    
-    return 0;
 }
 
 /* ========== 调试打印函数 ========== */
@@ -1010,11 +920,11 @@ void json_print_status(const device_status_t *status) {
            status->anti_theft ? "ON" : "OFF",
            status->dnd ? "ON" : "OFF");
 
-    /* 将上电反应枚举转换为字符串用于打印 */
+    /* 将上电反应枚举转换为字符串用于打印（需用 startup_to_index 转换 bitmask 值到索引） */
     const char *startup_print_str[] = {"off", "on", "stay", "toggle", "custom"};
     Log_i("Startup: fStartup=%s, lStartup=%s\n", 
-           startup_print_str[status->f_startup], 
-           startup_print_str[status->l_startup]);
+           startup_print_str[startup_to_index(status->f_startup)], 
+           startup_print_str[startup_to_index(status->l_startup)]);
 
     /* 将网络指示灯状态枚举转换为字符串用于打印 */
     const char *sled_print_str[] = {"off", "on"};
@@ -1055,8 +965,6 @@ void json_print_status(const device_status_t *status) {
 
     Log_i("=======================\n");
 }
-
-device_status_t g_device_sta; 
 
 /* 本地辅助：32位转大端（避免跨文件依赖） */
 static void uint32_to_big_endian(uint32_t val, uint8_t *bytes) {
@@ -1103,6 +1011,21 @@ uint32_t json_compare_status(const device_status_t *old_sta, const device_status
         changes |= COLINK_CHG_FADE_OFF;
     if (old_sta->light.scene_type != new_sta->light.scene_type)
         changes |= COLINK_CHG_SCENE_TYPE;
+    if (old_sta->light.scene_br != new_sta->light.scene_br ||
+        old_sta->light.scene_tf != new_sta->light.scene_tf ||
+        old_sta->light.scene_sp != new_sta->light.scene_sp ||
+        old_sta->light.scene_color_num != new_sta->light.scene_color_num) {
+        changes |= COLINK_CHG_SCENE_CONFIG;
+    } else {
+        /* 仅比较实际使用的颜色数量，避免尾部残留数据造成误判 */
+        uint8_t cmp_num = old_sta->light.scene_color_num;
+        if (new_sta->light.scene_color_num < cmp_num)
+            cmp_num = new_sta->light.scene_color_num;
+        if (cmp_num > 0 &&
+            memcmp(old_sta->light.scene_colors, new_sta->light.scene_colors,
+                   sizeof(rgb_color_t) * cmp_num) != 0)
+            changes |= COLINK_CHG_SCENE_CONFIG;
+    }
     if (old_sta->light.l_countdown_enable != new_sta->light.l_countdown_enable)
         changes |= COLINK_CHG_LIGHT_COUNTDOWN_EN;
     if (old_sta->light.l_countdown_time != new_sta->light.l_countdown_time)
@@ -1237,6 +1160,23 @@ int json_build_changed_attrs(uint32_t changes, const device_status_t *status,
         attrs[count].param[0] = (uint8_t)status->light.scene_type;
         count++;
     }
+    /* 动态情景配置 (scene_type + br + tf + sp + color_num + colors) */
+    if (changes & COLINK_CHG_SCENE_CONFIG) {
+        attrs[count].attr_id = ATTR_SCENE_CONFIG;
+        uint8_t idx = 0;
+        attrs[count].param[idx++] = (uint8_t)status->light.scene_type;
+        attrs[count].param[idx++] = status->light.scene_br;
+        attrs[count].param[idx++] = status->light.scene_tf;
+        attrs[count].param[idx++] = status->light.scene_sp;
+        attrs[count].param[idx++] = status->light.scene_color_num;
+        for (uint8_t j = 0; j < status->light.scene_color_num && j < JSON_MAX_COLOR_COUNT; j++) {
+            attrs[count].param[idx++] = status->light.scene_colors[j].r;
+            attrs[count].param[idx++] = status->light.scene_colors[j].g;
+            attrs[count].param[idx++] = status->light.scene_colors[j].b;
+        }
+        attrs[count].param_len = idx;
+        count++;
+    }
     /* 灯倒计时使能 */
     if (changes & COLINK_CHG_LIGHT_COUNTDOWN_EN) {
         attrs[count].attr_id = ATTR_LIGHT_COUNTDOWN_EN;
@@ -1364,7 +1304,11 @@ int colink_cmd_json_parse(char *data, uint8_t type)
     cJSON *item_obj = NULL;
     char * rsp = NULL;
 
-    Log_i("[%s]", data);
+    //Log_i("[%s]", data);
+    for(int kk=0;kk<strlen(data);kk++) {
+        LOG(LOG_LVL_INFO, "%c", data[kk]);
+    }
+    LOG(LOG_LVL_INFO, "\r\n");
     json_root = cJSON_Parse(data);
     if (!json_root)
     {
@@ -1452,7 +1396,10 @@ int colink_lan_json_parse(char *data)
 int colink_cmd_json_packet(char *cmd, char **data)
 {
     if(0 == strcmp(cmd, "capabilities")) {
-        json_generate_capabilities(&g_dev_info, data);
+        json_generate_capabilities(&g_dev_cap, data);
+    } else if(0 == strcmp(cmd, "status")) {
+        *data = OS_Malloc(1024);
+        json_generate_status(&g_device_sta, *data, 1024);
     }
 
     return 0;
@@ -1517,6 +1464,27 @@ int serial_attrs_map_to_dev_status(const serial_attribute_t *attrs, uint8_t attr
                 break;
             case ATTR_SCENE_SWITCH:
                 if (a->param_len >= 1) status->light.scene_type = (scene_type_t)a->param[0];
+                break;
+            case ATTR_SCENE_CONFIG:
+                /* 格式: scene_type(1) + br(1) + tf(1) + sp(1) + color_num(1) + colors(n*3) */
+                if (a->param_len >= 5) {
+                    status->light.scene_type = (scene_type_t)a->param[0];
+                    status->light.scene_br = a->param[1];
+                    status->light.scene_tf = a->param[2];
+                    status->light.scene_sp = a->param[3];
+                    status->light.scene_color_num = a->param[4];
+                    int clr_count = a->param[4];
+                    if (clr_count > JSON_MAX_COLOR_COUNT) clr_count = JSON_MAX_COLOR_COUNT;
+                    int idx = 5;
+                    for (int j = 0; j < clr_count && idx + 2 < a->param_len; j++) {
+                        status->light.scene_colors[j].r = a->param[idx++];
+                        status->light.scene_colors[j].g = a->param[idx++];
+                        status->light.scene_colors[j].b = a->param[idx++];
+                    }
+                    /* 清空超出本次使用数量的残留颜色，避免旧数据干扰对比 */
+                    for (int j = clr_count; j < JSON_MAX_COLOR_COUNT; j++)
+                        memset(&status->light.scene_colors[j], 0, sizeof(rgb_color_t));
+                }
                 break;
             case ATTR_LIGHT_COUNTDOWN_EN:
                 if (a->param_len >= 1) status->light.l_countdown_enable = (a->param[0] != 0);
@@ -1707,6 +1675,31 @@ int json_generate_changed_status(uint32_t changes, const device_status_t *status
         cJSON_AddStringToObject(root, "sceneType", scene_str[status->light.scene_type]);
     }
 
+    if (changes & COLINK_CHG_SCENE_CONFIG) {
+        const char *scene_str[] = {"bright", "goodNight", "read", "nightLight",
+                                   "party", "leisure", "soft", "colorful"};
+        cJSON *scene_obj = cJSON_CreateObject();
+        if (scene_obj) {
+            cJSON_AddItemToObject(root, scene_str[status->light.scene_type], scene_obj);
+            cJSON_AddNumberToObject(scene_obj, "br", status->light.scene_br);
+            cJSON_AddNumberToObject(scene_obj, "tf", status->light.scene_tf);
+            cJSON_AddNumberToObject(scene_obj, "sp", status->light.scene_sp);
+            cJSON *colors = cJSON_CreateArray();
+            if (colors) {
+                cJSON_AddItemToObject(scene_obj, "colorList", colors);
+                for (int j = 0; j < status->light.scene_color_num && j < JSON_MAX_COLOR_COUNT; j++) {
+                    cJSON *c = cJSON_CreateObject();
+                    if (c) {
+                        cJSON_AddItemToArray(colors, c);
+                        cJSON_AddNumberToObject(c, "r", status->light.scene_colors[j].r);
+                        cJSON_AddNumberToObject(c, "g", status->light.scene_colors[j].g);
+                        cJSON_AddNumberToObject(c, "b", status->light.scene_colors[j].b);
+                    }
+                }
+            }
+        }
+    }
+
     if (changes & COLINK_CHG_LIGHT_COUNTDOWN_EN)
         cJSON_AddBoolToObject(root, "lCountdownEnable", status->light.l_countdown_enable);
 
@@ -1739,10 +1732,10 @@ int json_generate_changed_status(uint32_t changes, const device_status_t *status
     if (changes & COLINK_CHG_FAN_COUNTDOWN)
         cJSON_AddNumberToObject(root, "fCountdownTime", status->fan.f_countdown_time);
 
-    /* 上电反应 */
+    /* 上电反应（需用 startup_to_index 转换 bitmask 值到索引） */
     if (changes & COLINK_CHG_FAN_STARTUP) {
         const char *startup_str[] = {"off", "on", "stay", "toggle", "custom"};
-        cJSON_AddStringToObject(root, "fStartup", startup_str[status->f_startup]);
+        cJSON_AddStringToObject(root, "fStartup", startup_str[startup_to_index(status->f_startup)]);
 
         if (status->f_startup == STARTUP_CUSTOM) {
             cJSON *f_custom = cJSON_CreateObject();
@@ -1764,7 +1757,7 @@ int json_generate_changed_status(uint32_t changes, const device_status_t *status
 
     if (changes & COLINK_CHG_LIGHT_STARTUP) {
         const char *startup_str[] = {"off", "on", "stay", "toggle", "custom"};
-        cJSON_AddStringToObject(root, "lStartup", startup_str[status->l_startup]);
+        cJSON_AddStringToObject(root, "lStartup", startup_str[startup_to_index(status->l_startup)]);
 
         if (status->l_startup == STARTUP_CUSTOM) {
             cJSON *l_custom = cJSON_CreateObject();
