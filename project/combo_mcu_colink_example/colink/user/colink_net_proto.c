@@ -20,6 +20,8 @@
 #include "colink_uart_driver.h"
 #include "colink_profile.h"
 #include "colink_light_timer.h"
+#include "colink_mcu_driver_port.h"
+#include "colink_ble_driver_port.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -29,6 +31,9 @@
 
 device_capabilities_t g_dev_cap;
 device_status_t g_device_sta; 
+
+static int colink_plug_set_TZ(cJSON *obj);
+static int colink_plug_set_timeZone(cJSON *obj);
 
 /* ========== 时间转换函数 ========== */
 
@@ -1326,6 +1331,15 @@ int colink_cmd_json_parse(char *data, uint8_t type)
         colink_light_set_timers(json_root);
     }
 
+    cJSON *timeZone = cJSON_GetObjectItem(json_root, "timeZone");
+    if (timeZone) {
+        colink_plug_set_timeZone(json_root);
+    }
+    cJSON *TZ = cJSON_GetObjectItem(json_root, "TZ");
+    if (TZ) {
+        colink_plug_set_TZ(json_root);
+    }
+
     cJSON_Delete(json_root);
 
     return 0;
@@ -1613,7 +1627,7 @@ void colink_apply_timer_action(const colink_light_timer *timer)
     uint8_t attr_count = 0;
     if (json_build_changed_attrs(changes, &g_device_sta, attrs, &attr_count) == 0) {
         Log_i("[Timer] sending %d changed attrs via UART\n", attr_count);
-        colink_uart_send_set_attrs(attrs, attr_count, COLINK_CMD_SRC_REM_CTL);
+        colink_uart_send_set_attrs(attrs, attr_count, COLINK_CMD_SRC_NET_UPD);
     }
 
     /* 2) 上报云端 + 局域网 */
@@ -1625,6 +1639,64 @@ void colink_apply_timer_action(const colink_light_timer *timer)
         //get_colink_lan_handle()->mdns_update((uint8_t *)update, (uint16_t)strlen(update));
         OS_Free(update);
     }
+}
+
+static int colink_plug_set_timeZone(cJSON *obj)
+{
+    cJSON *timeZone = NULL;
+
+    if (!obj)
+    {
+        Log_e("parse json failed\r\n");
+        return -1;
+    }
+    timeZone = cJSON_GetObjectItem(obj, "timeZone");
+
+    get_colink_mcu_handle()->cfg.time_zone = (int)(timeZone->valuedouble*60);
+    ln_kv_set((const char *)DEVICE_COLINK_MCU_CFG, (void *)&get_colink_mcu_handle()->cfg, sizeof(mcu_usr_config_t));
+
+    Log_i("time_zone %f", get_colink_mcu_handle()->cfg.time_zone);
+
+    return 0;
+}
+
+static int colink_plug_set_TZ(cJSON *obj)
+{
+    cJSON *tz = NULL;
+    cJSON *utc = NULL;
+    cJSON *dst = NULL;
+    cJSON *offset = NULL;
+    cJSON *next_dst = NULL;
+    cJSON *next_offset = NULL;
+    COLINK_MCU_DRIVER_ADAPTER *mcu_drv =  get_colink_mcu_handle();
+
+    if (!obj)
+    {
+        Log_e("parse json failed\r\n");
+        return -1;
+    }
+    tz = cJSON_GetObjectItem(obj, "TZ");
+    if(!tz)
+        return -1;
+    utc = cJSON_GetObjectItem(tz, "utc");
+    get_colink_mcu_handle()->updat_timep(utc->valuestring);
+    dst = cJSON_GetObjectItem(tz, "dst");
+    offset = cJSON_GetObjectItem(tz, "offset");
+    next_dst = cJSON_GetObjectItem(tz, "nextDst");
+    next_offset = cJSON_GetObjectItem(tz, "nextOffset");
+
+    mcu_drv->cfg.dst_mode = dst->valueint;
+    mcu_drv->cfg.dst_offset = offset->valueint;
+    if(next_dst)
+        mcu_drv->cfg.dst_next = mcu_drv->utc_to_timep(next_dst->valuestring);
+    if(next_offset)
+        mcu_drv->cfg.dst_next_offset = next_offset->valueint;
+
+    Log_i("%d, %d, %d, %d\r\n", mcu_drv->cfg.dst_mode, mcu_drv->cfg.dst_offset, mcu_drv->cfg.dst_next, mcu_drv->cfg.dst_next_offset);
+
+    ln_kv_set((const char *)DEVICE_COLINK_MCU_CFG, (void *)&get_colink_mcu_handle()->cfg, sizeof(mcu_usr_config_t));
+
+    return 0;
 }
 
 int colink_light_set_timers(cJSON *obj)
@@ -2044,6 +2116,39 @@ void colink_uart_attrs_to_capabilities(const serial_attribute_t *attrs, uint8_t 
 }
 
 /**
+ * @brief MCU→Cloud 功能设置命令入口
+ *
+ *
+ * @param attrs 串口属性数组
+ * @param attr_count 属性数量
+ */
+void colink_uart_attrs_to_cmd(const serial_attribute_t *attrs, uint8_t attr_count)
+{
+    if (!attrs || attr_count == 0) return;
+    serial_attribute_t rsp_attrs;
+    uint8_t rsp_attr_count = 1;
+
+    for (uint8_t i = 0; i < attr_count; i++) {
+        const serial_attribute_t *a = &attrs[i];
+
+        switch (a->attr_id) {
+            case ATTR_HEARTBEAT:
+                rsp_attrs.attr_id = ATTR_HEARTBEAT;
+                rsp_attrs.param_len = 0x01;
+                rsp_attrs.param[0] = 0x01;
+                colink_uart_send_set_attrs(&rsp_attrs, rsp_attr_count, COLINK_CMD_SRC_NET_UPD);
+                break;
+            case ATTR_PAIR_NETWORK:
+                if(1 == a->param[0])
+                    get_colink_mcu_handle()->reset_factory();
+                else if(0 == a->param[0])
+                    get_colink_ble_handle()->stop();
+                break;
+        }
+    }
+}
+
+/**
  * @brief 将变更位掩码 + JSON 层状态 转换为最小 JSON 字符串
  * 
  * 仅生成 changes 中标记为"已变化"的字段。
@@ -2233,7 +2338,6 @@ int json_generate_changed_status(uint32_t changes, const device_status_t *status
  * @brief MCU→Cloud 上报入口
  * 
  * 完整流程：串口属性 → 更新 JSON 状态 → 对比变化 → 构建最小 JSON → colinkSendUpdate
- * 可作为 colink_uart_set_cloud_report_cb 的回调函数使用。
  */
 void colink_uart_attrs_to_cloud(const serial_attribute_t *attrs, uint8_t attr_count)
 {

@@ -80,6 +80,7 @@ typedef enum
 #define	DEVICE_POWERON_SWITCH_COUNT		("kv_device_poweron_switch_count")
 #define DEVICE_POWERON_RESET_WITHIN_3S	("kv_device_poweron_reset_within_3s")
 
+#define DEVICE_COLINK_MCU_CFG           ("kv_device_colink_mcu_cfg")
 
 #define COLINK_USR_CFG_FLASH_ADDRESS        (USER_SPACE_OFFSET)
 

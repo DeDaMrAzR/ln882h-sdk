@@ -33,7 +33,7 @@ extern "C" {
 
 /* ========== 接收处理任务配置 ========== */
 #define COLINK_UART_RX_RING_SIZE      1024                     /**< 硬件中断到任务的环形缓冲区大小 */
-#define COLINK_UART_TASK_STACK_SIZE   (2 * 1024)               /**< 接收处理任务栈大小 */
+#define COLINK_UART_TASK_STACK_SIZE   (4 * 1024)               /**< 接收处理任务栈大小 */
 
 /* ========== 接收状态机 ========== */
 typedef enum {
@@ -139,16 +139,6 @@ int colink_uart_report_status(const serial_device_status_t *status);
  * @param frame 接收到的帧
  */
 void colink_uart_handle_frame(serial_frame_t *frame);
-
-/**
- * @brief 注册云上报回调（MCU→Cloud）
- * 
- * 当 MCU 通过 IND_REQ 主动上报属性变更时，驱动层更新本地状态后调用此回调。
- * 回调负责将属性变更同步到 JSON 层并通过 colinkSendUpdate 上报云端。
- * 
- * @param cb 云上报回调函数，传 NULL 取消注册
- */
-void colink_uart_set_cloud_report_cb(uart_cloud_report_cb_t cb);
 
 /**
  * @brief 发送 SET_REQ 帧（带属性列表）

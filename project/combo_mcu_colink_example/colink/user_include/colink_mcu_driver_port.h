@@ -27,31 +27,42 @@
 #include "usr_ctrl.h"
 
 enum {
-	POWERON_SWITCH_RESET 	= 0,
-	POWERON_SWITCH_ON,
+    POWERON_SWITCH_RESET 	= 0,
+    POWERON_SWITCH_ON,
 };
+
+typedef struct  {
+    int led_online;
+    int dst_mode; //夏令时模式
+    int dst_offset; //夏令时偏移，单位分钟
+    uint32_t dst_next; //夏令时偏移，单位分钟
+    int dst_next_offset; //夏令时偏移，单位分钟
+    int time_zone; //时区偏移，单位分钟
+} mcu_usr_config_t;
 
 typedef struct
 {
-	uint32_t timep;
+    uint32_t timep;
     int check_reset_result;
+    mcu_usr_config_t cfg;
 
-	void (*init)(void);
-	void (*switch_on)(void);
-	void (*switch_off)(void);
-	
-	void (*cloud_indicate_led_on)(void);
-	void (*cloud_indicate_led_off)(void);
-	void (*ap_indicate_led_on)(void);
-	void (*ap_indicate_led_off)(void);
-	
-	void (*reset)(void);
-	void (*reset_factory)(void);
-	void (*updat_timep)(char* _time);
-	uint32_t (*get_timep)(void);
-	
-	bool (*check_reset)(const uint8_t _time);
- 
+    void (*init)(void);
+    void (*switch_on)(void);
+    void (*switch_off)(void);
+
+    void (*cloud_indicate_led_on)(void);
+    void (*cloud_indicate_led_off)(void);
+    void (*ap_indicate_led_on)(void);
+    void (*ap_indicate_led_off)(void);
+
+    void (*reset)(void);
+    void (*reset_factory)(void);
+    void (*updat_timep)(char* _time);
+    uint32_t (*get_timep)(void);
+    uint32_t (*utc_to_timep)(char* _time);
+
+    bool (*check_reset)(const uint8_t _time);
+
 }COLINK_MCU_DRIVER_ADAPTER;
 
 /**

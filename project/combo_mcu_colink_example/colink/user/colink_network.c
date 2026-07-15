@@ -15,9 +15,11 @@
 #include "colink_sysadapter.h"
 #include "colink_wifi_driver_port.h"
 #include "colink_light_control.h"
-#include "coolkit_light.h"
+//#include "coolkit_light.h"
 #include "colink_net_proto.h"
 #include "colink_light_timer.h"
+#include "colink_uart_driver.h"
+#include "colink_mcu_driver_port.h"
 
 #include "ln_kv_api.h"
 
@@ -54,17 +56,26 @@ static void colinkRecvtypeWithSeq(char* data, char* sequence)
 static void colinkNotifyDevStatus(int32_t status)
 {
     os_printf("colinkNotifyDevStatus %d\r\n", status);
+    serial_attribute_t attrs;
+    uint8_t attr_count = 1;
 
     g_colink_net_status = status;
 
     if (status == DEVICE_BE_DELETED)
     {
-        colink_light_tmr_factory_reset();
+        attrs.attr_id = ATTR_DELETE_DEVICE;
+        attrs.param_len = 0x00;
+        colink_uart_send_set_attrs(&attrs, attr_count, COLINK_CMD_SRC_NET_UPD);
         get_colink_mcu_handle()->reset_factory();
     }
     else if(status == DEVICE_ONLINE)
     {
         char *update = NULL;
+
+        attrs.attr_id = ATTR_NETWORK_STATE;
+        attrs.param_len = 0x01;
+        attrs.param[0] = 0x01;
+        colink_uart_send_set_attrs(&attrs, attr_count, COLINK_CMD_SRC_NET_UPD);
 
         colink_cmd_json_packet("capabilities", &update);
         if(update)
@@ -79,11 +90,18 @@ static void colinkNotifyDevStatus(int32_t status)
             colinkSendUpdate(update);
             OS_Free(update);
         }
-
+        {
+            char query_time[] = "[\"TZ\"]";
+            colinkSendQuery(query_time);
+        }
         colinkSendUTCRequest();
     }
     else if(status == DEVICE_OFFLINE)
     {
+        attrs.attr_id = ATTR_NETWORK_STATE;
+        attrs.param_len = 0x01;
+        attrs.param[0] = 0x02;
+        colink_uart_send_set_attrs(&attrs, attr_count, COLINK_CMD_SRC_NET_UPD);
         //get_colink_mcu_handle()->cloud_indicate_led_off();
     }
 }

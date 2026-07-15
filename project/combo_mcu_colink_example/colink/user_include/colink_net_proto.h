@@ -479,6 +479,15 @@ int json_generate_changed_status(uint32_t changes, const device_status_t *status
                                   char **json_out);
 
 /**
+* @brief MCU→Cloud 功能设置命令入口
+*
+*
+* @param attrs 串口属性数组
+* @param attr_count 属性数量
+*/
+void colink_uart_attrs_to_cmd(const serial_attribute_t *attrs, uint8_t attr_count);
+
+/**
  * @brief MCU→Cloud 上报入口：接收串口属性，同步状态，将变化部分上报云端
  * 
  * 完整流程：
@@ -487,8 +496,6 @@ int json_generate_changed_status(uint32_t changes, const device_status_t *status
  *  3. json_compare_status → 变化位掩码
  *  4. json_generate_changed_status → 最小 JSON
  *  5. colinkSendUpdate → 上报云端
- * 
- * 可作为 colink_uart_set_cloud_report_cb 的回调函数使用。
  * 
  * @param attrs 串口属性数组
  * @param attr_count 属性数量

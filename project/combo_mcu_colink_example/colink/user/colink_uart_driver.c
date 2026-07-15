@@ -271,9 +271,9 @@ int colink_uart_send_data(const uint8_t *data, uint16_t len)
 
     int ret = serial_write(&g_uart_serial, data, len);
 
-#if 1  /* 调试日志 */
+#ifdef DEBUG_PROTO_RAW_DATA  /* 调试日志 */
     LOG(LOG_LVL_INFO, "[UART] TX %d bytes: ", ret);
-    for (int i = 0; i < ret; i++) {
+    for (int i = 0; i < len; i++) {
         LOG(LOG_LVL_INFO, "%02X ", data[i]);
     }
     LOG(LOG_LVL_INFO, "\r\n");
@@ -359,7 +359,7 @@ void colink_uart_process_byte(uint8_t byte)
 
         /* 调用协议层解析帧 */
         if (serial_parse_frame(g_rx_buffer, g_rx_frame_len, &frame) == 0) {
-#if 1  /* 调试日志 */
+#ifdef DEBUG_PROTO_RAW_DATA  /* 调试日志 */
             Log_i("[UART] RX frame OK: opcode=0x%02X, tseq=%d, attrs=%d\n",
                    frame.opcode, frame.tseq, frame.attr_count);
             serial_print_frame(&frame);
@@ -412,14 +412,6 @@ int colink_uart_report_status(const serial_device_status_t *status)
 
     Log_i("[UART] report status, tseq=%d\n", tseq);
     return colink_uart_send_frame(&frame);
-}
-
-/**
- * @brief 注册云上报回调
- */
-void colink_uart_set_cloud_report_cb(uart_cloud_report_cb_t cb)
-{
-    g_cloud_report_cb = cb;
 }
 
 /**
@@ -492,6 +484,8 @@ void colink_uart_handle_frame(serial_frame_t *frame)
 
             /* MCU 上报能力集(0x95~0x99)时更新 g_dev_cap，并在变化时重新上报云端 */
             colink_uart_attrs_to_capabilities(frame->attrs, frame->attr_count);
+            colink_uart_attrs_to_cloud(frame->attrs, frame->attr_count);
+            colink_uart_attrs_to_cmd(frame->attrs, frame->attr_count);
 
             /* 调用云上报回调：将 MCU 上报的变化同步到云端 */
             if (g_cloud_report_cb) {

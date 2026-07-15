@@ -2,6 +2,7 @@
 #include "colink_wifi_driver_port.h"
 #include "colink_light_control.h"
 #include "colink_net_proto.h"
+#include "colink_mcu_driver_port.h"
 
 #include "usr_app.h"
 #include "ble_port.h"
@@ -83,11 +84,23 @@ static void ln_ble_start(void)
     //start ble usr app
     //ble_creat_usr_app_task();
     colink_ble_adv_start();
+
+    {
+        serial_attribute_t attrs;
+        uint8_t attr_count = 1;
+        attrs.attr_id = ATTR_PAIR_NETWORK;
+        attrs.param_len = 0x03;
+        attrs.param[0] = 1;
+        attrs.param[1] = 0;
+        attrs.param[3] = 0;
+        colink_uart_send_set_attrs(&attrs, attr_count, COLINK_CMD_SRC_NET_UPD);
+    }
 }
 
 static void ln_ble_stop(void)
 {
-    get_colink_ble_handle()->pair_en = 0;
+    s_colinkBleDrvAdapter.pair_en = 0;
+
 #ifdef COLINK_BLE_CTRL_EN
     colink_ble_adv_start();
 #else
@@ -481,7 +494,16 @@ static void colink_ble_server_info_response(uint8_t *pDta, uint16_t len)
         Log_e("error ln_kv_set DEVICE_CONFIG_PARA with return %d\r\n", kvret);
     }
     //colink_light_msg_send(COLINK_LIGHT_MSG_PAIR_SUCCESS, NULL, 0);
-
+    {
+        serial_attribute_t attrs;
+        uint8_t attr_count = 1;
+        attrs.attr_id = ATTR_PAIR_NETWORK;
+        attrs.param_len = 0x03;
+        attrs.param[0] = 0;
+        attrs.param[1] = 0;
+        attrs.param[2] = 1;
+        colink_uart_send_set_attrs(&attrs, attr_count, COLINK_CMD_SRC_NET_UPD);
+    }
     p->send(COLINK_BLE_SERVER_INFO_RESPONSE, 0x01, NULL, 0);
     OS_SemaphoreRelease(&get_colink_wifi_handle()->GetIpSemaphore);
 }
