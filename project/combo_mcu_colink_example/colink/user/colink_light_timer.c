@@ -179,7 +179,7 @@ void colink_light_parse_time(char *time, colink_light_timer *state)
 
         pch = strtok(NULL, "ZT.-:");
         p.tm_sec = atoi(pch);
-        Log_e("tm:%d,%d,%d,%d,%d,%d\r\n",p.tm_year, p.tm_mon, p.tm_mday, p.tm_hour ,p.tm_min, p.tm_sec);
+        Log_i("tm:%d,%d,%d,%d,%d,%d\r\n",p.tm_year, p.tm_mon, p.tm_mday, p.tm_hour ,p.tm_min, p.tm_sec);
 
         //update timep
         state->time = (uint32_t)mktime(&p);
@@ -210,6 +210,7 @@ static void colink_light_tmr_cb(void *arg)
 {
     struct tm *p;
     uint32_t local_timep = get_colink_mcu_handle()->timep;
+    bool need_save = false;
 
     p = localtime(&local_timep);
 
@@ -234,34 +235,38 @@ static void colink_light_tmr_cb(void *arg)
                 continue;
 
             if(COLINK_LIGHT_TIMER_ONCE == timer->type) {
-                Log_e("timep %d,time %d\r\n",local_timep, timer->time);
+                Log_i("timep %d,time %d\r\n",local_timep, timer->time);
                 if(local_timep >= timer->time)
                 {
-                    //colinkListDelNode(&light_tmr_list, node);
-                    timer->enable = 0;
-                    /*超时需要在一分钟以内，防止机器关机之后，重启直接超过定时时间执行*/
+                    /* 单次的定时器在触发后失效：超时需要在一分钟以内才真正执行，
+                       防止机器关机之后重启直接超过定时时间误触发 */
                     if((timer->time+60) > local_timep)
                     {
-                        //LightState *p_state = colink_light_get_state();
-                        //colink_light_state_hton(&timer->light, p_state);
-                        //colink_light_msg_send(COLINK_LIGHT_MSG_UPDATE, NULL, 0);
+                        Log_i("once timer [%s] fired, apply action\r\n", timer->mid);
+                        colink_apply_timer_action(timer);
                     }
+                    timer->enable = 0;
+                    need_save = true;   /* 触发/过期后持久化，避免重启重复触发 */
                 }
             } else if(COLINK_LIGHT_TIMER_REPEAT == timer->type) {
                 Log_i("period 0x%02x, hour %d,min %d\r\n",timer->period, (timer->time>>8&0xff), timer->time&0xff);
                 if(timer->period & (1ul << p->tm_wday)
                                 && p->tm_hour == (timer->time >> 8 & 0xff)
                                 && p->tm_min == (timer->time & 0xff)) {
-                    //LightState *p_state = colink_light_get_state();
-                    //colink_light_state_hton(&timer->light, p_state);
                     if(!(timer->period & 0x80)) {
-                        //colink_light_msg_send(COLINK_LIGHT_MSG_UPDATE, NULL, 0);
+                        Log_i("repeat timer [%s] fired, apply action\r\n", timer->mid);
+                        colink_apply_timer_action(timer);
                     }
-                    timer->period |= 0x80;
+                    timer->period |= 0x80;   /* 标记本分钟已触发，避免每秒重复执行 */
                 } else {
                     timer->period &= 0x7f;
                 }
             }
+        }
+
+        if (need_save) {
+            //等下一次设置定时器时，会清空旧记录
+            //colink_light_tmr_save();
         }
     }
 }

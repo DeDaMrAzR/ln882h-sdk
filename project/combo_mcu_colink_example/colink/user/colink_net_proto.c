@@ -19,6 +19,7 @@
 #include "colink_lan.h"
 #include "colink_uart_driver.h"
 #include "colink_profile.h"
+#include "colink_light_timer.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -84,7 +85,10 @@ uint32_t json_string_to_timestamp(const char *time_str) {
 /* ========== 初始化函数 ========== */
 
 /**
- * @brief 初始化设备能力为默认值
+ * @brief 初始化设备能力为默认值（兜底）
+ *
+ * 仅作为 MCU 尚未上报能力集时的兜底默认值；设备上线后，
+ * MCU 应通过串口能力集指令(0x95~0x99)上报真实能力并覆盖此处。
  * @param caps 设备能力结构指针
  */
 void json_init_capabilities(void) {
@@ -580,11 +584,11 @@ int json_parse_command(const char *json_str, device_status_t *status) {
 int json_generate_capabilities(const device_capabilities_t *caps, 
                                 char **json_str) {
     if (!caps) return -1;
-    
+
     /* 创建根对象 */
     cJSON *root = cJSON_CreateObject();
     if (!root) return -1;
-    
+
     /* 创建features对象 */
     cJSON *features = cJSON_CreateObject();
     if (!features) {
@@ -592,10 +596,10 @@ int json_generate_capabilities(const device_capabilities_t *caps,
         return -1;
     }
     cJSON_AddItemToObject(root, "features", features);
-    
+
     /* 添加总控能力 */
     cJSON_AddBoolToObject(features, "totalControl", caps->total_control);
-    
+
     /* 添加灯光能力 */
     cJSON *light = cJSON_CreateObject();
     if (!light) {
@@ -603,7 +607,7 @@ int json_generate_capabilities(const device_capabilities_t *caps,
         return -1;
     }
     cJSON_AddItemToObject(features, "light", light);
-    
+
     cJSON_AddBoolToObject(light, "lTotalControl", caps->light.l_total_control);
     cJSON_AddNumberToObject(light, "model", caps->light.model);
     cJSON_AddNumberToObject(light, "lightRelations", caps->light.light_relations);
@@ -613,7 +617,7 @@ int json_generate_capabilities(const device_capabilities_t *caps,
     cJSON_AddNumberToObject(light, "startUp", caps->light.start_up);
     cJSON_AddNumberToObject(light, "countdownMax", caps->light.countdown_max);
     cJSON_AddNumberToObject(light, "countdownMin", caps->light.countdown_min);
-    
+
     /* 添加白光能力 */
     cJSON *white_light = cJSON_CreateObject();
     if (!white_light) {
@@ -621,13 +625,13 @@ int json_generate_capabilities(const device_capabilities_t *caps,
         return -1;
     }
     cJSON_AddItemToObject(light, "whiteLight", white_light);
-    
+
     cJSON_AddBoolToObject(white_light, "control", caps->light.white_light.control);
     cJSON_AddBoolToObject(white_light, "bright", caps->light.white_light.bright);
     cJSON_AddBoolToObject(white_light, "tem", caps->light.white_light.tem);
     cJSON_AddNumberToObject(white_light, "temRangeMax", caps->light.white_light.tem_max);
     cJSON_AddNumberToObject(white_light, "temRangeMin", caps->light.white_light.tem_min);
-    
+
     /* 添加彩光能力 */
     cJSON *color_light = cJSON_CreateObject();
     if (!color_light) {
@@ -635,11 +639,11 @@ int json_generate_capabilities(const device_capabilities_t *caps,
         return -1;
     }
     cJSON_AddItemToObject(light, "colorLight", color_light);
-    
+
     cJSON_AddBoolToObject(color_light, "control", caps->light.color_light.control);
     cJSON_AddBoolToObject(color_light, "bright", caps->light.color_light.bright);
     cJSON_AddBoolToObject(color_light, "setColor", caps->light.color_light.set_color);
-    
+
     /* 添加风扇能力 */
     cJSON *fan = cJSON_CreateObject();
     if (!fan) {
@@ -647,7 +651,7 @@ int json_generate_capabilities(const device_capabilities_t *caps,
         return -1;
     }
     cJSON_AddItemToObject(features, "fan", fan);
-    
+
     cJSON_AddBoolToObject(fan, "control", caps->fan.control);
     cJSON_AddNumberToObject(fan, "wind", caps->fan.wind);
     cJSON_AddNumberToObject(fan, "speedMin", caps->fan.speed_min);
@@ -658,32 +662,16 @@ int json_generate_capabilities(const device_capabilities_t *caps,
     cJSON_AddNumberToObject(fan, "countdownMin", caps->fan.countdown_min);
     cJSON_AddBoolToObject(fan, "timer", caps->fan.timer);
     cJSON_AddNumberToObject(fan, "startUp", caps->fan.start_up);
-    
+
     /* 添加其他功能 */
     cJSON_AddBoolToObject(features, "mute", caps->mute);
     cJSON_AddBoolToObject(features, "antiTheft", caps->anti_theft);
     cJSON_AddBoolToObject(features, "dnd", caps->dnd);
-    
+
     /* 生成JSON字符串 */
-    char *json_out = cJSON_PrintUnformatted(root);
-    if (!json_out) {
-        cJSON_Delete(root);
-        return -1;
-    }
-    
-    /* 复制到输出缓冲区 */
-    /*int result = 0;
-    if (strlen(json_out) >= buf_size) {
-        result = -1;
-    } else {
-        strncpy(json_str, json_out, buf_size - 1);
-        json_str[buf_size - 1] = '\0';
-    }*/
-    *json_str = json_out;
-    Log_i("cap %s:\n", json_out);
+    *json_str = cJSON_PrintUnformatted(root);
 
     /* 清理 */
-    //cJSON_free(json_out);
     cJSON_Delete(root);
 
     return 0;
@@ -696,9 +684,8 @@ int json_generate_capabilities(const device_capabilities_t *caps,
  * @param buf_size 缓冲区大小
  * @return 0:成功, -1:失败
  */
-int json_generate_status(const device_status_t *status,
-                          char *json_str, size_t buf_size) {
-    if (!status || !json_str || buf_size == 0) return -1;
+int json_generate_status(const device_status_t *status, char **json_str) {
+    if (!status) return -1;
     
     /* 创建根对象 */
     cJSON *root = cJSON_CreateObject();
@@ -824,26 +811,11 @@ int json_generate_status(const device_status_t *status,
     }
     
     /* 生成JSON字符串 */
-    char *json_out = cJSON_PrintUnformatted(root);
-    if (!json_out) {
-        cJSON_Delete(root);
-        return -1;
-    }
-    
-    /* 复制到输出缓冲区 */
-    int result = 0;
-    if (strlen(json_out) >= buf_size) {
-        result = -1;
-    } else {
-        strncpy(json_str, json_out, buf_size - 1);
-        json_str[buf_size - 1] = '\0';
-    }
-    
-    /* 清理 */
-    cJSON_free(json_out);
+    *json_str = cJSON_PrintUnformatted(root);
+
     cJSON_Delete(root);
-    
-    return result;
+
+    return 0;
 }
 
 /* ========== 调试打印函数 ========== */
@@ -1304,11 +1276,13 @@ int colink_cmd_json_parse(char *data, uint8_t type)
     cJSON *item_obj = NULL;
     char * rsp = NULL;
 
-    //Log_i("[%s]", data);
+#ifdef DEBUG_PROTO_RAW_DATA
     for(int kk=0;kk<strlen(data);kk++) {
         LOG(LOG_LVL_INFO, "%c", data[kk]);
     }
     LOG(LOG_LVL_INFO, "\r\n");
+#endif
+
     json_root = cJSON_Parse(data);
     if (!json_root)
     {
@@ -1344,6 +1318,12 @@ int colink_cmd_json_parse(char *data, uint8_t type)
             Log_i("sending %d changed attrs via UART\n", attr_count);
             colink_uart_send_set_attrs(attrs, attr_count, type);
         }
+    }
+
+    /* 定时器设置独立于普通状态命令：即使本次状态无变化也要解析并保存到本地 */
+    cJSON *timers_item = cJSON_GetObjectItem(json_root, "timers");
+    if (timers_item) {
+        colink_light_set_timers(json_root);
     }
 
     cJSON_Delete(json_root);
@@ -1398,9 +1378,338 @@ int colink_cmd_json_packet(char *cmd, char **data)
     if(0 == strcmp(cmd, "capabilities")) {
         json_generate_capabilities(&g_dev_cap, data);
     } else if(0 == strcmp(cmd, "status")) {
-        *data = OS_Malloc(1024);
-        json_generate_status(&g_device_sta, *data, 1024);
+        json_generate_status(&g_device_sta, data);
     }
+#ifdef DEBUG_PROTO_RAW_DATA
+    for(int kk=0;kk<strlen(data);kk++) {
+        LOG(LOG_LVL_INFO, "%c", data[kk]);
+    }
+    LOG(LOG_LVL_INFO, "\r\n");
+#endif
+
+    return 0;
+}
+
+/* ========== 定时器动作解析 / 生效 ========== */
+
+/**
+ * @brief 解析定时器 "do" 负载，填充动作状态与字段掩码
+ *
+ * 复用 json_parse_command 同款的字段名映射（fSwitch/fMode/fSpeed/lSwitch/lType/
+ * whiteBr/whiteCt/color/sceneType ...），但额外用 present 掩码记录 JSON 中真实
+ * 出现的字段，确保定时器生效时只套用被指定的字段，不会把未指定的状态覆盖成默认值。
+ */
+void colink_json_parse_timer_action(cJSON *do_obj, colink_light_timer *timer)
+{
+    if (!timer) return;
+
+    timer->present = 0;
+    if (!do_obj || !cJSON_IsObject(do_obj)) {
+        return;
+    }
+
+    /* 风扇字段 */
+    cJSON *item = NULL;
+
+    item = cJSON_GetObjectItem(do_obj, "fSwitch");
+    if (item && cJSON_IsBool(item)) {
+        timer->sta.fan.f_switch = cJSON_IsTrue(item);
+        timer->present |= COLINK_TIMER_F_SWITCH;
+    }
+
+    item = cJSON_GetObjectItem(do_obj, "fMode");
+    if (item && cJSON_IsString(item)) {
+        if (strcmp(item->valuestring, "comfort") == 0) {
+            timer->sta.fan.f_mode = FAN_MODE_COMFORT;
+        } else if (strcmp(item->valuestring, "nature") == 0) {
+            timer->sta.fan.f_mode = FAN_MODE_NATURE;
+        } else if (strcmp(item->valuestring, "manual") == 0) {
+            timer->sta.fan.f_mode = FAN_MODE_MANUAL;
+        } else if (strcmp(item->valuestring, "sleep") == 0) {
+            timer->sta.fan.f_mode = FAN_MODE_SLEEP;
+        }
+        timer->present |= COLINK_TIMER_F_MODE;
+    }
+
+    item = cJSON_GetObjectItem(do_obj, "fSpeed");
+    if (item && cJSON_IsNumber(item)) {
+        timer->sta.fan.f_speed = (uint8_t)item->valuedouble;
+        timer->present |= COLINK_TIMER_F_SPEED;
+    }
+
+    item = cJSON_GetObjectItem(do_obj, "fRock");
+    if (item && cJSON_IsBool(item)) {
+        timer->sta.fan.f_rock = cJSON_IsTrue(item);
+        timer->present |= COLINK_TIMER_F_ROCK;
+    }
+
+    item = cJSON_GetObjectItem(do_obj, "fDirection");
+    if (item && cJSON_IsString(item)) {
+        if (strcmp(item->valuestring, "forward") == 0) {
+            timer->sta.fan.f_direction = FAN_DIR_FORWARD;
+        } else if (strcmp(item->valuestring, "reverse") == 0) {
+            timer->sta.fan.f_direction = FAN_DIR_REVERSE;
+        }
+        timer->present |= COLINK_TIMER_F_DIR;
+    }
+
+    /* 灯光总开关 / 类型 / 子灯开关 */
+    item = cJSON_GetObjectItem(do_obj, "lSwitch");
+    if (item && cJSON_IsBool(item)) {
+        timer->sta.light.l_switch = cJSON_IsTrue(item);
+        timer->present |= COLINK_TIMER_L_SWITCH;
+    }
+
+    item = cJSON_GetObjectItem(do_obj, "lType");
+    if (item && cJSON_IsString(item)) {
+        if (strcmp(item->valuestring, "white") == 0) {
+            timer->sta.light.l_type = L_TYPE_WHITE;
+        } else if (strcmp(item->valuestring, "color") == 0) {
+            timer->sta.light.l_type = L_TYPE_COLOR;
+        } else if (strcmp(item->valuestring, "scene") == 0) {
+            timer->sta.light.l_type = L_TYPE_SCENE;
+        } else if (strcmp(item->valuestring, "white_and_color") == 0) {
+            timer->sta.light.l_type = L_TYPE_WHITE_COLOR;
+        }
+        timer->present |= COLINK_TIMER_L_TYPE;
+    }
+
+    item = cJSON_GetObjectItem(do_obj, "lwSwitch");
+    if (item && cJSON_IsBool(item)) {
+        timer->sta.light.lw_switch = cJSON_IsTrue(item);
+        timer->present |= COLINK_TIMER_LW_SWITCH;
+    }
+
+    item = cJSON_GetObjectItem(do_obj, "lcSwitch");
+    if (item && cJSON_IsBool(item)) {
+        timer->sta.light.lc_switch = cJSON_IsTrue(item);
+        timer->present |= COLINK_TIMER_LC_SWITCH;
+    }
+
+    /* 白光亮度 / 色温 */
+    item = cJSON_GetObjectItem(do_obj, "whiteBr");
+    if (item && cJSON_IsNumber(item)) {
+        timer->sta.light.white_br = (uint8_t)item->valuedouble;
+        timer->present |= COLINK_TIMER_WHITE_BR;
+    }
+
+    item = cJSON_GetObjectItem(do_obj, "whiteCt");
+    if (item && cJSON_IsNumber(item)) {
+        timer->sta.light.white_ct = (uint8_t)item->valuedouble;
+        timer->present |= COLINK_TIMER_WHITE_CT;
+    }
+
+    /* 彩光颜色 / 亮度 */
+    item = cJSON_GetObjectItem(do_obj, "color");
+    if (item && cJSON_IsObject(item)) {
+        cJSON *r = cJSON_GetObjectItem(item, "r");
+        cJSON *g = cJSON_GetObjectItem(item, "g");
+        cJSON *b = cJSON_GetObjectItem(item, "b");
+        if (r && cJSON_IsNumber(r)) timer->sta.light.color.r = (uint8_t)r->valuedouble;
+        if (g && cJSON_IsNumber(g)) timer->sta.light.color.g = (uint8_t)g->valuedouble;
+        if (b && cJSON_IsNumber(b)) timer->sta.light.color.b = (uint8_t)b->valuedouble;
+        timer->present |= COLINK_TIMER_COLOR;
+    }
+
+    item = cJSON_GetObjectItem(do_obj, "colorBr");
+    if (item && cJSON_IsNumber(item)) {
+        timer->sta.light.color_br = (uint8_t)item->valuedouble;
+        timer->present |= COLINK_TIMER_COLOR_BR;
+    }
+
+    /* 情景类型 + 情景子对象（br/tf/sp） */
+    item = cJSON_GetObjectItem(do_obj, "sceneType");
+    if (item && cJSON_IsString(item)) {
+        const char *scene_names[] = {"bright", "goodNight", "read", "nightLight",
+                                     "party", "leisure", "soft", "colorful"};
+        scene_type_t scene_types[] = {SCENE_BRIGHT, SCENE_GOODNIGHT, SCENE_READ, SCENE_NIGHTLIGHT,
+                                      SCENE_PARTY, SCENE_LEISURE, SCENE_SOFT, SCENE_COLORFUL};
+        for (int i = 0; i < 8; i++) {
+            if (strcmp(item->valuestring, scene_names[i]) == 0) {
+                timer->sta.light.scene_type = scene_types[i];
+                break;
+            }
+        }
+        timer->present |= COLINK_TIMER_SCENE_TYPE;
+
+        /* 情景子对象（如 "bright": {"br":..,"ct":..} 或 "colorful": {"br":..,"tf":..,"sp":..}） */
+        cJSON *scene_obj = cJSON_GetObjectItem(do_obj, item->valuestring);
+        if (scene_obj && cJSON_IsObject(scene_obj)) {
+            cJSON *val = cJSON_GetObjectItem(scene_obj, "br");
+            if (val && cJSON_IsNumber(val)) {
+                timer->sta.light.scene_br = (uint8_t)val->valuedouble;
+                timer->present |= COLINK_TIMER_SCENE_BR;
+            }
+            val = cJSON_GetObjectItem(scene_obj, "tf");
+            if (val && cJSON_IsNumber(val)) {
+                timer->sta.light.scene_tf = (uint8_t)val->valuedouble;
+                timer->present |= COLINK_TIMER_SCENE_TF;
+            }
+            val = cJSON_GetObjectItem(scene_obj, "sp");
+            if (val && cJSON_IsNumber(val)) {
+                timer->sta.light.scene_sp = (uint8_t)val->valuedouble;
+                timer->present |= COLINK_TIMER_SCENE_SP;
+            }
+        }
+    }
+
+    /* 渐明 / 渐暗时间 */
+    item = cJSON_GetObjectItem(do_obj, "fadeOn");
+    if (item && cJSON_IsNumber(item)) {
+        timer->sta.light.fade_on = (float)item->valuedouble;
+        timer->present |= COLINK_TIMER_FADE_ON;
+    }
+    item = cJSON_GetObjectItem(do_obj, "fadeOff");
+    if (item && cJSON_IsNumber(item)) {
+        timer->sta.light.fade_off = (float)item->valuedouble;
+        timer->present |= COLINK_TIMER_FADE_OFF;
+    }
+}
+
+/**
+ * @brief 定时器生效：套用动作到 g_device_sta，并同步 MCU 与云端
+ *
+ * - 仅套用 timer->present 中置位的字段，未指定的字段保持不变；
+ * - 与旧状态对比得到变化位掩码，将变化以最小属性集下发 MCU（SET_REQ）；
+ * - 通过 colinkSendUpdate 上报云端，并通过 LAN mdns_update 同步局域网。
+ */
+void colink_apply_timer_action(const colink_light_timer *timer)
+{
+    if (!timer || !timer->enable) return;
+
+    uint32_t present = timer->present;
+    device_status_t old_status = g_device_sta;
+    device_status_t *s = &g_device_sta;
+
+    if (present & COLINK_TIMER_F_SWITCH)   s->fan.f_switch = timer->sta.fan.f_switch;
+    if (present & COLINK_TIMER_F_MODE)     s->fan.f_mode = timer->sta.fan.f_mode;
+    if (present & COLINK_TIMER_F_SPEED)    s->fan.f_speed = timer->sta.fan.f_speed;
+    if (present & COLINK_TIMER_F_ROCK)     s->fan.f_rock = timer->sta.fan.f_rock;
+    if (present & COLINK_TIMER_F_DIR)      s->fan.f_direction = timer->sta.fan.f_direction;
+
+    if (present & COLINK_TIMER_L_SWITCH)   s->light.l_switch = timer->sta.light.l_switch;
+    if (present & COLINK_TIMER_L_TYPE)     s->light.l_type = timer->sta.light.l_type;
+    if (present & COLINK_TIMER_LW_SWITCH)  s->light.lw_switch = timer->sta.light.lw_switch;
+    if (present & COLINK_TIMER_LC_SWITCH)  s->light.lc_switch = timer->sta.light.lc_switch;
+    if (present & COLINK_TIMER_WHITE_BR)   s->light.white_br = timer->sta.light.white_br;
+    if (present & COLINK_TIMER_WHITE_CT)   s->light.white_ct = timer->sta.light.white_ct;
+    if (present & COLINK_TIMER_COLOR)      s->light.color = timer->sta.light.color;
+    if (present & COLINK_TIMER_COLOR_BR)   s->light.color_br = timer->sta.light.color_br;
+    if (present & COLINK_TIMER_SCENE_TYPE) s->light.scene_type = timer->sta.light.scene_type;
+    if (present & COLINK_TIMER_SCENE_BR)   s->light.scene_br = timer->sta.light.scene_br;
+    if (present & COLINK_TIMER_SCENE_TF)   s->light.scene_tf = timer->sta.light.scene_tf;
+    if (present & COLINK_TIMER_SCENE_SP)   s->light.scene_sp = timer->sta.light.scene_sp;
+    if (present & COLINK_TIMER_FADE_ON)    s->light.fade_on = timer->sta.light.fade_on;
+    if (present & COLINK_TIMER_FADE_OFF)   s->light.fade_off = timer->sta.light.fade_off;
+
+    uint32_t changes = json_compare_status(&old_status, &g_device_sta);
+    if (changes == 0) {
+        Log_i("[Timer] action produced no state change, skip sync\n");
+        return;
+    }
+
+    /* 1) 下发 MCU：将变化字段转为串口属性，通过 SET_REQ 下发 */
+    serial_attribute_t attrs[SERIAL_MAX_ATTRIBUTES];
+    uint8_t attr_count = 0;
+    if (json_build_changed_attrs(changes, &g_device_sta, attrs, &attr_count) == 0) {
+        Log_i("[Timer] sending %d changed attrs via UART\n", attr_count);
+        colink_uart_send_set_attrs(attrs, attr_count, COLINK_CMD_SRC_REM_CTL);
+    }
+
+    /* 2) 上报云端 + 局域网 */
+    char *update = NULL;
+    colink_cmd_json_packet("status", &update);
+    if (update) {
+        Log_i("[Timer] report new status to cloud: %s\n", update);
+        colinkSendUpdate(update);
+        //get_colink_lan_handle()->mdns_update((uint8_t *)update, (uint16_t)strlen(update));
+        OS_Free(update);
+    }
+}
+
+int colink_light_set_timers(cJSON *obj)
+{
+    cJSON *json_root = obj;
+    cJSON *timers_p = NULL;
+    cJSON *mId = NULL;
+    cJSON *one_timer_p = NULL;
+    cJSON *timer_do_p = NULL;
+    cJSON *type_p = NULL;
+    cJSON *json_temp_p = NULL;
+    uint8_t timer_num = 0;
+    uint8_t i = 0;
+    colink_light_timer cfg_timer;
+
+    if (!json_root)
+    {
+        Log_e("parse json failed");
+        return -1;
+    }
+    timers_p = cJSON_GetObjectItem(json_root, "timers");
+
+    if (!timers_p)
+    {
+        Log_e("no timer item");
+        return -1;
+    }
+
+    timer_num = cJSON_GetArraySize(timers_p);
+
+    /* App 下发的 timers 为全量替换：先清空本地，再按新列表重建 */
+    colink_light_tmr_clear();
+
+    for (i = 0; i < timer_num; i++)
+    {
+        memset(&cfg_timer, 0, sizeof(cfg_timer));
+        one_timer_p = cJSON_GetArrayItem(timers_p, i);
+
+        mId = cJSON_GetObjectItem(one_timer_p, "mId");
+        if (mId && mId->valuestring) {
+            strncpy(cfg_timer.mid, mId->valuestring, sizeof(cfg_timer.mid) - 1);
+            cfg_timer.mid[sizeof(cfg_timer.mid) - 1] = '\0';
+        }
+        Log_i("timer mid: %s", cfg_timer.mid);
+
+        json_temp_p = cJSON_GetObjectItem(one_timer_p, "enabled");
+        if (json_temp_p) {
+            cfg_timer.enable = json_temp_p->valueint;
+        }
+        Log_i("timer enable: %d", cfg_timer.enable);
+
+        /* type 优先用 "type"，兼容 "coolkit_timer_type" */
+        type_p = cJSON_GetObjectItem(one_timer_p, "type");
+        if (!type_p) {
+            type_p = cJSON_GetObjectItem(one_timer_p, "coolkit_timer_type");
+        }
+        if (type_p && type_p->valuestring) {
+            if (strcmp(type_p->valuestring, "once") == 0) {
+                Log_i("timer type: once");
+                cfg_timer.type = COLINK_LIGHT_TIMER_ONCE;
+            } else if (strcmp(type_p->valuestring, "repeat") == 0) {
+                Log_i("timer type: repeat");
+                cfg_timer.type = COLINK_LIGHT_TIMER_REPEAT;
+            } else if (strcmp(type_p->valuestring, "duration") == 0) {
+                Log_i("timer type: duration");
+                cfg_timer.type = COLINK_LIGHT_TIMER_DURATION;
+            }
+        }
+
+        /* 解析 "do" 动作（风扇 + 灯光），填充 cfg_timer.sta 与 cfg_timer.present */
+        timer_do_p = cJSON_GetObjectItem(one_timer_p, "do");
+        colink_json_parse_timer_action(timer_do_p, &cfg_timer);
+
+        /* 解析触发时间（once: ISO 时间戳；repeat: "分 时 * * 星期"） */
+        json_temp_p = cJSON_GetObjectItem(one_timer_p, "at");
+        if (json_temp_p && json_temp_p->valuestring) {
+            colink_light_parse_time(json_temp_p->valuestring, &cfg_timer);
+        }
+        Log_i("timer at: %d", cfg_timer.time);
+
+        colink_light_tmr_insert(&cfg_timer);
+    }
+
+    /* 保存到本地 Flash，设备重启后可继续生效 */
+    colink_light_tmr_save();
 
     return 0;
 }
@@ -1612,6 +1921,126 @@ int serial_attrs_map_to_dev_status(const serial_attribute_t *attrs, uint8_t attr
     }
 
     return 0;
+}
+
+/**
+ * @brief 将串口能力集属性(0x95~0x99)映射到设备能力结构
+ *
+ * 仅更新 attrs 中出现的能力字段，未出现的字段保持不变。
+ * 语义：能力集合字段表达的是"设备是否支持某功能"(true/false)，
+ * 与 device_status_t 中同名/同义字段(表达"当前开关状态")含义不同、互不影响。
+ *
+ * @param attrs 串口属性数组
+ * @param attr_count 属性数量
+ * @param caps  设备能力结构指针（输出，一般为 &g_dev_cap）
+ */
+static void serial_attrs_update_capabilities(const serial_attribute_t *attrs, uint8_t attr_count,
+                                              device_capabilities_t *caps)
+{
+    if (!attrs || !caps || attr_count == 0) return;
+
+    for (uint8_t i = 0; i < attr_count; i++) {
+        const serial_attribute_t *a = &attrs[i];
+
+        switch (a->attr_id) {
+            case ATTR_CAP_TOTAL:   /* 设备通用能力集 */
+                if (a->param_len >= 4) {
+                    caps->total_control = (a->param[0] != 0);
+                    caps->mute          = (a->param[1] != 0);
+                    caps->anti_theft    = (a->param[2] != 0);
+                    caps->dnd           = (a->param[3] != 0);
+                }
+                break;
+
+            case ATTR_CAP_LIGHT:   /* 灯通用能力集: uint8*5 + uint16*4 */
+                if (a->param_len >= 13) {
+                    caps->light.l_total_control = (a->param[0] != 0);
+                    caps->light.model           = a->param[1];
+                    caps->light.light_relations = a->param[2];
+                    caps->light.timer           = (a->param[3] != 0);
+                    caps->light.start_up        = a->param[4];
+                    caps->light.fade_max        = (uint16_t)((a->param[5]  << 8) | a->param[6]);
+                    caps->light.fade_min        = (uint16_t)((a->param[7]  << 8) | a->param[8]);
+                    caps->light.countdown_max   = (uint16_t)((a->param[9]  << 8) | a->param[10]);
+                    caps->light.countdown_min   = (uint16_t)((a->param[11] << 8) | a->param[12]);
+                }
+                break;
+
+            case ATTR_CAP_WHITE:   /* 白光专用能力集: uint8*3 + uint16*2 */
+                if (a->param_len >= 7) {
+                    caps->light.white_light.control = (a->param[0] != 0);
+                    caps->light.white_light.bright  = (a->param[1] != 0);
+                    caps->light.white_light.tem     = (a->param[2] != 0);
+                    caps->light.white_light.tem_max = (uint16_t)((a->param[3] << 8) | a->param[4]);
+                    caps->light.white_light.tem_min = (uint16_t)((a->param[5] << 8) | a->param[6]);
+                }
+                break;
+
+            case ATTR_CAP_COLOR:   /* 彩光专用能力集: uint8*3 */
+                if (a->param_len >= 3) {
+                    caps->light.color_light.control   = (a->param[0] != 0);
+                    caps->light.color_light.bright    = (a->param[1] != 0);
+                    caps->light.color_light.set_color = (a->param[2] != 0);
+                }
+                break;
+
+            case ATTR_CAP_FAN:     /* 风扇通用能力集: uint8*8 + uint16*2 */
+                if (a->param_len >= 12) {
+                    caps->fan.control      = (a->param[0] != 0);
+                    caps->fan.wind         = a->param[1];
+                    caps->fan.speed_min    = a->param[2];
+                    caps->fan.speed_max    = a->param[3];
+                    caps->fan.rock         = (a->param[4] != 0);
+                    caps->fan.airflow      = (a->param[5] != 0);
+                    caps->fan.timer        = (a->param[6] != 0);
+                    caps->fan.start_up     = a->param[7];
+                    caps->fan.countdown_max = (uint16_t)((a->param[8]  << 8) | a->param[9]);
+                    caps->fan.countdown_min = (uint16_t)((a->param[10] << 8) | a->param[11]);
+                }
+                break;
+
+            default:
+                break;
+        }
+    }
+}
+
+/**
+ * @brief MCU→Cloud 能力集上报入口
+ *
+ * 解析 MCU 通过串口能力集指令(0x95~0x99)上报的能力并更新 g_dev_cap。
+ * 当能力发生变化时，自动重新上报设备能力到云端，保证云端与 MCU 一致。
+ * 仅处理能力集属性，可作为 IND_REQ 处理流程的一部分直接调用。
+ *
+ * @param attrs 串口属性数组
+ * @param attr_count 属性数量
+ */
+void colink_uart_attrs_to_capabilities(const serial_attribute_t *attrs, uint8_t attr_count)
+{
+    if (!attrs || attr_count == 0) return;
+
+    /* 仅当本帧含能力集属性时才处理，避免无谓拷贝 */
+    bool has_cap = false;
+    for (uint8_t i = 0; i < attr_count; i++) {
+        if (attrs[i].attr_id >= ATTR_CAP_TOTAL && attrs[i].attr_id <= ATTR_CAP_FAN) {
+            has_cap = true;
+            break;
+        }
+    }
+    if (!has_cap) return;
+
+    device_capabilities_t old_cap = g_dev_cap;
+    serial_attrs_update_capabilities(attrs, attr_count, &g_dev_cap);
+
+    if (memcmp(&old_cap, &g_dev_cap, sizeof(device_capabilities_t)) != 0) {
+        Log_i("[Cap] device capabilities updated by MCU, re-reporting to cloud\n");
+        char *update = NULL;
+        colink_cmd_json_packet("capabilities", &update);
+        if (update) {
+            colinkSendUpdate(update);
+            OS_Free(update);
+        }
+    }
 }
 
 /**

@@ -187,7 +187,7 @@ typedef struct {
  * @brief 灯光能力结构
  */
 typedef struct {
-    bool l_total_control;      // 灯总开关
+    bool l_total_control;      //【能力】灯是否支持总开关（区别于 light.l_switch 当前状态）
     uint8_t model;             // 灯光模式（位掩码）
     uint8_t light_relations;   // 互斥关系（位掩码）
     uint16_t fade_max;         // 渐变最大值（秒）
@@ -218,14 +218,19 @@ typedef struct {
 
 /**
  * @brief 设备能力结构
+ *
+ * 注意：能力集合字段表达的是"设备【是否支持】某功能"(true/false)，
+ * 与 device_status_t 中同名/同义字段(表达"当前【开关状态】")含义不同、
+ * 命名相近但互不影响，切勿混淆。
+ * 该结构由 MCU 通过串口能力集指令(0x95~0x99)上报设置。
  */
 typedef struct {
-    bool total_control;    // 设备总开关
+    bool total_control;    //【能力】设备是否支持总开关
     light_capabilities_t light;
     fan_capabilities_t fan;
-    bool mute;             // 静音模式
-    bool anti_theft;       // 防盗模式
-    bool dnd;              // 勿扰模式
+    bool mute;             //【能力】是否支持静音模式
+    bool anti_theft;       //【能力】是否支持防盗模式
+    bool dnd;              //【能力】是否支持勿扰模式
 } device_capabilities_t;
 
 /**
@@ -294,14 +299,17 @@ typedef struct {
 
 /**
  * @brief 设备状态结构
+ *
+ * 注意：其中 total_switch / mute / anti_theft / dnd 表示设备"当前【开关状态】"，
+ * 与 device_capabilities_t 中同名/同义字段(表示"是否支持")含义不同，互不影响。
  */
 typedef struct {
-    bool total_switch;     // 设备总开关
+    bool total_switch;     //【状态】设备总开关当前状态
     light_status_t light;
     fan_status_t fan;
-    bool mute;             // 静音模式
-    bool anti_theft;       // 防盗模式
-    bool dnd;              // 勿扰模式
+    bool mute;             //【状态】静音模式当前开关
+    bool anti_theft;       //【状态】防盗模式当前开关
+    bool dnd;              //【状态】勿扰模式当前开关
     startup_t f_startup;   // 风扇上电反应（枚举类型）
     startup_t l_startup;   // 灯上电反应（枚举类型）
     fan_startup_custom_t f_startup_custom;   // 风扇自定义上电配置
@@ -348,8 +356,7 @@ int json_generate_capabilities(const device_capabilities_t *caps,
  * @param buf_size 缓冲区大小
  * @return 0:成功, -1:失败
  */
-int json_generate_status(const device_status_t *status,
-                          char *json_str, size_t buf_size);
+int json_generate_status(const device_status_t *status, char **json_str);
 
 /**
  * @brief 打印设备能力（调试用）
@@ -487,6 +494,18 @@ int json_generate_changed_status(uint32_t changes, const device_status_t *status
  * @param attr_count 属性数量
  */
 void colink_uart_attrs_to_cloud(const serial_attribute_t *attrs, uint8_t attr_count);
+
+/**
+ * @brief MCU→Cloud 能力集上报入口
+ *
+ * 解析 MCU 通过串口能力集指令(0x95~0x99)上报的能力，更新全局 g_dev_cap。
+ * 当能力发生变化时，自动重新上报设备能力到云端，保证云端与 MCU 一致。
+ * 仅处理能力集属性(0x95~0x99)，其余属性忽略。
+ *
+ * @param attrs 串口属性数组（一般直接传入 IND_REQ 帧的整组属性）
+ * @param attr_count 属性数量
+ */
+void colink_uart_attrs_to_capabilities(const serial_attribute_t *attrs, uint8_t attr_count);
 
 #ifdef __cplusplus
 }

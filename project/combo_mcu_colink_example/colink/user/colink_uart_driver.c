@@ -5,6 +5,8 @@
 
 #include "colink_uart_driver.h"
 
+#include "colink_net_proto.h"
+
 #include "usr_ctrl.h"
 
 #include "serial.h"
@@ -487,6 +489,9 @@ void colink_uart_handle_frame(serial_frame_t *frame)
                     colink_uart_send_frame(&cfm_frame);
                 }
             }
+
+            /* MCU 上报能力集(0x95~0x99)时更新 g_dev_cap，并在变化时重新上报云端 */
+            colink_uart_attrs_to_capabilities(frame->attrs, frame->attr_count);
 
             /* 调用云上报回调：将 MCU 上报的变化同步到云端 */
             if (g_cloud_report_cb) {

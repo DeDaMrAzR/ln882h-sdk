@@ -11,6 +11,7 @@ extern "C" {
 
 #define COLINK_DEBUG      0
 #define _LN882H_SDK_V1_8_ 1
+#define DEBUG_PROTO_RAW_DATA
 
 uint8_t get_log_lvl(void);
 

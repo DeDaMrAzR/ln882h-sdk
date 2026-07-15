@@ -354,7 +354,7 @@ static void ln_start_timep_scan(void)
 		return;
 	}
 	Log_i("start %s timer ... ", __func__);
-	ln_start_tmr(&s_timepTmr, OS_TIMER_PERIODIC, ln_scan_timep_tmr_cb, NULL, 5000);
+	ln_start_tmr(&s_timepTmr, OS_TIMER_PERIODIC, ln_scan_timep_tmr_cb, NULL, 1000);
 	Log_i("start %s timer ... suc!", __func__);
 }
 
