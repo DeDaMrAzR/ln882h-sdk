@@ -391,7 +391,7 @@ static void ln_ble_connect_cb(void *arg)
     ble_evt_connected_t * evt_conn = (ble_evt_connected_t *)arg;
 
     uint8_t conn_idx = evt_conn->conn_idx;
-    LOG(LOG_LVL_TRACE, "ln_ble_connect conn_id=%d\r\n", conn_idx);
+    LOG(LOG_LVL_INFO, "ln_ble_connect conn_id=%d\r\n", conn_idx);
 
     ble_evt_connected_t *data = blib_malloc(sizeof(ble_evt_connected_t));
     memcpy(data, evt_conn, sizeof(ble_evt_connected_t));
@@ -402,7 +402,7 @@ static void ln_ble_disconnect_cb(void *arg)
 {
     ble_evt_disconnected_t *evt_disconn = (ble_evt_disconnected_t *)arg;
     uint8_t ble_role = ln_kv_ble_usr_data_get()->ble_role;
-    LOG(LOG_LVL_TRACE, "ln_ble_disconnect conn_id=%d\r\n", evt_disconn->conn_idx);
+    LOG(LOG_LVL_INFO, "ln_ble_disconnect conn_id=%d\r\n", evt_disconn->conn_idx);
 
     if((ble_role & BLE_ROLE_PERIPHERAL)) {
         if(BLE_CONFIG_AUTO_ADV && LE_ADV_STATE_STOPED == le_adv_state_get())
@@ -452,20 +452,15 @@ static void ln_ble_stack_init(void)
 {
     //1.controller init
     ln_bd_addr_t bt_addr = {0};
-#ifdef BLE_USE_STATIC_PUBLIC_ADDR
-    ln_bd_addr_t *kv_addr = ln_kv_ble_pub_addr_get();
-    memcpy(&bt_addr, kv_addr, sizeof(ln_bd_addr_t));
-#else
-    ln_bd_addr_t *kv_addr = ln_kv_ble_pub_addr_get();
-    memcpy(&bt_addr, kv_addr, sizeof(ln_bd_addr_t));
-    ln_bd_addr_t static_addr = {BLE_DEFAULT_PUBLIC_ADDR};
+    
+    extern uint8_t g_chip_wifi_mac[6];
+    bt_addr.addr[0] = g_chip_wifi_mac[5];
+    bt_addr.addr[1] = g_chip_wifi_mac[4];
+    bt_addr.addr[2] = g_chip_wifi_mac[3];
+    bt_addr.addr[3] = g_chip_wifi_mac[2];
+    bt_addr.addr[4] = g_chip_wifi_mac[1];
+    bt_addr.addr[5] = g_chip_wifi_mac[0];
 
-    if(!memcmp(kv_addr->addr, static_addr.addr, LN_BD_ADDR_LEN)) {
-        ln_generate_random_mac(bt_addr.addr);
-        bt_addr.addr[5] |= 0xC0; // This address is random generated, so assign 0x11 => Static Random Address
-        ln_kv_ble_addr_store(bt_addr);
-    }
-#endif
     extern void rw_init(uint8_t mac[6]);
     rw_init(bt_addr.addr);
 
@@ -569,16 +564,16 @@ void ble_app_task_entry(void *params)
                     pkt_size.tx_time   = 2120;
                     ln_gap_set_le_pkt_size(p_param->conn_idx,  &pkt_size);
 
-                    if(!p_param->role)
-                        OS_MsDelay(100);
-                    else
-                        OS_MsDelay(1000);
-                    ln_ble_conn_param_t conn_param;
-                    conn_param.intv_min = 80;
-                    conn_param.intv_max = 90;
-                    conn_param.latency = 0;
-                    conn_param.time_out = 3000;
-                    ln_ble_conn_param_update(p_param->conn_idx, &conn_param);
+//                    if(!p_param->role)
+//                        OS_MsDelay(100);
+//                    else
+//                        OS_MsDelay(1000);
+//                    ln_ble_conn_param_t conn_param;
+//                    conn_param.intv_min = 80;
+//                    conn_param.intv_max = 90;
+//                    conn_param.latency = 0;
+//                    conn_param.time_out = 3000;
+//                    ln_ble_conn_param_update(p_param->conn_idx, &conn_param);
                 }
                     break;
 

@@ -83,10 +83,10 @@ int ln_kv_ble_name_store(const uint8_t *name, uint16_t name_len)
 static int ln_kv_ble_name_load(void)
 {
     memset(&g_bt_name, 0, sizeof(kv_name_info_t));
-    if (btparam_has_stored(KV_SYSPARAM_BLE_NAME))
-    {
-        btparam_load(KV_SYSPARAM_BLE_NAME, (void *)&g_bt_name, sizeof(kv_name_info_t));
-    }
+//    if (btparam_has_stored(KV_SYSPARAM_BLE_NAME))
+//    {
+//        btparam_load(KV_SYSPARAM_BLE_NAME, (void *)&g_bt_name, sizeof(kv_name_info_t));
+//    }
     if(!g_bt_name.name_len)
     {
         memcpy(g_bt_name.name, BLE_DEFAULT_DEVICE_NAME, BLE_DEVICE_NAME_LEN);
@@ -163,10 +163,10 @@ static int ln_kv_ble_user_data_load(void)
     int ret = BT_KV_ERR_NONE;
 
     memset(&g_bt_usr_data, 0, sizeof(g_bt_usr_data));
-    if (btparam_has_stored(KV_SYSPARAM_BLE_USR_DATA))
-    {
-        ret = btparam_load(KV_SYSPARAM_BLE_USR_DATA, (void *)&g_bt_usr_data, sizeof(g_bt_usr_data));
-    }
+//    if (btparam_has_stored(KV_SYSPARAM_BLE_USR_DATA))
+//    {
+//        ret = btparam_load(KV_SYSPARAM_BLE_USR_DATA, (void *)&g_bt_usr_data, sizeof(g_bt_usr_data));
+//    }
 
     if(BLE_APP_NVDS_MAGIC_NUM != g_bt_usr_data.magic)
     {
@@ -218,9 +218,9 @@ int ln_kv_ble_app_init(void)
     LOG(LOG_LVL_TRACE,"ln_kv_ble_app_init...\r\n");
 
     ln_kv_ble_name_load();
-    ln_kv_ble_addr_load();
-    //ln_kv_ble_irk_load();
-    //ln_kv_ble_user_data_load();
+//    ln_kv_ble_addr_load();
+//    ln_kv_ble_irk_load();
+    ln_kv_ble_user_data_load();
 
     return 0;
 }

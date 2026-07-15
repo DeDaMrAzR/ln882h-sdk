@@ -116,6 +116,7 @@ a lot of data that needs to be copied, this should be set high. */
 #define LWIP_BROADCAST_PING     LWIP_IPV6
 #define LWIP_MULTICAST_PING     LWIP_IPV6
 
+#define LWIP_CONFIG_FAST_DHCP   0
 
 /* ---------- UDP options ---------- */
 #define LWIP_UDP                1

@@ -27,7 +27,7 @@ void ln_delay_ms(unsigned int time)
     else
     //160M
     {
-        time_1ms = 19995;
+        time_1ms = 19995*2;
     }
     while(time--)
     {

@@ -47,9 +47,13 @@ static void temp_cal_app_task_entry(void *params);
 static uint8_t mac_addr[6]        = {0};
 static uint8_t psk_value[40]      = {0x0};
 
+#define DEFAULT_SSID_PREFIX   "LN_WiFi-"
+char g_softap_ssid[SSID_MAX_LEN]    = DEFAULT_SSID_PREFIX;
+char g_softap_pwd[PASSWORD_MAX_LEN] = "12345678";
+
 wifi_sta_connect_t connect = {
-    .ssid    = "TL_WR741N_7F84",
-    .pwd     = "12345678901234567890123456",
+    .ssid    = "T",
+    .pwd     = "12345678",
     .bssid   = NULL,
     .psk_value = NULL,
 };
@@ -66,7 +70,7 @@ wifi_softap_cfg_t ap_cfg = {
     .bssid           = mac_addr,
     .ext_cfg = {
         .channel         = 6,
-        .authmode        = WIFI_AUTH_WPA_WPA2_PSK,//WIFI_AUTH_OPEN,
+        .authmode        = WIFI_AUTH_WPA2_PSK,//WIFI_AUTH_OPEN,
         .ssid_hidden     = 0,
         .beacon_interval = 100,
         .psk_value = NULL,
@@ -74,7 +78,7 @@ wifi_softap_cfg_t ap_cfg = {
 };
 
 static uint8_t g_chip_uid[16]      = {0};
-static uint8_t g_chip_wifi_mac[6]  = {0x00, 0x50, 0x00, 0x00, 0x00, 0x00};
+uint8_t g_chip_wifi_mac[6]  = {0x00, 0x50, 0x00, 0x00, 0x00, 0x00};
 
 static uint32_t djb_hash_hexdata(const char *input, uint32_t len)
 {
@@ -136,9 +140,10 @@ static void netdev_get_ip_callback(struct netif *nif)
 
 static void wifi_init_sta(void)
 {
+    //1. generate mac
     memcpy(mac_addr, g_chip_wifi_mac, sizeof(mac_addr));
 
-    //1. net device(lwip)
+    //2. net device(lwip)
     netdev_set_mac_addr(NETIF_IDX_STA, mac_addr);
     netdev_set_active(NETIF_IDX_STA);
     netdev_get_ip_cb_set(netdev_get_ip_callback);
@@ -149,7 +154,7 @@ static void wifi_init_sta(void)
     netif_set_ip6_autoconfig_enabled(netif1, 1);
 #endif
     
-    //2. wifi start
+    //3. wifi start
     wifi_manager_reg_event_callback(WIFI_MGR_EVENT_STA_SCAN_COMPLETE, &wifi_scan_complete_cb);
 
     if(WIFI_ERR_NONE != wifi_sta_start(mac_addr, WIFI_NO_POWERSAVE)){
@@ -164,6 +169,7 @@ static void wifi_init_sta(void)
         }
     }
 
+    //4. wifi sta connect
     wifi_sta_connect(&connect, &scan_cfg);
 }
 
@@ -190,27 +196,30 @@ static void wifi_init_ap(void)
     server_config.client_max    = 3;
     dhcpd_curr_config_set(&server_config);
 
+    //1. generate mac
     memcpy(mac_addr, g_chip_wifi_mac, sizeof(mac_addr));
     mac_addr[5] += 1;
 
-    //1. net device(lwip).
+    //2. net device(lwip).
     netdev_set_mac_addr(NETIF_IDX_AP, mac_addr);
     netdev_set_ip_info(NETIF_IDX_AP, &ip_info);
     netdev_set_active(NETIF_IDX_AP);
     wifi_manager_reg_event_callback(WIFI_MGR_EVENT_SOFTAP_STARTUP, &ap_startup_cb);
 
+    snprintf(&g_softap_ssid[strlen(DEFAULT_SSID_PREFIX)], 5, "%02X%02X", mac_addr[4],mac_addr[5]);
     ap_cfg.ext_cfg.psk_value = NULL;
-    if ((strlen(ap_cfg.pwd) != 0) &&
-        (ap_cfg.ext_cfg.authmode != WIFI_AUTH_OPEN) &&
-        (ap_cfg.ext_cfg.authmode != WIFI_AUTH_WEP)) {
+    if (strlen(ap_cfg.pwd) != 0) {
         memset(psk_value, 0, sizeof(psk_value));
         if (0 == ln_psk_calc(ap_cfg.ssid, ap_cfg.pwd, psk_value, sizeof (psk_value))) {
             ap_cfg.ext_cfg.psk_value = psk_value;
             hexdump(LOG_LVL_INFO, "psk value ", psk_value, sizeof(psk_value));
         }
+    } else {
+        ap_cfg.ext_cfg.authmode = WIFI_AUTH_OPEN;
     }
 
-    //2. wifi
+    //3. wifi softAP start
+    LOG(LOG_LVL_INFO, "softAP ssid:%s,pwd:%s\r\n", g_softap_ssid, g_softap_pwd);
     if(WIFI_ERR_NONE !=  wifi_softap_start(&ap_cfg)){
         LOG(LOG_LVL_ERROR, "[%s, %d]wifi_start() fail.\r\n", __func__, __LINE__);
     }
@@ -222,8 +231,6 @@ static void usr_app_task_entry(void *params)
     LN_UNUSED(params);
 
     wifi_manager_init();
-
-    chip_mac_gen();
 
     wifi_init_sta();
     // wifi_init_ap();
@@ -281,6 +288,8 @@ void creat_usr_app_task(void)
         ln_pm_always_clk_disable_select(CLK_G_I2S | CLK_G_WS2811 | CLK_G_SDIO | CLK_G_AES);
         ln_pm_lightsleep_clk_disable_select(CLK_G_SPI0 | CLK_G_SPI1 | CLK_G_I2C0 | CLK_G_TRNG);
     }
+    
+    chip_mac_gen();
 
     if(OS_OK != OS_ThreadCreate(&g_usr_app_thread, "WifiUsrAPP", usr_app_task_entry, NULL, OS_PRIORITY_BELOW_NORMAL, USR_APP_TASK_STACK_SIZE)) {
         LN_ASSERT(1);
