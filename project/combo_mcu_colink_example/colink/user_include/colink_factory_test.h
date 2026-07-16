@@ -19,21 +19,26 @@ typedef struct
 {
     int (*init)(void);
     int (*deinit)(void);
-    int8_t (*get_rssi)(char *ssid);
+    int (*waterlamp_init)(void);
+    int (*waterlamp_deinit)(void);
     int (*check_factory_enter)(void);
+    int (*check_mdev_enter)(void);
 
     void *thread;
+    void *waterlamp_thread;
     void *queue;
     void *scan_sem;
 
     int get_id_info;
     int enable;
     int normal_mode;
+    int waterlamp_enable;
 
     char *ssid;
     char *pwd;
 
     int ip_got;
+    char ip_str[20];
     int8_t rssi;
     int8_t rssi_thd;
     int conn_time_count;

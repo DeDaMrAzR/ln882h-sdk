@@ -30,7 +30,7 @@
 #include "usr_ctrl.h"
 #include "colink_port.h"
 #include "colink_xcrypt_driver_port.h"
-
+#include "colink_mcu_driver_port.h"
 #include "colink_light_control.h"
 #include "colink_light_timer.h"
 #include "colink_user_config.h"
@@ -67,6 +67,7 @@ static void usr_app_task_entry(void *params)
     //colink_usr_cfg_init();
 
     OS_MsDelay(50);//需要等wifi先初始化完
+    get_colink_mcu_handle()->init();
     colink_light_timer_init();
     //colink_light_control_init();
     OS_MsDelay(50);
@@ -122,8 +123,6 @@ static void temp_cal_app_task_entry(void *params)
         wifi_do_temp_cal_period(adc_val);
 
         curr_adc = (adc_val & 0xFFF);
-        LOG(LOG_LVL_INFO, "Total:%d; Free:%ld;\r\n", 
-                            OS_HeapSizeGet(), OS_GetFreeHeapSize());
 
         cnt++;
         if ((cnt % 60) == 0) {

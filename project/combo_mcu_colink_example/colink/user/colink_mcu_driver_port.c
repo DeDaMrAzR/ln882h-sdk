@@ -505,6 +505,7 @@ static uint32_t ln_get_timep(void)
     timep = get_colink_mcu_handle()->timep;
     if(timep)
         timep += get_colink_mcu_handle()->cfg.dst_offset * 60;
+    //Log_i("UTC: %d, %d", timep, get_colink_mcu_handle()->cfg.dst_offset);
 #endif
     return timep;
 }
@@ -541,43 +542,46 @@ static uint32_t ln_utc_to_timep(char *time)
 
 static void ln_update_timep(char* _time)
 {
-	char * pch;
-	struct tm p; 
-	
-	Log_i("UTC: %s", _time);
-	
-	//parse time
-	pch = strtok(_time,"ZT.-:");
-	p.tm_year = atoi(pch) - 1900;
-	
-	pch = strtok(NULL, "ZT.-:");
-	p.tm_mon = atoi(pch) - 1;
-	
-	pch = strtok(NULL, "ZT.-:");
-	p.tm_mday = atoi(pch);	
-	
-	pch = strtok(NULL, "ZT.-:");
-	p.tm_hour = atoi(pch);
+    char * pch;
+    struct tm p; 
 
-	pch = strtok(NULL, "ZT.-:");
-	p.tm_min = atoi(pch);
+    Log_i("UTC: %s", _time);
 
-	pch = strtok(NULL, "ZT.-:");
-	p.tm_sec = atoi(pch);	
-	
-	//start timep scan
-	ln_start_timep_scan();
+    //parse time
+    pch = strtok(_time,"ZT.-:");
+    p.tm_year = atoi(pch) - 1900;
 
-	//update timep
-	get_colink_mcu_handle()->timep = (uint32_t)mktime(&p);
-	Log_i("update timep: %d",get_colink_mcu_handle()->timep);
+    pch = strtok(NULL, "ZT.-:");
+    p.tm_mon = atoi(pch) - 1;
+
+    pch = strtok(NULL, "ZT.-:");
+    p.tm_mday = atoi(pch);
+
+    pch = strtok(NULL, "ZT.-:");
+    p.tm_hour = atoi(pch);
+
+    pch = strtok(NULL, "ZT.-:");
+    p.tm_min = atoi(pch);
+
+    pch = strtok(NULL, "ZT.-:");
+    p.tm_sec = atoi(pch);
+
+    //start timep scan
+    ln_start_timep_scan();
+
+    //update timep
+    get_colink_mcu_handle()->timep = (uint32_t)mktime(&p);
+    Log_i("update timep: %d",get_colink_mcu_handle()->timep);
 }
 
 static void ln_mcu_init(void)
 {
     COLINK_MCU_DRIVER_ADAPTER *p_mcu_drv = get_colink_mcu_handle();
-	//init timep
-	p_mcu_drv->timep = 0;
+    //init timep
+    p_mcu_drv->timep = 0;
+    p_mcu_drv->cfg.led_online = 1;
+    p_mcu_drv->cfg.dst_mode = 0;
+    p_mcu_drv->cfg.time_zone = 0;
 #if 0
 	//init gpio input
     gpio_init_t_def InputConfig;
@@ -620,11 +624,9 @@ static void ln_mcu_init(void)
     ln_start_key_scan();
     ln_start_led_scan();
 #endif
-    if(get_colink_usr_cfg()->int_cfg[int_type_pair_onoff_count] > 0)
-        g_match_change_thed_times = get_colink_usr_cfg()->int_cfg[int_type_pair_onoff_count];
-    LOG(LOG_LVL_INFO, "pair_onoff_count %d\r\n", g_match_change_thed_times);
 
     p_mcu_drv->check_reset_result = p_mcu_drv->check_reset(g_match_change_thed_times-1);
+    if(0)
     {
         size_t r_len = 0;
         if (ln_kv_has_key(DEVICE_COLINK_MCU_CFG))
@@ -635,5 +637,5 @@ static void ln_mcu_init(void)
     }
 
     //set colink mode
-    coLinkSetDeviceMode(DEVICE_MODE_START);
+    //coLinkSetDeviceMode(DEVICE_MODE_START);
 } 

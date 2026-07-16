@@ -209,7 +209,7 @@ void colink_light_parse_time(char *time, colink_light_timer *state)
 static void colink_light_tmr_cb(void *arg)
 {
     struct tm *p;
-    uint32_t local_timep = get_colink_mcu_handle()->timep;
+    uint32_t local_timep = get_colink_mcu_handle()->get_timep();;
     bool need_save = false;
 
     p = localtime(&local_timep);

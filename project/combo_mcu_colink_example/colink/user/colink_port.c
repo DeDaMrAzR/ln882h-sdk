@@ -31,7 +31,7 @@ static void colink_connect_ap(void *pDta);
 #define DEFAULT_EXIT_MATCH_TIMEOUT                  (180)
 #define DEFAULT_ENTER_MATCH_TIMEOUT                 (10)
 
-
+int colink_match_timeout = DEFAULT_EXIT_MATCH_TIMEOUT;
 
 typedef enum{
 	COLINK_EVENT_CHECK_ID = 1,
@@ -73,9 +73,11 @@ static usr_fsm_t* get_colink_fsm()
 
 //colink adapter api
 static void colink_start(void);
+static void colink_stop_wifi_match(void);
 
 static COLINK_ADAPTER s_colinkAdapter = {
-	.start = colink_start
+	.start = colink_start,
+	.stop_wifi_match = colink_stop_wifi_match,
 };
 
 COLINK_ADAPTER* get_colink_handle()
@@ -92,6 +94,17 @@ static void print_software_ver()
 	Log_i("cJson Ver: %s", cJSON_Version());
 	Log_i("Free heap: %d",OS_GetFreeHeapSize());
 }
+
+static void colink_stop_wifi_match(void)
+{
+    get_colink_ble_handle()->stop();
+    if(get_colink_wifi_handle()->bWifiInited)
+        get_colink_wifi_handle()->stop();
+    OS_TimerStop(&g_colink_match_timer);
+    get_colink_mcu_handle()->wifi_match_en = 0;
+    //colink_light_set_mode(COLINK_LIGHT_MODE_NO_SERVER);
+}
+
 
 static uint8_t colink_read_match_mode_para(void)
 {
@@ -124,11 +137,6 @@ static uint8_t colink_read_match_mode_para(void)
 static void colink_match_tmr_cb(void *arg)
 {
     int match_state = COLINK_PAIR_IDLE;
-    int colink_match_timeout = DEFAULT_EXIT_MATCH_TIMEOUT;
-    if(-1 != get_colink_usr_cfg()->int_cfg[int_type_pair_timeout])
-        colink_match_timeout = get_colink_usr_cfg()->int_cfg[int_type_pair_timeout] * 60;
-    //LOG(LOG_LVL_INFO, "pair_timeout %d\r\n", colink_match_timeout);
-
     g_colink_match_timer_count++;
     if(DEFAULT_ENTER_MATCH_TIMEOUT == g_colink_match_timer_count)
     {
@@ -161,6 +169,7 @@ static void colink_match_tmr_cb(void *arg)
         {
             //colink_light_msg_send(COLINK_LIGHT_MSG_PAIR_FAIL, NULL, 0);
         }
+        get_colink_mcu_handle()->wifi_match_en = 0;
 
         Log_e("COLINK_PAIR_FAIL");
     }
@@ -173,8 +182,6 @@ static void colink_init(void *pDta)
 
 	init_log_lvl();
 	get_colink_xcrypt_handle()->init();
-	get_colink_ble_handle()->init();
-	get_colink_mcu_handle()->init();
 	get_colink_wifi_handle()->init();
 	get_colink_lan_handle()->init();
 	Log_i("Free heap: %d",OS_GetFreeHeapSize());
@@ -209,6 +216,7 @@ static bool colink_get_id_info(void)
         sprintf(p_xcrypt->colinkBleName, "%s%s",BLE_NAME_PAIR_PRE, (char*)p_xcrypt->colinkId);
         sprintf(p_xcrypt->colinkCtlBleName, "%s%s",BLE_NAME_CTL_PRE, (char*)p_xcrypt->colinkId);
         sprintf(p_xcrypt->colinkSoftapName, "%s%s",SOFTAP_NAME_PRE, (char*)p_xcrypt->colinkId);
+        //ln_kv_ble_name_update(p_xcrypt->colinkBleName, strlen(p_xcrypt->colinkBleName));
 
         ln_kv_get((const char *)DEVICE_COLINK_APIKEY, (void *)(p_xcrypt->colinkApikey), COLINK_APIKEY_LEN, &r_len);
 
@@ -262,7 +270,7 @@ static bool colink_get_id_info(void)
         sprintf(p_xcrypt->colinkBleName, "%s%s",BLE_NAME_PAIR_PRE, (char*)p_xcrypt->colinkId);
         sprintf(p_xcrypt->colinkCtlBleName, "%s%s",BLE_NAME_CTL_PRE, (char*)p_xcrypt->colinkId);
         sprintf(p_xcrypt->colinkSoftapName, "%s%s",SOFTAP_NAME_PRE, (char*)p_xcrypt->colinkId);
-
+        //ln_kv_ble_name_update(p_xcrypt->colinkBleName, strlen(p_xcrypt->colinkBleName));
         return true;
 #else
         return false;
@@ -316,16 +324,14 @@ static void colink_check_para(void *pDta)
             ln_kv_get((const char *)DEVICE_MATCH_STATE, (void *)(&match_state), sizeof(match_state), &r_len);
         }
 
-        if(COLINK_PAIR_EN == match_state && !ln_kv_has_key(DEVICE_CONFIG_PARA))
+        /*if(COLINK_PAIR_EN == match_state && !ln_kv_has_key(DEVICE_CONFIG_PARA))
         {
-            //match_state = COLINK_PAIR_IDLE;
-            //ln_kv_set((const char *)DEVICE_MATCH_STATE, (void *)(&match_state), sizeof(match_state));
-            //colink_light_msg_send(COLINK_LIGHT_MSG_PAIR_FAIL, NULL, 0);
+            colink_light_set_mode(COLINK_LIGHT_MODE_NO_SERVER);
             while(1)
             {
                 OS_Delay(10);
             }
-        }
+        }*/
 
         if (KV_ERR_NONE != ln_kv_get((const char *)DEVICE_CONFIG_PARA, (void *)(&colinkInfoCopy), sizeof(colinkInfoCopy), &r_len)) {
             Log_i("ln_kv_get DEVICE_CONFIG_PARA error, goto match mode");
@@ -359,6 +365,7 @@ static void colink_softap_match(void *pDta)
 static void colink_ble_match(void *pDta)
 {
 	Log_i("start ble matching ... ");
+	get_colink_ble_handle()->init();
 	get_colink_ble_handle()->start();
 	
 	//ble match
@@ -386,6 +393,7 @@ static void colink_match_mode(void *pDta)
         ln_kv_del((const char *)DEVICE_MATCH_STATE);
     }
     OS_TimerStart(&g_colink_match_timer);
+    get_colink_mcu_handle()->wifi_match_en = 1;
 
     switch(matchMode)
     {
@@ -426,6 +434,9 @@ static void colink_connect_ap(void *pDta)
     {
         ln_kv_del((const char *)DEVICE_MATCH_STATE);
     }
+    //if(get_colink_mcu_handle()->wifi_match_en)
+        //get_colink_mcu_handle()->reset_usr_config();
+    get_colink_mcu_handle()->wifi_match_en = 0;
     OS_TimerStop(&g_colink_match_timer);
 #ifdef COLINK_BLE_CTRL_EN
     if(!get_colink_ble_handle()->pair_en)

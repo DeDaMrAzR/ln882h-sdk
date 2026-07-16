@@ -4,6 +4,9 @@
 #define DISABLE                                 (0)
 #define ENABLE                                  (1)
 
+
+#define __CONFIG_COZFLIFE_WH_PLUG   0
+
 #define __CONFIG_OS_KERNEL
 #define __CFG_OS_TICKLESS_EN                    (0) //(LN882H)ble project not support,set 0
 

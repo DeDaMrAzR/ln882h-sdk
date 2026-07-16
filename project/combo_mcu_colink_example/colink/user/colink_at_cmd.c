@@ -1,6 +1,7 @@
 #include "utils/debug/log.h"
 #include "utils/system_parameter.h"
 #include "utils/reboot_trace/reboot_trace.h"
+#include "hal/hal_flash.h"
 
 #include <lwip/sockets.h>
 #include "lwip/inet.h"
@@ -167,11 +168,18 @@ ln_at_err_t colink_at_get_dev_id(const char *name)
     COLINK_XCRYPT_DRIVER_ADAPTER *p_xcrypt = get_colink_xcrypt_handle();
 
     //if(0 == strcmp(p_xcrypt->colinkId, COLINK_TEST_PID) || !strlen(p_xcrypt->colinkId))
-        //goto __exit;
+       // goto __exit;
+
+    if(!strlen(p_xcrypt->colinkId))
+        goto __exit;
 
     ln_at_printf("AT+DEV_ID=%s\r\n", p_xcrypt->colinkId);
 
     return LN_AT_ERR_NONE;
+
+__exit:
+    ln_at_printf("AT+MAC=ERROR\r\n");
+    return LN_AT_ERR_COMMON;
 }
 
 ln_at_err_t colink_at_get_mac(const char *name)
@@ -455,10 +463,9 @@ ln_at_err_t colink_at_get_wifi(const char *name)
 {
     LN_UNUSED(name);
     COLINK_FACTORY_TEST_DRIVER_ADAPTER *p_fact = get_colink_factory_test_handle();
-    char ip_str[16] = {0};
-    //tcpip_ip_info_t  ip_info = {0};
     int8_t rssi = 127;
     int state = 1;
+    char ip_str[20];
 
     if(p_fact->ip_got)
     {
@@ -501,11 +508,20 @@ ln_at_err_t colink_at_set_water_lamp(uint8_t para_num, const char *name)
     bool is_default = false;
     uint8_t para_index = 1;
     int mode = 0;
+    int ret = 0;
 
     if(LN_AT_PSR_ERR_NONE != ln_at_parser_get_int_param(para_index++, &is_default, &mode))
     {
         goto __exit;
     }
+
+    if(mode)
+        ret = get_colink_factory_test_handle()->waterlamp_init();
+    else
+        ret = get_colink_factory_test_handle()->waterlamp_deinit();
+
+    if(ret)
+        goto __exit;
 
     ln_at_printf("AT+WATER_LAMP=OK\r\n");
     return LN_AT_ERR_NONE;

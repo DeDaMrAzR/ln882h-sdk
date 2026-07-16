@@ -1653,7 +1653,7 @@ static int colink_plug_set_timeZone(cJSON *obj)
     timeZone = cJSON_GetObjectItem(obj, "timeZone");
 
     get_colink_mcu_handle()->cfg.time_zone = (int)(timeZone->valuedouble*60);
-    ln_kv_set((const char *)DEVICE_COLINK_MCU_CFG, (void *)&get_colink_mcu_handle()->cfg, sizeof(mcu_usr_config_t));
+    //ln_kv_set((const char *)DEVICE_COLINK_MCU_CFG, (void *)&get_colink_mcu_handle()->cfg, sizeof(mcu_usr_config_t));
 
     Log_i("time_zone %f", get_colink_mcu_handle()->cfg.time_zone);
 
@@ -1694,7 +1694,7 @@ static int colink_plug_set_TZ(cJSON *obj)
 
     Log_i("%d, %d, %d, %d\r\n", mcu_drv->cfg.dst_mode, mcu_drv->cfg.dst_offset, mcu_drv->cfg.dst_next, mcu_drv->cfg.dst_next_offset);
 
-    ln_kv_set((const char *)DEVICE_COLINK_MCU_CFG, (void *)&get_colink_mcu_handle()->cfg, sizeof(mcu_usr_config_t));
+    //ln_kv_set((const char *)DEVICE_COLINK_MCU_CFG, (void *)&get_colink_mcu_handle()->cfg, sizeof(mcu_usr_config_t));
 
     return 0;
 }
@@ -1771,7 +1771,7 @@ int colink_light_set_timers(cJSON *obj)
         colink_json_parse_timer_action(timer_do_p, &cfg_timer);
 
         /* 解析触发时间（once: ISO 时间戳；repeat: "分 时 * * 星期"） */
-        json_temp_p = cJSON_GetObjectItem(one_timer_p, "at");
+        json_temp_p = cJSON_GetObjectItem(one_timer_p, "atLocal");
         if (json_temp_p && json_temp_p->valuestring) {
             colink_light_parse_time(json_temp_p->valuestring, &cfg_timer);
         }
@@ -2010,6 +2010,7 @@ static void serial_attrs_update_capabilities(const serial_attribute_t *attrs, ui
                                               device_capabilities_t *caps)
 {
     if (!attrs || !caps || attr_count == 0) return;
+    LOG(LOG_LVL_INFO, "serial_attrs_update_capabilities");
 
     for (uint8_t i = 0; i < attr_count; i++) {
         const serial_attribute_t *a = &attrs[i];
@@ -2090,6 +2091,7 @@ static void serial_attrs_update_capabilities(const serial_attribute_t *attrs, ui
 void colink_uart_attrs_to_capabilities(const serial_attribute_t *attrs, uint8_t attr_count)
 {
     if (!attrs || attr_count == 0) return;
+    Log_i("colink_uart_attrs_to_capabilities");
 
     /* 仅当本帧含能力集属性时才处理，避免无谓拷贝 */
     bool has_cap = false;
@@ -2127,9 +2129,12 @@ void colink_uart_attrs_to_cmd(const serial_attribute_t *attrs, uint8_t attr_coun
     if (!attrs || attr_count == 0) return;
     serial_attribute_t rsp_attrs;
     uint8_t rsp_attr_count = 1;
+    Log_i("colink_uart_attrs_to_cmd");
+    LOG(LOG_LVL_INFO, "colink_uart_attrs_to_cmd");
 
     for (uint8_t i = 0; i < attr_count; i++) {
         const serial_attribute_t *a = &attrs[i];
+        Log_i("[Cmd] device cmd updated by MCU %0x", a->attr_id);
 
         switch (a->attr_id) {
             case ATTR_HEARTBEAT:
@@ -2139,10 +2144,11 @@ void colink_uart_attrs_to_cmd(const serial_attribute_t *attrs, uint8_t attr_coun
                 colink_uart_send_set_attrs(&rsp_attrs, rsp_attr_count, COLINK_CMD_SRC_NET_UPD);
                 break;
             case ATTR_PAIR_NETWORK:
-                if(1 == a->param[0])
+                if(1 == a->param[0]) {
                     get_colink_mcu_handle()->reset_factory();
-                else if(0 == a->param[0])
+                } else if(0 == a->param[0]) {
                     get_colink_ble_handle()->stop();
+                }
                 break;
         }
     }
@@ -2344,6 +2350,7 @@ void colink_uart_attrs_to_cloud(const serial_attribute_t *attrs, uint8_t attr_co
     if (!attrs || attr_count == 0) return;
 
     Log_i("[Cloud] MCU reported %d changed attrs\n", attr_count);
+    LOG(LOG_LVL_INFO, "colink_uart_attrs_to_cloud");
 
     /* Step 1: 快照旧状态 */
     device_status_t old_status = g_device_sta;

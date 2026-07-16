@@ -17,9 +17,9 @@ enum {
 //colink adapter api
 typedef struct
 {
-	void (*init)(void);
-	void (*start)(void);
- 
+    void (*init)(void);
+    void (*start)(void);
+    void (*stop_wifi_match)(void);
 }COLINK_ADAPTER;
 
 extern COLINK_ADAPTER* get_colink_handle(void);

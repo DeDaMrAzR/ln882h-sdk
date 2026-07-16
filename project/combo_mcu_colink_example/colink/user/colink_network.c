@@ -126,6 +126,7 @@ static void colinkSendUTCRequestCB(int32_t error_code, char utc_str[])
 static void colinkSendQueryCB(int32_t error_code, char *params)
 {
     os_printf("colinkSendQueryCB\r\n");
+    colink_cmd_json_parse(params, COLINK_CMD_SRC_NET_UPD);
 }
 
 static void colinkRecvResetDispatchRequest(char *dispatchUrl, uint16_t dispatchPort)

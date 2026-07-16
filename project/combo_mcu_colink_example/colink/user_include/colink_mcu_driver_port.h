@@ -44,6 +44,7 @@ typedef struct
 {
     uint32_t timep;
     int check_reset_result;
+    int wifi_match_en;
     mcu_usr_config_t cfg;
 
     void (*init)(void);
@@ -58,8 +59,8 @@ typedef struct
     void (*reset)(void);
     void (*reset_factory)(void);
     void (*updat_timep)(char* _time);
-    uint32_t (*get_timep)(void);
     uint32_t (*utc_to_timep)(char* _time);
+    uint32_t (*get_timep)(void);
 
     bool (*check_reset)(const uint8_t _time);
 
