@@ -65,8 +65,10 @@ enum {
 };
 
 enum {
-    COLINK_KEY_TYPE_SW = 0,
-    COLINK_KEY_TYPE_BTN,
+    COLINK_KEY_ROCKER_TOGGLE = 0, // 船型按键，电平反转控制
+    COLINK_KEY_BUTTON, // 普通按键
+    COLINK_KEY_ROCKER, // 船型按键，电平控制
+    COLINK_KEY_TOUCH, // 触摸按键
 };
 
 enum {
@@ -94,6 +96,9 @@ typedef struct colink_usr_config_t {
     uint8_t switch_num;
     uint8_t sw_act_lvl;
     uint8_t btn_type;
+    uint8_t mutli_click_count;
+    uint16_t click_timeout;
+    uint16_t long_press_tm;
 
     uint8_t relay_num;
     uint8_t relay_act_lvl;

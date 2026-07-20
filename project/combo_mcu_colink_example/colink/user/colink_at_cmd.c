@@ -289,7 +289,7 @@ static void colink_set_license_rcv_cbk(const char *lic, int len)
     memcpy(data_payload, lic, len);
     end = strstr(data_payload, "\r\n");
     if(end)
-        end = '\0';
+        *end = '\0';
     else
         data_payload[len] = '\0';
 

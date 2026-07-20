@@ -459,14 +459,14 @@ static void colink_energy_task_entry(void *params)
 
                     colink_energy_check_alarm(power, current, voltage);
 
-                    if(colink_energy_status_update(power, voltage, current, energy) \
-                                        && DEVICE_ONLINE == colinkGetNetStatus() \
-                                        && s_colinkEnergyEnv.ui_active) {
-                        char *ui_data = NULL;
-                        colink_cmd_json_packet("uiActive" , &ui_data);
-                        if(ui_data) {
-                            colinkSendUpdate(ui_data);
-                            OS_Free(ui_data);
+                    if(colink_energy_status_update(power, voltage, current, energy)) {
+                        if(DEVICE_ONLINE == colinkGetNetStatus() && s_colinkEnergyEnv.ui_active) {
+                            char *ui_data = NULL;
+                            colink_cmd_json_packet("uiActive" , &ui_data);
+                            if(ui_data) {
+                                colinkSendUpdate(ui_data);
+                                OS_Free(ui_data);
+                            }
                         }
                         ln_mdns_update_plug();
                     }

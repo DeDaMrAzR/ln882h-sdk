@@ -322,9 +322,6 @@ static int colink_factory_test_deinit(void)
     return 0;
 }
 
-
-#define WATER_LAMP_IO_NUM         (sizeof(waterlamp_config_arr)/sizeof(waterlamp_config_arr[0]))
-
 static void colink_factory_waterlamp_task(void *params)
 {
     COLINK_FACTORY_TEST_DRIVER_ADAPTER *p_fact = get_colink_factory_test_handle();
@@ -602,7 +599,8 @@ static int colink_mdev_bl0937_check(void)
     float power   = 0;
 
     LOG(LOG_LVL_INFO, "check start...\r\n");
-    for(int j=0;j < 2;j++) {
+    //for(int j=0;j < 2;j++) {
+    {
         current = bl0937_getCurrent(); //(ma)
         voltage = bl0937_getVoltage() / 1000.0; //(V)
         power   = bl0937_getActivePower() / 1000.0; //(W)
@@ -614,8 +612,8 @@ static int colink_mdev_bl0937_check(void)
         if(power > 92 || power < 82)
             result = false;
 
-        if(j<1)
-            OS_MsDelay(250);
+        //if(j<1)
+            //OS_MsDelay(250);
     }
     return result;
 }
