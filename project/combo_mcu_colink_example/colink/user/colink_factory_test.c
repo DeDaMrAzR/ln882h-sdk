@@ -549,6 +549,8 @@ static uint8_t colink_mdev_get_mode(void)
     wifi_manager_cleanup_scan_results();
     get_colink_wifi_handle()->stop();
 
+    LOG(LOG_LVL_INFO, "test_evt:%d\r\n", test_evt);
+
     return test_evt;
 }
 
@@ -660,7 +662,7 @@ static int colink_mdev_bl0937_verify(void)
         goto __exit;
     }
     result = colink_mdev_bl0937_check();
-    LOG(LOG_LVL_INFO, "bl0937 verify result=%d\r\n", result);
+    LOG(LOG_LVL_INFO, "colink_mdev_bl0937_check1=%d\r\n", result);
     if(result) {
         goto __exit;
     }
@@ -677,7 +679,7 @@ static int colink_mdev_bl0937_verify(void)
         }
         result = colink_mdev_bl0937_check();
 
-        LOG(LOG_LVL_INFO, "bl0937 verify result=%d\r\n", result);
+        LOG(LOG_LVL_INFO, "colink_mdev_bl0937_check2=%d\r\n", result);
         if(result) {
             goto __exit;
         }
