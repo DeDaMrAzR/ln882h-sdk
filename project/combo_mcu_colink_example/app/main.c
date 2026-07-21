@@ -21,6 +21,7 @@
 #include "usr_app.h"
 #include "ln_ble_app_default_cfg.h"
 #include "ota_port.h"
+#include "colink_user_config.h"
 
 static void ln_wdt_init(void)
 {

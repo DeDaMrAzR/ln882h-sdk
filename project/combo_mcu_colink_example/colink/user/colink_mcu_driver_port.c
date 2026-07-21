@@ -37,12 +37,18 @@
 #include "hal/hal_misc.h"
 #include "ln_kv_api.h"
 
+
 #define MATCH_MODE_CHANGE_THLD_TIMES        4
 #define MATCH_MODE_SWOTCH_CHANGETIMES       9
-#define KEY_CLICK_TIMEOUT                   6
+#define KEY_SCAN_TIMER                      (50)
+#define KEY_CLICK_TIMEOUT                   (600/KEY_SCAN_TIMER)
+#define KEY_DEBOUNCE_TIMER                  (50/KEY_SCAN_TIMER)
+#define KEY_5S_LONG_PRESS                   (5000/KEY_SCAN_TIMER)
 
 int g_match_change_thed_times = MATCH_MODE_CHANGE_THLD_TIMES;
-
+int g_key_click_timeout = KEY_CLICK_TIMEOUT;
+int g_key_long_press_time = KEY_5S_LONG_PRESS;
+int g_key_mutli_click_count = 2;
 
 static void ln_mcu_init(void);
 static void ln_mcu_key_gpio_init(void);
@@ -86,7 +92,6 @@ COLINK_MCU_DRIVER_ADAPTER* get_colink_mcu_handle(void)
  */
 static OS_Timer_t s_poweronSwitchScanTmr;
 static OS_Timer_t s_keyScanTmr;
-static OS_Timer_t s_ledScanTmr;
 static OS_Timer_t s_timepTmr;
 
 
@@ -163,51 +168,127 @@ static void ln_reset_usr_config(void)
 
 static void ln_scan_key_switch_check(void)
 {
-    COLINK_PLUG_DRIVER_ADAPTER *plug_drv = colink_plug_get_info();
     COLINK_MCU_DRIVER_ADAPTER *mcu_drv = get_colink_mcu_handle();
     colink_usr_config *usr_cfg = get_colink_usr_cfg();
-    //gpio_config_t *sw = get_colink_usr_cfg()->sw;
-    uint8_t on_off_val[MAX_PLUG_OUTLET_NUM+2] = {0};
+    //uint8_t key_idx = 0;
     uint8_t key_state = 0;
-    bool need_update = false;
-    bool need_restore = false;
 
-    memset(on_off_val, 0, MAX_PLUG_OUTLET_NUM+2);
-    for(int i=0;i<usr_cfg->switch_num;i++) {
+    for(uint8_t i=0;i<usr_cfg->switch_num;i++) {
         key_state = hal_gpio_pin_read(usr_cfg->sw[i].port, usr_cfg->sw[i].pin); /**< Get the level of the button*/
         if(mcu_drv->switch_sta[i].state != key_state) {
-            on_off_val[i+2] = !plug_drv->state[i].on_off;
-            need_update = true;
+            if((mcu_drv->switch_sta[i].debounce) < KEY_DEBOUNCE_TIMER) {
+                mcu_drv->switch_sta[i].debounce++;
+                continue;
+            } else {
+                mcu_drv->switch_sta[i].debounce = 0;
+            }
+            usrPlugCtlEvt evt;
+            evt.ch = i+1;
+            if(COLINK_KEY_ROCKER == usr_cfg->btn_type) {
+                if(key_state == mcu_drv->switch_sta[i].active_level)
+                    evt.op = COLINK_PLUG_OPR_ON;
+                else
+                    evt.op = COLINK_PLUG_OPR_OFF;
+            } else if (COLINK_KEY_ROCKER_TOGGLE == usr_cfg->btn_type) {
+                    evt.op = COLINK_PLUG_OPR_TOGGLE;
+            }
+            colink_plug_msg_send(COLINK_PLUG_BUTTON_PRESS, &evt, sizeof(usrPlugCtlEvt));
+            //need_update = true;
             mcu_drv->switch_sta[i].state = key_state;
             mcu_drv->switch_sta[i].switch_count++;
             mcu_drv->switch_sta[i].hold_tmr_count = 0;
             //电平反转次数达到阈值，恢复出厂设置
             if(mcu_drv->switch_sta[i].switch_count > MATCH_MODE_SWOTCH_CHANGETIMES) {
-                need_restore = true;
+                //need_restore = true;
+                Log_i("factory reset");
+                get_colink_mcu_handle()->reset_factory();
             }
-            Log_i("1 sta %d,switch %d,hold%d", mcu_drv->switch_sta[i].state, mcu_drv->switch_sta[i].switch_count, mcu_drv->switch_sta[i].hold_tmr_count);
+            Log_i("key_state %d, op %d",key_state, evt.op);
+            Log_i("idx %d,sta %d,switch %d,hold%d",i, mcu_drv->switch_sta[i].state, mcu_drv->switch_sta[i].switch_count, mcu_drv->switch_sta[i].hold_tmr_count);
         } else {
             //检查是否有多次电平翻转
             if(mcu_drv->switch_sta[i].switch_count) {
                 mcu_drv->switch_sta[i].hold_tmr_count++;
-                if(mcu_drv->switch_sta[i].hold_tmr_count > KEY_CLICK_TIMEOUT) {
+                if(mcu_drv->switch_sta[i].hold_tmr_count > g_key_click_timeout) {
+                        if(1 == mcu_drv->switch_sta[i].switch_count) {
+                            /*usrPlugCtlEvt evt;
+                            evt.ch = i+1;
+                            evt.op = COLINK_PLUG_OPR_TOGGLE;
+                            colink_plug_msg_send(COLINK_PLUG_BUTTON_PRESS, &evt, sizeof(usrPlugCtlEvt));*/
+                        } else if (2 == mcu_drv->switch_sta[i].switch_count) {
+                        } else if (4 == mcu_drv->switch_sta[i].switch_count) {
+                            colink_remote_msg_send(COLINK_REMOTE_MSG_STUDY, &i, sizeof(uint8_t));
+                        }
                     mcu_drv->switch_sta[i].switch_count = 0;
                     mcu_drv->switch_sta[i].hold_tmr_count = 0;
                 }
-                Log_i("2 sta %d,switch %d,hold%d", mcu_drv->switch_sta[i].state, mcu_drv->switch_sta[i].switch_count, mcu_drv->switch_sta[i].hold_tmr_count);
+                Log_i("sta %d,count %d,hold%d", mcu_drv->switch_sta[i].state, mcu_drv->switch_sta[i].switch_count, mcu_drv->switch_sta[i].hold_tmr_count);
             }
         }
     }
+}
 
-    if(need_restore) {
-        Log_i("factory reset");
-        get_colink_mcu_handle()->reset_factory();
+static void ln_scan_key_button_check(void)
+{
+    mcu_button_sta_t *btn_sta = get_colink_mcu_handle()->button_sta;
+    colink_usr_config *usr_cfg = get_colink_usr_cfg();
+    uint8_t key_idx = 0;
+    uint8_t key_state = 0;
 
-    }
-    if(need_update) {
-        colink_plug_msg_send(COLINK_PLUG_MSG_ONOFF, on_off_val, sizeof(on_off_val));
+    for(uint8_t i=0;i<usr_cfg->switch_num;i++) {
+        key_state = hal_gpio_pin_read(usr_cfg->sw[i].port, usr_cfg->sw[i].pin); /**< Get the level of the button*/
+        if(btn_sta[i].state != key_state) {
+            //消抖
+            if((btn_sta[i].debounce) < KEY_DEBOUNCE_TIMER) {
+                btn_sta[i].debounce++;
+                continue;
+            } else {
+                btn_sta[i].debounce = 0;
+            }
+            //按键抬起
+            if(key_state != btn_sta[i].active_level) {
+                if(btn_sta[i].hold_tmr < g_key_long_press_time) {
+                    usrPlugCtlEvt evt;
+                    evt.ch = i+1;
+                    evt.op = COLINK_PLUG_OPR_TOGGLE;
+                    colink_plug_msg_send(COLINK_PLUG_BUTTON_PRESS, &evt, sizeof(usrPlugCtlEvt));
+                    btn_sta[i].click_count++;
+                    btn_sta[i].click_tmr = 0;
+                    Log_i("idx %d,click_count %d", i, btn_sta[i].click_count);
+                }
+            }
+            btn_sta[i].hold_tmr = 0;
+            btn_sta[i].state = key_state;
+        } else {
+            if(key_state == btn_sta[i].active_level) {
+                btn_sta[i].hold_tmr++;
+                Log_i("idx %d,hold_tmr %d", i, btn_sta[i].hold_tmr);
+                if(btn_sta[i].hold_tmr >= g_key_long_press_time
+                    && btn_sta[i].hold_tmr < (g_key_long_press_time+1)) {
+                    //长按5s事件
+                    Log_i("long press 5s");
+                    get_colink_mcu_handle()->reset_factory();
+                }
+                //Log_i("2 sta %d,switch %d,hold%d", mcu_drv->switch_sta[i].state, mcu_drv->switch_sta[i].switch_count, mcu_drv->switch_sta[i].hold_tmr_count);
+            } else {
+                if(btn_sta[i].click_count) {
+                    btn_sta[i].click_tmr++;
+                    if(btn_sta[i].click_tmr >= g_key_click_timeout) {
+                        //上报多击事件
+                        Log_i("idx %d,click_count %d evt", i, btn_sta[i].click_count);
+                        if(1 == btn_sta[i].click_count) {
+                            //do nothing
+                        } else if (g_key_mutli_click_count == btn_sta[i].click_count) {
+                            colink_remote_msg_send(COLINK_REMOTE_MSG_STUDY, &i, sizeof(uint8_t));
+                        }
+                        btn_sta[i].click_count = 0;
+                    }
+                }
+            }
+        }
     }
 }
+
 
 static void ln_scan_key_tmr_cb(void *arg)
 {
@@ -227,24 +308,30 @@ static void ln_scan_key_tmr_cb(void *arg)
     }
 
     if(usr_cfg->switch_num) {
-        ln_scan_key_switch_check();
+        if(COLINK_KEY_ROCKER_TOGGLE == usr_cfg->btn_type || COLINK_KEY_ROCKER == usr_cfg->btn_type)
+            ln_scan_key_switch_check();
+        else if(COLINK_KEY_BUTTON == usr_cfg->btn_type)
+            ln_scan_key_button_check();
     }
+
+    if(!usr_cfg->key_en)
+        return ;
 
     key_state = hal_gpio_pin_read(usr_cfg->key.port, usr_cfg->key.pin); /**< Get the level of the button*/
 
-    if(-1 == _last_key_state && 0 == key_state)
+    if(-1 == _last_key_state && usr_cfg->key_act_lvl == key_state)
     {
         return ;
     }
 
-    if(key_count > 50)
+    if(key_count > g_key_long_press_time)
     {
-        if (1 == key_state && 0 == _last_key_state) 
+        if (!usr_cfg->key_act_lvl == key_state && usr_cfg->key_act_lvl == _last_key_state) 
         {
             Log_i("long press up");
         }
     }
-    else if(key_count == 50)
+    else if(key_count == g_key_long_press_time)
     {
         Log_i("5s long press");
         //size_t r_len = 0;
@@ -258,34 +345,34 @@ static void ln_scan_key_tmr_cb(void *arg)
     else
     {
         key_click_timer++;
-        if(1 == key_state && 0 == _last_key_state) {
+        if(!usr_cfg->key_act_lvl == key_state && usr_cfg->key_act_lvl == _last_key_state) {
+            Log_i("btn 0 single click");
+            usrPlugCtlEvt evt;
+            evt.ch = 0;
+            evt.op = COLINK_PLUG_OPR_TOGGLE;
+            colink_plug_msg_send(COLINK_PLUG_BUTTON_PRESS, &evt, sizeof(usrPlugCtlEvt));
+            if(get_colink_mcu_handle()->wifi_match_en) {
+                get_colink_handle()->stop_wifi_match();
+            }
             key_click_count ++;
             key_click_timer = 0;
         }
-        if(key_click_count && key_click_timer >= KEY_CLICK_TIMEOUT) {
+        if(key_click_count && key_click_timer >= g_key_click_timeout) {
             //单击控制继电器
             if(1 ==key_click_count) {
-                uint8_t on_off_val[MAX_PLUG_OUTLET_NUM+2] = {0};
-                COLINK_PLUG_DRIVER_ADAPTER *plug_drv = colink_plug_get_info();
-                Log_i("single click");
 
-                for(int i=0;i<MAX_PLUG_OUTLET_NUM;i++)
-                    on_off_val[i+2] = !plug_drv->state[i].on_off;
-
-                colink_plug_msg_send(COLINK_PLUG_MSG_ONOFF, on_off_val, sizeof(on_off_val));
-                if(get_colink_mcu_handle()->wifi_match_en) {
-                    get_colink_handle()->stop_wifi_match();
-                }
             } else { //多击进入遥控器配对状态,双击配置通道0，依次类推
-                uint8_t ch = key_click_count-2;
-                colink_remote_msg_send(COLINK_REMOTE_MSG_STUDY, &ch, sizeof(ch));
+                if(key_click_count >= g_key_mutli_click_count) {
+                    uint8_t ch = key_click_count-g_key_mutli_click_count;
+                    colink_remote_msg_send(COLINK_REMOTE_MSG_STUDY, &ch, sizeof(ch));
+                }
             }
             key_click_count = 0;
             key_click_timer = 0;
         } 
     }
 
-    if(0 == key_state)
+    if(usr_cfg->key_act_lvl == key_state)
     {
         key_count++;
     }
@@ -357,7 +444,7 @@ static void ln_start_tmr(OS_Timer_t *_tmr, OS_TimerType type, OS_TimerCallback_t
 static void ln_start_key_scan(void)
 {
 	Log_i("start %s timer ... ", __func__);
-	ln_start_tmr(&s_keyScanTmr, OS_TIMER_PERIODIC, ln_scan_key_tmr_cb, NULL, 100);
+	ln_start_tmr(&s_keyScanTmr, OS_TIMER_PERIODIC, ln_scan_key_tmr_cb, NULL, KEY_SCAN_TIMER);
 	Log_i("start %s timer ... suc!", __func__);
 }
 
@@ -590,28 +677,52 @@ static void ln_mcu_key_gpio_init(void)
     colink_usr_config *usr_cfg = get_colink_usr_cfg();
 
     //init key gpio
-    gpio_init_t_def InputConfig;
-    InputConfig.dir   = GPIO_INPUT;
-    InputConfig.speed = GPIO_HIGH_SPEED;
-    InputConfig.mode  = GPIO_MODE_DIGITAL;
-    InputConfig.pull  = GPIO_PULL_UP;
-    InputConfig.pin = usr_cfg->key.pin;
-    hal_gpio_init(usr_cfg->key.port,&InputConfig);
+    if(usr_cfg->key_en)
+    {
+        gpio_init_t_def InputConfig;
+        InputConfig.dir   = GPIO_INPUT;
+        InputConfig.speed = GPIO_HIGH_SPEED;
+        InputConfig.mode  = GPIO_MODE_DIGITAL;
+        if(usr_cfg->key_act_lvl)
+            InputConfig.pull  = GPIO_PULL_DOWN;
+        else
+            InputConfig.pull  = GPIO_PULL_UP;
+        InputConfig.pin = usr_cfg->key.pin;
+        hal_gpio_init(usr_cfg->key.port,&InputConfig);
+    }
 
     if(usr_cfg->switch_num) {
         gpio_init_t_def gpio_init;
+
+        if(COLINK_KEY_ROCKER_TOGGLE == usr_cfg->btn_type || COLINK_KEY_ROCKER == usr_cfg->btn_type) {
+            memset(p_mcu_drv->switch_sta, 0, sizeof(mcu_switch_sta_t)*MAX_PLUG_OUTLET_NUM);
+        } else if(COLINK_KEY_BUTTON == usr_cfg->btn_type) {
+            memset(p_mcu_drv->button_sta, 0, sizeof(mcu_button_sta_t)*MAX_PLUG_OUTLET_NUM);
+        }
+
         for(int i=0;i<usr_cfg->switch_num;i++) {
             memset(&gpio_init, 0, sizeof(gpio_init));
             gpio_init.dir   = GPIO_INPUT;
             gpio_init.speed = GPIO_HIGH_SPEED;
             gpio_init.mode  = GPIO_MODE_DIGITAL;
-            gpio_init.pull  = GPIO_PULL_UP;
+            if(usr_cfg->sw_act_lvl)
+                gpio_init.pull  = GPIO_PULL_DOWN;
+            else
+                gpio_init.pull  = GPIO_PULL_UP;
             gpio_init.pin   = usr_cfg->sw[i].pin;
             hal_gpio_init(usr_cfg->sw[i].port, &gpio_init);
 
-            p_mcu_drv->switch_sta[i].state = hal_gpio_pin_read(usr_cfg->sw[i].port, usr_cfg->sw[i].pin);
-            p_mcu_drv->switch_sta[i].switch_count = 0;
-            p_mcu_drv->switch_sta[i].hold_tmr_count = 0;
+            OS_MsDelay(10);
+            if(COLINK_KEY_BUTTON == usr_cfg->btn_type) {
+                p_mcu_drv->button_sta[i].active_level = usr_cfg->sw_act_lvl;
+                p_mcu_drv->button_sta[i].state = !p_mcu_drv->button_sta[i].active_level;
+            }
+
+            //首次上电，翘板不起作用，优先通电反应生效
+            if(COLINK_KEY_ROCKER_TOGGLE == usr_cfg->btn_type || COLINK_KEY_ROCKER == usr_cfg->btn_type) {
+                p_mcu_drv->switch_sta[i].active_level = usr_cfg->sw_act_lvl;
+                p_mcu_drv->switch_sta[i].state = hal_gpio_pin_read(usr_cfg->sw[i].port, usr_cfg->sw[i].pin);//!p_mcu_drv->switch_sta[i].active_level;
+            }
         }
     }
 
@@ -623,6 +734,7 @@ static void ln_mcu_key_gpio_init(void)
 static void ln_mcu_init(void)
 {
     COLINK_MCU_DRIVER_ADAPTER *p_mcu_drv = get_colink_mcu_handle();
+    colink_usr_config *usr_cfg = get_colink_usr_cfg();
     //init timep
     p_mcu_drv->timep = 0;
     p_mcu_drv->cfg.led_online = 1;
@@ -646,8 +758,15 @@ static void ln_mcu_init(void)
             get_colink_mcu_handle()->bl0937_verified = 1;
         }
     }
-
-    //p_mcu_drv->key_gpio_init();
+    if(usr_cfg->click_timeout) {
+        g_key_click_timeout = usr_cfg->click_timeout / KEY_SCAN_TIMER;
+    }
+    if(usr_cfg->long_press_tm) {
+        g_key_long_press_time = usr_cfg->long_press_tm / KEY_SCAN_TIMER;
+    }
+    if(usr_cfg->mutli_click_count) {
+        g_key_mutli_click_count = usr_cfg->mutli_click_count;
+    }
 
     //set colink mode
     //coLinkSetDeviceMode(DEVICE_MODE_START);

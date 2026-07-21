@@ -1017,7 +1017,7 @@ dhcp_decline(struct netif *netif)
     options_out_len = dhcp_option(options_out_len, msg_out->options, DHCP_OPTION_REQUESTED_IP, 4);
     options_out_len = dhcp_option_long(options_out_len, msg_out->options, lwip_ntohl(ip4_addr_get_u32(&dhcp->offered_ip_addr)));
 
-    //tuya 鍦╠hcp release鐨勬椂鍊欙紝鍚戞湇鍔″櫒涓婃姤鐨刼ption涓寘鍚玸erver鐨処P
+    //tuya 在dhcp release的时候，向服务器上报的option中包含server的IP
     options_out_len = dhcp_option(options_out_len, msg_out->options, DHCP_OPTION_SERVER_ID, 4);
     options_out_len = dhcp_option_long(options_out_len, msg_out->options, lwip_ntohl(ip_addr_get_ip4_u32(&dhcp->server_ip_addr)));
     //tuya end

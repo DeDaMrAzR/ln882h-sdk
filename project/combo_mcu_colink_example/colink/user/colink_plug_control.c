@@ -1,5 +1,6 @@
 #include "colink_plug_control.h"
 #include "colink_light_control.h"
+#include "colink_remote_control.h"
 #include "colink_mcu_driver_port.h"
 #include "colink_lan.h"
 #include "colink_network.h"
@@ -41,17 +42,25 @@ COLINK_PLUG_DRIVER_ADAPTER *colink_plug_get_info(void)
 
 static int colink_plug_on_off(uint8_t on_off, uint8_t outlet)
 {
-    gpio_config_t *relay = get_colink_usr_cfg()->relay;
+    //gpio_config_t *relay = get_colink_usr_cfg()->relay;
+    colink_usr_config *usr_cfg = get_colink_usr_cfg();
     if(outlet > s_colinkPlugDrvAdapter.max_outlet)
         return -1;
 
+    colink_set_pio_func_en(on_off, usr_cfg->relay_act_lvl, &usr_cfg->relay[outlet]);
+
+    //多个继电器同时启动，需要延时，防止同时启动的瞬时功耗过大
+    if(on_off)
+        OS_MsDelay(100);
+#if 0
     if(!on_off) {
         hal_gpio_pin_reset(relay[outlet].port, relay[outlet].pin);
     } else {
         hal_gpio_pin_set(relay[outlet].port, relay[outlet].pin);
         //多个继电器同时启动，需要延时，防止同时启动的瞬时功耗过大
-        OS_MsDelay(50);
+        OS_MsDelay(200);
     }
+#endif
     return 0;
 }
 
@@ -66,7 +75,10 @@ static void colink_plug_pio_init(void)
         gpio_init.dir   = GPIO_OUTPUT;
         gpio_init.speed = GPIO_NORMAL_SPEED;
         gpio_init.mode  = GPIO_MODE_DIGITAL;
-        gpio_init.pull  = GPIO_PULL_DOWN;
+        if(get_colink_usr_cfg()->relay_act_lvl)
+            gpio_init.pull  = GPIO_PULL_DOWN;
+        else
+            gpio_init.pull  = GPIO_PULL_UP;
         gpio_init.pin   = relay[i].pin;
         hal_gpio_init(relay[i].port, &gpio_init);
         //hal_gpio_pin_set(plug_outlet_config_arr[i].port,plug_outlet_config_arr[i].pin);
@@ -107,10 +119,13 @@ static void colink_plug_pluse_tmr_cb(void *arg)
     for(int i=0;i<s_colinkPlugDrvAdapter.max_outlet;i++) {
         uint32_t detal_time = p_plug_drv->timer_count - p_plug_drv->state[i].pluse_start;
         //LOG(LOG_LVL_INFO, "pluse_tmr_cb:%d,%d,%d\r\n", local_timep, p_plug_drv->state[i].pluse_start, detal_time);
-        if(p_plug_drv->state[i].pluse_start && ((detal_time*500) > p_plug_drv->state[i].pluse_width)) {
+        if(p_plug_drv->state[i].pluse_en && p_plug_drv->state[i].pluse_start \
+                                        && ((detal_time*500) > p_plug_drv->state[i].pluse_width)) {
             on_off_val[i+2] = p_plug_drv->state[i].pluse_switch;
             p_plug_drv->state[i].pluse_start = 0;
             need_update = true;
+        } else {
+            on_off_val[i+2] = p_plug_drv->state[i].on_off;
         }
     }
 
@@ -122,6 +137,16 @@ static void colink_plug_pluse_tmr_cb(void *arg)
 
     //colink_plug_msg_send(COLINK_PLUG_MSG_ALARM, NULL, 0);
     //LOG(LOG_LVL_INFO, "Total:%d; Free:%ld;\r\n", OS_HeapSizeGet(), OS_GetFreeHeapSize());
+}
+
+static void colink_plug_delay_opr_tmr_cb(void *arg)
+{
+    COLINK_PLUG_DRIVER_ADAPTER *p_plug_drv = colink_plug_get_info();
+
+    uint8_t on_off_val[MAX_PLUG_OUTLET_NUM+2] = {0};
+
+    memcpy(on_off_val+2, p_plug_drv->plug_old_sta, MAX_PLUG_OUTLET_NUM);
+    colink_plug_msg_send(COLINK_PLUG_MSG_ONOFF, on_off_val, MAX_PLUG_OUTLET_NUM+2);
 }
 
 static void colink_plug_ctl_task_entry(void *params)
@@ -143,8 +168,9 @@ static void colink_plug_ctl_task_entry(void *params)
             colink_plug_on_off(p_plug_drv->state[i].on_off, i);
         }
     }
-
-    //colink_plug_on_off(1, 0);
+    for(int i=0;i<s_colinkPlugDrvAdapter.max_outlet;i++) {
+        p_plug_drv->plug_old_sta[i] = p_plug_drv->state[i].on_off;
+    }
 
     while(1)
     {
@@ -188,12 +214,12 @@ static void colink_plug_ctl_task_entry(void *params)
                             p_plug_drv->plug_trg_type =  0;
                             ln_mdns_update_plug();
                         }
+                        for(int i=0;i<s_colinkPlugDrvAdapter.max_outlet;i++) {
+                            p_plug_drv->plug_old_sta[i] = p_plug_drv->state[i].on_off;
+                        }
                     }
                     if(!get_colink_factory_test_handle()->enable && !get_colink_factory_test_handle()->bl0937_verify) {
-                        if(colink_plug_has_open())
-                            colink_light_set_mode(COLINK_LIGHT_MODE_PLUG_ON);
-                        else
-                            colink_light_set_mode(COLINK_LIGHT_MODE_PLUG_OFF);
+                        colink_light_set_conn_state();
                     }
                 }
                     break;
@@ -220,6 +246,160 @@ static void colink_plug_ctl_task_entry(void *params)
                 }
                     break;
 
+                case COLINK_PLUG_BUTTON_PRESS:
+                {
+#if 1
+                    uint8_t key_idx = ((usrPlugCtlEvt *)msg.msg)->ch;
+                    uint8_t op = ((usrPlugCtlEvt *)msg.msg)->op;
+                    int is_open = colink_plug_has_open();
+
+                    if(colinkGetUpgradeState())
+                        break;
+
+                    //非总控按键
+                    if(key_idx) {
+                        uint8_t ch = key_idx-1;
+                        if(ch >= p_plug_drv->max_outlet)
+                            break;
+                        switch(op)
+                        {
+                            case COLINK_PLUG_OPR_OFF:
+                                    p_plug_drv->plug_old_sta[ch] = 0;
+                                break;
+                            case COLINK_PLUG_OPR_ON:
+                                    p_plug_drv->plug_old_sta[ch] = 1;
+                                break;
+                            case COLINK_PLUG_OPR_TOGGLE:
+                                p_plug_drv->plug_old_sta[ch] = !p_plug_drv->plug_old_sta[ch];
+                                break;
+                            default:
+                                break;
+                        }
+                    } else {//总控按键
+                        //互锁使能状态下，总控不生效
+                        for(int i=0;i<p_plug_drv->max_outlet;i++) {
+                            switch(op)
+                            {
+                                case COLINK_PLUG_OPR_OFF:
+                                        p_plug_drv->plug_old_sta[i] = 0;
+                                    break;
+                                case COLINK_PLUG_OPR_ON:
+                                        p_plug_drv->plug_old_sta[i] = 1;
+                                    break;
+                                case COLINK_PLUG_OPR_TOGGLE:
+                                    if(is_open)
+                                        p_plug_drv->plug_old_sta[i] = 0;
+                                    else
+                                        p_plug_drv->plug_old_sta[i] = 1;
+                                    break;
+                                default:
+                                    break;
+                            }
+                        }
+                    }
+                    OS_TimerStop(&s_colinkPlugDrvAdapter.timer_key);
+                    OS_TimerStart(&s_colinkPlugDrvAdapter.timer_key);
+#else
+                    uint8_t on_off_val[MAX_PLUG_OUTLET_NUM+2] = {0};
+                    uint8_t key_idx = ((usrPlugCtlEvt *)msg.msg)->ch;
+                    uint8_t op = ((usrPlugCtlEvt *)msg.msg)->op;
+                    int is_open = colink_plug_has_open();
+
+                    memset(on_off_val, 0, MAX_PLUG_OUTLET_NUM+2);
+                    //非总控按键
+                    if(key_idx) {
+                        uint8_t ch = key_idx-1;
+                        int ret = colink_plug_mutex_get_idx(ch);
+                        for(int i=0;i<p_plug_drv->max_outlet;i++) {
+                            if(i == ch)
+                                on_off_val[i+2] = !p_plug_drv->state[i].on_off;
+                            else
+                                on_off_val[i+2] = p_plug_drv->state[i].on_off;
+                        }
+                        if(ret >= 0) {
+                            for(int j=0;j<p_plug_drv->lock[ret].num;j++) {
+                                if(ch != p_plug_drv->lock[ret].ch[j])
+                                    on_off_val[p_plug_drv->lock[ret].ch[j]+2] = 0;
+                            }
+                        }
+                    } else {//总控按键
+                        //互锁使能状态下，总控不生效
+                        if(colink_plug_mutex_check())
+                            break;
+                        for(int i=0;i<p_plug_drv->max_outlet;i++) {
+                            switch(op)
+                            {
+                                case COLINK_PLUG_OPR_OFF:
+                                        on_off_val[i+2] = 0;
+                                    break;
+                                case COLINK_PLUG_OPR_ON:
+                                        on_off_val[i+2] = 1;
+                                    break;
+                                case COLINK_PLUG_OPR_TOGGLE:
+                                    if(is_open)
+                                        on_off_val[i+2] = 0;
+                                    else
+                                        on_off_val[i+2] = 1;
+                                    break;
+                                default:
+                                    break;
+                            }
+                        }
+                    }
+                    colink_plug_msg_send(COLINK_PLUG_MSG_ONOFF, on_off_val, MAX_PLUG_OUTLET_NUM+2);
+#endif
+                }
+                    break;
+#if 0
+                case COLINK_PLUG_REMOTE_CONTROL:
+                {
+                    uint8_t on_off_val[MAX_PLUG_OUTLET_NUM+2] = {0};
+                    uint8_t key_idx = ((remote_ctl_evt_t *)msg.msg)->ch;
+                    uint8_t op = ((remote_ctl_evt_t *)msg.msg)->op;
+                    //colink_usr_config *usr_cfg = get_colink_usr_cfg();
+                    int is_open = colink_plug_has_open();
+
+                    memset(on_off_val, 0, MAX_PLUG_OUTLET_NUM+2);
+
+                    //非总控按键
+                    if(key_idx) {
+                        uint8_t ch = key_idx-1;
+                        int ret = colink_plug_mutex_get_idx(ch);
+                        on_off_val[ch+2] = !p_plug_drv->state[ch].on_off;
+                        if(ret >= 0) {
+                            for(int j=0;j<p_plug_drv->lock[ret].num;j++) {
+                                if(ch != p_plug_drv->lock[ret].ch[j])
+                                    on_off_val[p_plug_drv->lock[ret].ch[j]+2] = 0;
+                            }
+                        }
+                    } else {//总控按键
+                        //互锁使能状态下，总控不生效
+                        if(colink_plug_mutex_check())
+                            break;
+                        for(int i=0;i<p_plug_drv->max_outlet;i++) {
+                            switch(op)
+                            {
+                                case COLINK_PLUG_CTL_OFF:
+                                        on_off_val[i+2] = 0;
+                                    break;
+                                case COLINK_PLUG_CTL_ON:
+                                        on_off_val[i+2] = 1;
+                                    break;
+                                case COLINK_PLUG_CTL_TOGGLE:
+                                    if(is_open)
+                                        on_off_val[i+2] = 0;
+                                    else
+                                        on_off_val[i+2] = 1;
+                                    break;
+                                default:
+                                    break;
+                            }
+                        }
+                    }
+                    colink_plug_msg_send(COLINK_PLUG_MSG_ONOFF, on_off_val, MAX_PLUG_OUTLET_NUM+2);
+                }
+                    break;
+#endif
                 case COLINK_PLUG_MSG_UPD_DST:
                 {
                     //char query_time[] = "[\"TZ\", \"timers\"]";
@@ -269,6 +449,10 @@ void colink_plug_control_init(void)
     }
 
     if (OS_OK != OS_TimerCreate(&s_colinkPlugDrvAdapter.timer, OS_TIMER_PERIODIC, colink_plug_pluse_tmr_cb, NULL, COLINK_PLUG_PLUSE_PERIODIC))
+    {
+        Log_e("OS_TimerCreate fail!");
+    }
+    if (OS_OK != OS_TimerCreate(&s_colinkPlugDrvAdapter.timer_key, OS_TIMER_ONCE, colink_plug_delay_opr_tmr_cb, NULL, 50))
     {
         Log_e("OS_TimerCreate fail!");
     }

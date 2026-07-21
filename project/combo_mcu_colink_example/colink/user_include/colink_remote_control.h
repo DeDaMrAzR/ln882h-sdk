@@ -15,14 +15,6 @@ enum {
     COLINK_REMOTE_MSG_MAX,
 };
 
-enum {
-    COLINK_REMOTE_CTL_OFF = 0,
-    COLINK_REMOTE_CTL_ON,
-    COLINK_REMOTE_CTL_TOGGLE,
-
-    COLINK_REMOTE_CTL_MAX,
-};
-
 typedef struct {
     uint8_t en;
     uint8_t loc_ch;
@@ -37,6 +29,11 @@ typedef struct {
     //uint16_t delay;
     //uint32_t tick;
 } remote_delay_cfg_t;
+
+typedef struct {
+    uint8_t ch;
+    uint8_t op;
+} remote_ctl_evt_t;
 
 
 typedef struct {

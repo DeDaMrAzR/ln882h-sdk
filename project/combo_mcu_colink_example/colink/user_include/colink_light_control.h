@@ -18,6 +18,7 @@ enum {
 };
 
 
+int colink_light_set_conn_state(void);
 int colink_light_set_mode(unsigned char mode);
 int colink_light_control_init(void);
 

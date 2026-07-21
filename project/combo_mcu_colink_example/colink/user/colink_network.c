@@ -136,10 +136,7 @@ static void colinkNotifyDevStatus(int32_t status)
         colinkSendUTCRequest();
         colink_remote_msg_send(COLINK_REMOTE_MSG_IND_APP, NULL, 0);
 
-        if(colink_plug_get_info()->plug_has_open())
-            colink_light_set_mode(COLINK_LIGHT_MODE_PLUG_ON);
-        else
-            colink_light_set_mode(COLINK_LIGHT_MODE_PLUG_OFF);
+        colink_light_set_conn_state();
     }
     else if(status == DEVICE_OFFLINE)
     {

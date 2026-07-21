@@ -9,9 +9,17 @@
 
 
 enum {
+    PLUG_ALARM_MASK_PV = 1ul << 0,
+    PLUG_ALARM_MASK_VV = 1ul << 1,
+    PLUG_ALARM_MASK_CV = 1ul << 2,
+};
+
+enum {
     COLINK_PLUG_MSG_ONOFF = 0,
     COLINK_PLUG_MSG_ALARM,
     COLINK_PLUG_MSG_UPD_DST,
+    COLINK_PLUG_BUTTON_PRESS,
+    //COLINK_PLUG_REMOTE_CONTROL,
     COLINK_PLUG_MSG_MAX,
 };
 
@@ -42,6 +50,19 @@ enum {
     COLINK_PLUG_TRIGGER_TYPE_MAX,
 };
 
+enum {
+    COLINK_PLUG_OPR_OFF = 0,
+    COLINK_PLUG_OPR_ON,
+    COLINK_PLUG_OPR_TOGGLE,
+
+    COLINK_PLUG_OPR_MAX,
+};
+
+typedef struct {
+    uint8_t ch;
+    uint8_t op;
+} usrPlugCtlEvt;
+
 typedef struct {
     uint8_t on_off;
     uint8_t startup;
@@ -51,20 +72,21 @@ typedef struct {
     uint32_t pluse_start;
 } usrPlugState;
 
-enum {
-    PLUG_ALARM_MASK_PV = 1ul << 0,
-    PLUG_ALARM_MASK_VV = 1ul << 1,
-    PLUG_ALARM_MASK_CV = 1ul << 2,
-};
+typedef struct {
+    uint8_t num;
+    uint8_t ch[MAX_PLUG_OUTLET_NUM];
+} usrPlugMutex;
 
 typedef struct {
     OS_Thread_t thread;
     OS_Queue_t queue;
     OS_Timer_t timer;
+    OS_Timer_t timer_key;
     uint32_t timer_count;
 
     uint8_t max_outlet;
     uint16_t plug_trg_type;
+    uint8_t plug_old_sta[MAX_PLUG_OUTLET_NUM];
     usrPlugState state[MAX_PLUG_OUTLET_NUM];
 
     int (*plug_has_open)(void);

@@ -242,8 +242,8 @@ static void factory_get_id_info(void)
 static void colink_factory_test_task(void *params)
 {
     COLINK_FACTORY_TEST_DRIVER_ADAPTER *p_fact = get_colink_factory_test_handle();
-    char ip_str[16] = {0};
-    tcpip_ip_info_t  ip_info = {0};
+    //char ip_str[16] = {0};
+    //tcpip_ip_info_t  ip_info = {0};
 
     p_fact->ip_got = 0;
 
@@ -295,6 +295,7 @@ static int colink_factory_test_init(void)
     p_fact->rssi = 0x7f;
     p_fact->enable = 1;
     factory_get_id_info();
+    colink_factory_uart_en(1);
 
     p_fact->thread = ln_at_task_create("colinkFactTst", colink_factory_test_task,  NULL, OS_PRIORITY_BELOW_NORMAL, 1024*3);
 
@@ -321,9 +322,6 @@ static int colink_factory_test_deinit(void)
     return 0;
 }
 
-
-#define WATER_LAMP_IO_NUM         (sizeof(waterlamp_config_arr)/sizeof(waterlamp_config_arr[0]))
-
 static void colink_factory_waterlamp_task(void *params)
 {
     COLINK_FACTORY_TEST_DRIVER_ADAPTER *p_fact = get_colink_factory_test_handle();
@@ -335,10 +333,15 @@ static void colink_factory_waterlamp_task(void *params)
     memset(waterlamp_pio_cfg_arr, 0, sizeof(waterlamp_pio_cfg_arr));
     wl_cfg_num = 0;
 
-    memcpy(&wl_cfg[wl_cfg_num], &usr_cfg->key, sizeof(gpio_config_t));
-    wl_cfg_num++;
-    memcpy(&wl_cfg[wl_cfg_num], &usr_cfg->led, sizeof(gpio_config_t));
-    wl_cfg_num++;
+    if(usr_cfg->key_en) {
+        memcpy(&wl_cfg[wl_cfg_num], &usr_cfg->key, sizeof(gpio_config_t));
+        wl_cfg_num++;
+    }
+
+    if(usr_cfg->led_en) {
+        memcpy(&wl_cfg[wl_cfg_num], &usr_cfg->led, sizeof(gpio_config_t));
+        wl_cfg_num++;
+    }
 
     if(COLINK_DEV_TYPE_MPS == usr_cfg->type) {
         memcpy(&wl_cfg[wl_cfg_num], usr_cfg->mps, sizeof(gpio_config_t) * COLINK_MPS_PIN_MAX);
@@ -596,7 +599,8 @@ static int colink_mdev_bl0937_check(void)
     float power   = 0;
 
     LOG(LOG_LVL_INFO, "check start...\r\n");
-    for(int j=0;j < 2;j++) {
+    //for(int j=0;j < 2;j++) {
+    {
         current = bl0937_getCurrent(); //(ma)
         voltage = bl0937_getVoltage() / 1000.0; //(V)
         power   = bl0937_getActivePower() / 1000.0; //(W)
@@ -608,8 +612,8 @@ static int colink_mdev_bl0937_check(void)
         if(power > 92 || power < 82)
             result = false;
 
-        if(j<1)
-            OS_MsDelay(250);
+        //if(j<1)
+            //OS_MsDelay(250);
     }
     return result;
 }

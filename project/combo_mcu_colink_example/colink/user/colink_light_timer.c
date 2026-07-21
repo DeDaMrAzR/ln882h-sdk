@@ -184,7 +184,7 @@ void colink_light_parse_time(char *time, colink_light_timer *state)
         Log_i("tm:%d,%d,%d,%d,%d,%d\r\n",p.tm_year, p.tm_mon, p.tm_mday, p.tm_hour ,p.tm_min, p.tm_sec);
 
         if(COLINK_LIGHT_TIMER_DURATION == state->type) {
-            uint16_t period = 0;
+            uint32_t period = 0;
             //pch = strtok(NULL, " ");
             pch = strtok(NULL, " ");
             if(pch)
@@ -224,6 +224,18 @@ void colink_light_parse_time(char *time, colink_light_timer *state)
     }
 }
 
+static void colink_light_timer_convert_onoff(uint8_t *src, uint8_t *dst)
+{
+    //usrPlugState *sta = colink_plug_get_info()->state;
+    uint8_t *old_state = colink_plug_get_info()->plug_old_sta;
+
+    for(int i=0; i<MAX_PLUG_OUTLET_NUM; i++) {
+        if(src[i] & 0x02)
+            old_state[i] = src[i] & 0x01;
+    }
+    memcpy(dst, old_state, MAX_PLUG_OUTLET_NUM);
+}
+
 static void colink_light_tmr_cb(void *arg)
 {
     struct tm *p;
@@ -261,7 +273,8 @@ static void colink_light_tmr_cb(void *arg)
                 {
                     //colinkListDelNode(&light_tmr_list, node);
                     timer->enable = 0;
-                    memcpy(&on_off_val[2], timer->on_off, MAX_PLUG_OUTLET_NUM);
+                    //memcpy(&on_off_val[2], timer->on_off, MAX_PLUG_OUTLET_NUM);
+                    colink_light_timer_convert_onoff(timer->on_off, &on_off_val[2]);
                     Log_i("once timer arrived \r\n");
                     colink_plug_msg_send(COLINK_PLUG_MSG_ONOFF, on_off_val, sizeof(on_off_val));
                     /*超时需要在一分钟以内，防止机器关机之后，重启直接超过定时时间执行*/
@@ -279,7 +292,8 @@ static void colink_light_tmr_cb(void *arg)
                                 && p->tm_min == (timer->time & 0xff)) {
                     if(!(timer->period & 0x80)) {
                         Log_i("period tragger\r\n");
-                        memcpy(&on_off_val[2], timer->on_off, MAX_PLUG_OUTLET_NUM);
+                        //memcpy(&on_off_val[2], timer->on_off, MAX_PLUG_OUTLET_NUM);
+                        colink_light_timer_convert_onoff(timer->on_off, &on_off_val[2]);
                         colink_plug_msg_send(COLINK_PLUG_MSG_ONOFF, on_off_val, sizeof(on_off_val));
                     }
                         //colink_light_msg_send(COLINK_LIGHT_MSG_UPDATE, NULL, 0);
@@ -289,24 +303,28 @@ static void colink_light_tmr_cb(void *arg)
                 }
             } else if(COLINK_LIGHT_TIMER_DURATION == timer->type) {
                 uint32_t delta_time = 0;
+                uint32_t period_0 = 0;
                 uint32_t period = 0;
                 tmr_duration_t *p_dur = timer->dur;
 
                 if(local_timep >= timer->time) {
                     delta_time = local_timep - timer->time;
+                    period_0 = p_dur[0].dur * 60;
                     period = (p_dur[0].dur + p_dur[1].dur)*60;
                     if(!period)
                         continue;
                     //colinkListDelNode(&light_tmr_list, node);
                     Log_i("duration %d, %d, %d\r\n",local_timep, timer->time, delta_time);
                     Log_d("duration %d, %d\r\n", p_dur[0].dur, p_dur[1].dur);
-                    if(p_dur[0].dur*60 == (delta_time%period + 1)) {
+                    if(period_0 == (delta_time%period + 1)) {
                         Log_i("duration1 on_off %d\r\n", p_dur[0].on_off[0]);
-                        memcpy(&on_off_val[2], timer->dur[0].on_off, MAX_PLUG_OUTLET_NUM);
+                        //memcpy(&on_off_val[2], timer->dur[0].on_off, MAX_PLUG_OUTLET_NUM);
+                        colink_light_timer_convert_onoff(timer->dur[0].on_off, &on_off_val[2]);
                         colink_plug_msg_send(COLINK_PLUG_MSG_ONOFF, on_off_val, sizeof(on_off_val));
                     } else if(p_dur[1].dur && (period == (delta_time%period + 1))) {
                         Log_i("duration2 on_off %d\r\n", p_dur[1].on_off[0]);
-                        memcpy(&on_off_val[2], timer->dur[1].on_off, MAX_PLUG_OUTLET_NUM);
+                        //memcpy(&on_off_val[2], timer->dur[1].on_off, MAX_PLUG_OUTLET_NUM);
+                        colink_light_timer_convert_onoff(timer->dur[1].on_off, &on_off_val[2]);
                         colink_plug_msg_send(COLINK_PLUG_MSG_ONOFF, on_off_val, sizeof(on_off_val));
                     }
                 }

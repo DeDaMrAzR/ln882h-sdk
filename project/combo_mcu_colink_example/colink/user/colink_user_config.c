@@ -3,7 +3,7 @@
 #include "utils/debug/ln_assert.h"
 #include "ln_misc.h"
 #include "ln_utils.h"
-#include "ln_kv.h"
+#include "ln_kv_api.h"
 #include "hal/hal_flash.h"
 #include "flash_partition_table.h"
 
@@ -90,16 +90,11 @@ int conlin_usr_cfg_parse(char *data)
     int ret = -1;
     cJSON *json_root = NULL;
     cJSON *dev_type = NULL;
-    cJSON *key = NULL;
-    cJSON *led = NULL;
-    cJSON *cf1 = NULL;
-    cJSON *sel = NULL;
-    cJSON *cf = NULL;
     cJSON *relay = NULL;
-    cJSON *sw = NULL;
     int relay_count = 0;
-    int switch_count = 0;
     cJSON *item = NULL;
+    cJSON *io_act_lvl = NULL;
+    cJSON *sw = NULL;
 
     json_root = cJSON_Parse(data);
     if (!json_root)
@@ -109,27 +104,61 @@ int conlin_usr_cfg_parse(char *data)
     }
 
     dev_type    = cJSON_GetObjectItem(json_root, "dev_type");
-    key         = cJSON_GetObjectItem(json_root, "key");
-    led         = cJSON_GetObjectItem(json_root, "led");
-    relay       = cJSON_GetObjectItem(json_root, "relay");
 
     if (!dev_type)
     {
         goto __exit;
     }
 
-    if(key) {
-        LOG(LOG_LVL_INFO, "key val %s\r\n" , key->valuestring);
-        if(str_to_iocfg(key->valuestring, &g_colink_usr_cfg.key))
-            goto __exit;
+    item         = cJSON_GetObjectItem(json_root, "key");
+    if(item) {
+        cJSON *io_act_lvl = NULL;
+        LOG(LOG_LVL_INFO, "key val %s\r\n" , item->valuestring);
+        if(str_to_iocfg(item->valuestring, &g_colink_usr_cfg.key))
+            g_colink_usr_cfg.key_en = 0;
+        else
+            g_colink_usr_cfg.key_en = 1;
+
+        io_act_lvl       = cJSON_GetObjectItem(json_root, "key_act_lvl");
+        if(io_act_lvl)
+            g_colink_usr_cfg.key_act_lvl = io_act_lvl->valueint;
     }
 
-    if(led) {
-        LOG(LOG_LVL_INFO, "led val %s\r\n" , led->valuestring);
-        if(str_to_iocfg(led->valuestring, &g_colink_usr_cfg.led))
-            goto __exit;
+    item         = cJSON_GetObjectItem(json_root, "led");
+    if(item) {
+        cJSON *led_mode = NULL;
+        LOG(LOG_LVL_INFO, "led val %s\r\n" , item->valuestring);
+        if(str_to_iocfg(item->valuestring, &g_colink_usr_cfg.led))
+                g_colink_usr_cfg.led_en = 0;
+            else
+                g_colink_usr_cfg.led_en = 1;
+
+        led_mode = cJSON_GetObjectItem(json_root, "led_mode");
+        if(led_mode)
+            g_colink_usr_cfg.led_mode = led_mode->valueint;
+        LOG(LOG_LVL_INFO, "led mode %d\r\n" , g_colink_usr_cfg.led_mode);
+
+        io_act_lvl       = cJSON_GetObjectItem(json_root, "led_act_lvl");
+        if(io_act_lvl)
+            g_colink_usr_cfg.led_act_lvl = io_act_lvl->valueint;
     }
 
+    item = cJSON_GetObjectItem(json_root, "click_tm");
+    if(item) {
+        g_colink_usr_cfg.click_timeout = item->valueint;
+    }
+
+    item = cJSON_GetObjectItem(json_root, "l_press_tm");
+    if(item) {
+        g_colink_usr_cfg.long_press_tm = item->valueint;
+    }
+
+    item = cJSON_GetObjectItem(json_root, "mutli_click");
+    if(item) {
+        g_colink_usr_cfg.mutli_click_count = item->valueint;
+    }
+
+    relay       = cJSON_GetObjectItem(json_root, "relay");
     if(relay) {
         relay_count = cJSON_GetArraySize(relay);
         g_colink_usr_cfg.relay_num = relay_count;
@@ -141,10 +170,19 @@ int conlin_usr_cfg_parse(char *data)
                     goto __exit;
             }
         }
+
+        io_act_lvl       = cJSON_GetObjectItem(json_root, "relay_act_lvl");
+        if(io_act_lvl)
+            g_colink_usr_cfg.relay_act_lvl = io_act_lvl->valueint;
+        else
+            g_colink_usr_cfg.relay_act_lvl = 1;
     }
 
     if(0 == colinkStrcmp(dev_type->valuestring, "MPS"))
     {
+        cJSON *cf1 = NULL;
+        cJSON *sel = NULL;
+        cJSON *cf = NULL;
         g_colink_usr_cfg.type = COLINK_DEV_TYPE_MPS;
         cf  = cJSON_GetObjectItem(json_root, "cf");
         cf1 = cJSON_GetObjectItem(json_root, "cf1");
@@ -176,6 +214,10 @@ int conlin_usr_cfg_parse(char *data)
                 }
             }
         }
+        io_act_lvl       = cJSON_GetObjectItem(json_root, "sw_act_lvl");
+        if(io_act_lvl)
+            g_colink_usr_cfg.sw_act_lvl = io_act_lvl->valueint;
+
         LOG(LOG_LVL_INFO, "switch num %d\r\n" , g_colink_usr_cfg.switch_num);
     }
     else
@@ -184,7 +226,7 @@ int conlin_usr_cfg_parse(char *data)
         goto __exit;
     }
 
-    g_colink_usr_cfg.has = 1;
+    //g_colink_usr_cfg.has = 1;
 
     ret = 0;
 __exit:
@@ -211,6 +253,17 @@ uint8_t gpio_to_pin_num(gpio_config_t *pio_cfg)
 
     return port_num*10 + pin_num;
 }
+
+void colink_set_pio_func_en(uint8_t en, uint8_t act, gpio_config_t *pio_cfg)
+{
+    if(!pio_cfg)
+        return ;
+    if((en && act) || (!en && !act))
+        hal_gpio_pin_set(pio_cfg->port, pio_cfg->pin);
+    else
+        hal_gpio_pin_reset(pio_cfg->port, pio_cfg->pin);
+}
+
 //提前初始化pio，防止继电器抖动
 static void colink_usr_pre_init(void)
 {

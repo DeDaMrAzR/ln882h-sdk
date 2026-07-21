@@ -140,7 +140,6 @@ __STATIC_INLINE void soc_xtal2pll(void)
     sysc_cmp_pclk0_div_para_m1_setf(3); //3 = 4div
     sysc_cmp_pclk0_div_para_up_setf(1);
 #endif
-
     sysc_awo_clk_src_sel_setf(1);       //0 = xtal 1 = pll
 }
 

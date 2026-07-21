@@ -256,6 +256,11 @@ int bl0937_ratio_check(void)
         return -1;
     Log_i("old v:%llu,c:%llu,p:%llu,e:%llu", _bl_voltage_ratio, _bl_current_ratio, _bl_power_ratio, _bl_engery_ratio);
 
+    // 计算 0.0001 度需要的时间
+    uint32_t power_sample_ms = 1000 * 3600 / 864;
+    uint64_t power_sample_us = bl0937_read_timestamp_us();
+    _pulse_count = 0;
+
     uint64_t p_out[5] = {0};
 
     for(int i=0;i<5;i++) {
@@ -268,7 +273,14 @@ int bl0937_ratio_check(void)
 
     _bl_voltage_ratio = 220*1000*_voltage_pulse_width;
     _bl_current_ratio = 395*_current_pulse_width;
-    _bl_power_ratio   = 87*1000*p_out[2];
+    _bl_power_ratio   = 864*100*p_out[2];//86.4w*1000
+
+    while ((bl0937_read_timestamp_us()-power_sample_us) < power_sample_ms*1000) {
+        // nothing to do;
+        OS_MsDelay(1);
+    }
+    if(_pulse_count > 1)
+        _bl_engery_ratio = (_pulse_count -1) * 10;
 
     Log_i("new v:%llu,c:%llu,p:%llu,e:%llu", _bl_voltage_ratio, _bl_current_ratio, _bl_power_ratio, _bl_engery_ratio);
 
