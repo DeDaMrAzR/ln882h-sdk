@@ -68,6 +68,7 @@ set(MQTT_COMP_SRC
     ${MQTT_CLI_DIR}/mqtt_client.c
     ${MQTT_CLI_DIR}/onenet.c
     ${MQTT_CLI_DIR}/onenet_token.c
+    ${MQTT_CLI_DIR}/protocol_gen.c
     ${CJSON_DIR}/cJSON.c
     ${AWS_COREMQTT_SRC}
     ${AWS_BACKOFF_SRC}

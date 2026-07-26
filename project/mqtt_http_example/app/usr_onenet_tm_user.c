@@ -1,47 +1,49 @@
 /**
  * @file usr_onenet_tm_user.c
- * @brief 设备物模型属性点实现(复刻 OneNET 平台生成的 tm_user.c 全部属性点)。
+ * @brief OneNET 物模型属性回调：薄适配层，读写均委托 socket_dev(单一真相源)。
  *
- * 读/写回调为 static(仅本文件内的属性表引用)；notify 为外部可见，供 usr_app 主动上报。
- * usr_app 通过 tm_user_set_measurements() 周期刷新测量量，并按需调用 *_notify()。
+ * - 写回调：云端 property/set → socket_dev_set_*(SRC_MQTT) → 应用+持久化+通知BLE。
+ * - 读回调：property/get → 返回 socket_dev_get_*。
+ * - *_notify：供 socket_dev 主动上报 MQTT(OneJSON)，本文件保留实现。
+ * 复杂定时(cycle/random/inching)的 MQTT string 取 BLE payload 的 hex(方案A)。
  */
 
 #include "usr_onenet_tm_user.h"
 #include "onenet.h"
+#include "socket_dev.h"
+#include "socket_proto.h"
+#include "protocol_gen.h"
 
 #include "utils/debug/log.h"
 #include <string.h>
 
-/*===========================================================================*/
-/* 本地业务状态(读回调读它，写回调写它)                                       */
-/*===========================================================================*/
-#define TM_STR_LEN  32
+/* OneOS 版本(系统保留属性，上报固件版本字符串)。 */
+static const char *g_oneos_ver = "ln882h_onenet_socket_v1";
 
-static const char *g_oneos_ver         = "ln882h_mqtt_http_v1";
-static float32_t   g_voltage           = 220.0f;
-static float32_t   g_current           = 0.0f;
-static float32_t   g_power             = 0.0f;
-static float32_t   g_power_consumption = 0.0f;
-static boolean     g_switch            = 0;
-static boolean     g_child_lock        = 0;
-static boolean     g_overcharge_enable = 0;
-static boolean     g_remote_enable     = 0;
-static boolean     g_switch_ch1        = 0;
-static boolean     g_switch_ch2        = 0;
-static int32_t     g_fault             = 0;
-static int32_t     g_light_mode        = 0;
-static int32_t     g_relay_status      = 0;
-static char        g_cycle_timer[TM_STR_LEN]    = {0};
-static char        g_random_timer[TM_STR_LEN]   = {0};
-static char        g_switch_inching[TM_STR_LEN] = {0};
-
-void tm_user_set_measurements(float32_t voltage, float32_t current,
-                              float32_t power, float32_t power_consumption)
+/* hex 文本 → 二进制，返回写入字节数；非法/超长返回 0。 */
+static uint8_t hex2bin(const char *hex, uint8_t *bin, uint8_t bin_max)
 {
-    g_voltage           = voltage;
-    g_current           = current;
-    g_power             = power;
-    g_power_consumption = power_consumption;
+    uint8_t n = 0;
+    if (hex == NULL) {
+        return 0;
+    }
+    while (hex[0] && hex[1] && (n < bin_max)) {
+        uint8_t hi = (uint8_t)hex[0];
+        uint8_t lo = (uint8_t)hex[1];
+        uint8_t b;
+        if (hi >= '0' && hi <= '9') { b = (uint8_t)(hi - '0'); }
+        else if (hi >= 'a' && hi <= 'f') { b = (uint8_t)(hi - 'a' + 10); }
+        else if (hi >= 'A' && hi <= 'F') { b = (uint8_t)(hi - 'A' + 10); }
+        else { return 0; }
+        b = (uint8_t)(b << 4);
+        if (lo >= '0' && lo <= '9') { b |= (uint8_t)(lo - '0'); }
+        else if (lo >= 'a' && lo <= 'f') { b |= (uint8_t)(lo - 'a' + 10); }
+        else if (lo >= 'A' && lo <= 'F') { b |= (uint8_t)(lo - 'A' + 10); }
+        else { return 0; }
+        bin[n++] = b;
+        hex += 2;
+    }
+    return n;
 }
 
 /*===========================================================================*/
@@ -54,56 +56,53 @@ static int32_t tm_prop_$OneNET_OneOS_VERSION_rd_cb(void *data)
     tm_data_struct_set_data(data, "$OneNET_OneOS_VERSION", structure);
     return 0;
 }
-static int32_t tm_prop_Current_rd_cb(void *data)           { return tm_data_set_float(data, "Current", g_current, 0); }
-static int32_t tm_prop_Power_rd_cb(void *data)             { return tm_data_set_float(data, "Power", g_power, 0); }
-static int32_t tm_prop_PowerConsumption_rd_cb(void *data)  { return tm_data_set_float(data, "PowerConsumption", g_power_consumption, 0); }
-static int32_t tm_prop_Switch_rd_cb(void *data)            { return tm_data_set_bool(data, "Switch", g_switch, 0); }
-static int32_t tm_prop_Voltage_rd_cb(void *data)           { return tm_data_set_float(data, "Voltage", g_voltage, 0); }
-static int32_t tm_prop_child_lock_rd_cb(void *data)        { return tm_data_set_bool(data, "child_lock", g_child_lock, 0); }
-static int32_t tm_prop_cycle_timer_rd_cb(void *data)       { return tm_data_set_string(data, "cycle_timer", g_cycle_timer, 0); }
-static int32_t tm_prop_fault_rd_cb(void *data)             { return tm_data_set_enum(data, "fault", g_fault, 0); }
-static int32_t tm_prop_light_mode_rd_cb(void *data)        { return tm_data_set_enum(data, "light_mode", g_light_mode, 0); }
-static int32_t tm_prop_overcharge_enable_rd_cb(void *data) { return tm_data_set_bool(data, "overcharge_enable", g_overcharge_enable, 0); }
-static int32_t tm_prop_random_timer_rd_cb(void *data)      { return tm_data_set_string(data, "random_timer", g_random_timer, 0); }
-static int32_t tm_prop_relay_status_rd_cb(void *data)      { return tm_data_set_enum(data, "relay_status", g_relay_status, 0); }
-static int32_t tm_prop_remote_enable_rd_cb(void *data)     { return tm_data_set_bool(data, "remote_enable", g_remote_enable, 0); }
-static int32_t tm_prop_switch_ch1_rd_cb(void *data)        { return tm_data_set_bool(data, "switch_ch1", g_switch_ch1, 0); }
-static int32_t tm_prop_switch_ch2_rd_cb(void *data)        { return tm_data_set_bool(data, "switch_ch2", g_switch_ch2, 0); }
-static int32_t tm_prop_switch_inching_rd_cb(void *data)    { return tm_data_set_string(data, "switch_inching", g_switch_inching, 0); }
+static int32_t tm_prop_Current_rd_cb(void *data)           { return tm_data_set_float(data, "Current", socket_dev_get_current(), 0); }
+static int32_t tm_prop_Power_rd_cb(void *data)             { return tm_data_set_float(data, "Power", socket_dev_get_power(), 0); }
+static int32_t tm_prop_PowerConsumption_rd_cb(void *data)  { return tm_data_set_float(data, "PowerConsumption", socket_dev_get_energy(), 0); }
+static int32_t tm_prop_Switch_rd_cb(void *data)            { return tm_data_set_bool(data, "Switch", socket_dev_get_switch(), 0); }
+static int32_t tm_prop_Voltage_rd_cb(void *data)           { return tm_data_set_float(data, "Voltage", socket_dev_get_voltage(), 0); }
+static int32_t tm_prop_child_lock_rd_cb(void *data)        { return tm_data_set_bool(data, "child_lock", socket_dev_get_child_lock(), 0); }
+static int32_t tm_prop_cycle_timer_rd_cb(void *data)       { return tm_data_set_string(data, "cycle_timer", socket_proto_cycle_to_hex(), 0); }
+static int32_t tm_prop_fault_rd_cb(void *data)             { return tm_data_set_enum(data, "fault", socket_dev_get_fault(), 0); }
+static int32_t tm_prop_light_mode_rd_cb(void *data)        { return tm_data_set_enum(data, "light_mode", socket_dev_get_light_mode(), 0); }
+static int32_t tm_prop_overcharge_enable_rd_cb(void *data) { return tm_data_set_bool(data, "overcharge_enable", socket_dev_get_overcharge(), 0); }
+static int32_t tm_prop_random_timer_rd_cb(void *data)      { return tm_data_set_string(data, "random_timer", socket_proto_random_to_hex(), 0); }
+static int32_t tm_prop_relay_status_rd_cb(void *data)      { return tm_data_set_enum(data, "relay_status", socket_dev_get_relay_status(), 0); }
+static int32_t tm_prop_remote_enable_rd_cb(void *data)     { return tm_data_set_bool(data, "remote_enable", socket_dev_get_remote(), 0); }
+static int32_t tm_prop_switch_ch1_rd_cb(void *data)        { return tm_data_set_bool(data, "switch_ch1", socket_dev_get_channel(1), 0); }
+static int32_t tm_prop_switch_ch2_rd_cb(void *data)        { return tm_data_set_bool(data, "switch_ch2", socket_dev_get_channel(2), 0); }
+static int32_t tm_prop_switch_inching_rd_cb(void *data)    { return tm_data_set_string(data, "switch_inching", socket_proto_inching_to_hex(), 0); }
 
 /*===========================================================================*/
-/* 写回调(平台下发属性设置)                                                   */
+/* 写回调(云端 property/set)                                                  */
 /*===========================================================================*/
-static int32_t tm_prop_$OneNET_OneOS_VERSION_wr_cb(void *data)
-{
-    /* 版本号为系统保留属性，平台一般不下发；此处仅占位。 */
-    (void)data;
-    return 0;
-}
+static int32_t tm_prop_$OneNET_OneOS_VERSION_wr_cb(void *data) { (void)data; return 0; }
+
 static int32_t tm_prop_Switch_wr_cb(void *data)
 {
     boolean val = 0;
     tm_data_get_bool(data, &val);
-    g_switch = val;
-    LOG(LOG_LVL_INFO, "[tm] set Switch=%d\r\n", (int)val);
+    socket_dev_set_switch(val, SOCK_SRC_MQTT);
     return 0;
 }
 static int32_t tm_prop_child_lock_wr_cb(void *data)
 {
     boolean val = 0;
     tm_data_get_bool(data, &val);
-    g_child_lock = val;
-    LOG(LOG_LVL_INFO, "[tm] set child_lock=%d\r\n", (int)val);
+    socket_dev_set_child_lock(val, SOCK_SRC_MQTT);
     return 0;
 }
 static int32_t tm_prop_cycle_timer_wr_cb(void *data)
 {
-    char *val = NULL;
-    tm_data_get_string(data, &val);
-    if (val) {
-        strncpy(g_cycle_timer, val, sizeof(g_cycle_timer) - 1);
-        g_cycle_timer[sizeof(g_cycle_timer) - 1] = '\0';
-        LOG(LOG_LVL_INFO, "[tm] set cycle_timer=%s\r\n", g_cycle_timer);
+    char *hex = NULL;
+    tm_data_get_string(data, &hex);
+    if (hex) {
+        uint8_t buf[10];
+        set_cycle_timer_t c;
+        uint8_t n = hex2bin(hex, buf, sizeof(buf));
+        if ((n > 0) && (set_cycle_timer_unpack(buf, n, &c) == 0)) {
+            socket_dev_set_cycle_timer(&c, SOCK_SRC_MQTT);
+        }
     }
     return 0;
 }
@@ -111,26 +110,27 @@ static int32_t tm_prop_light_mode_wr_cb(void *data)
 {
     int32_t val = 0;
     tm_data_get_enum(data, &val);
-    g_light_mode = val;
-    LOG(LOG_LVL_INFO, "[tm] set light_mode=%d\r\n", (int)val);
+    socket_dev_set_light_mode((uint8_t)val, SOCK_SRC_MQTT);
     return 0;
 }
 static int32_t tm_prop_overcharge_enable_wr_cb(void *data)
 {
     boolean val = 0;
     tm_data_get_bool(data, &val);
-    g_overcharge_enable = val;
-    LOG(LOG_LVL_INFO, "[tm] set overcharge_enable=%d\r\n", (int)val);
+    socket_dev_set_overcharge(val, SOCK_SRC_MQTT);
     return 0;
 }
 static int32_t tm_prop_random_timer_wr_cb(void *data)
 {
-    char *val = NULL;
-    tm_data_get_string(data, &val);
-    if (val) {
-        strncpy(g_random_timer, val, sizeof(g_random_timer) - 1);
-        g_random_timer[sizeof(g_random_timer) - 1] = '\0';
-        LOG(LOG_LVL_INFO, "[tm] set random_timer=%s\r\n", g_random_timer);
+    char *hex = NULL;
+    tm_data_get_string(data, &hex);
+    if (hex) {
+        uint8_t buf[6];
+        set_random_timer_t r;
+        uint8_t n = hex2bin(hex, buf, sizeof(buf));
+        if ((n > 0) && (set_random_timer_unpack(buf, n, &r) == 0)) {
+            socket_dev_set_random_timer(&r, SOCK_SRC_MQTT);
+        }
     }
     return 0;
 }
@@ -138,48 +138,47 @@ static int32_t tm_prop_relay_status_wr_cb(void *data)
 {
     int32_t val = 0;
     tm_data_get_enum(data, &val);
-    g_relay_status = val;
-    LOG(LOG_LVL_INFO, "[tm] set relay_status=%d\r\n", (int)val);
+    socket_dev_set_relay_status((uint8_t)val, SOCK_SRC_MQTT);
     return 0;
 }
 static int32_t tm_prop_remote_enable_wr_cb(void *data)
 {
     boolean val = 0;
     tm_data_get_bool(data, &val);
-    g_remote_enable = val;
-    LOG(LOG_LVL_INFO, "[tm] set remote_enable=%d\r\n", (int)val);
+    socket_dev_set_remote(val, SOCK_SRC_MQTT);
     return 0;
 }
 static int32_t tm_prop_switch_ch1_wr_cb(void *data)
 {
     boolean val = 0;
     tm_data_get_bool(data, &val);
-    g_switch_ch1 = val;
-    LOG(LOG_LVL_INFO, "[tm] set switch_ch1=%d\r\n", (int)val);
+    socket_dev_set_channel(1, val, SOCK_SRC_MQTT);
     return 0;
 }
 static int32_t tm_prop_switch_ch2_wr_cb(void *data)
 {
     boolean val = 0;
     tm_data_get_bool(data, &val);
-    g_switch_ch2 = val;
-    LOG(LOG_LVL_INFO, "[tm] set switch_ch2=%d\r\n", (int)val);
+    socket_dev_set_channel(2, val, SOCK_SRC_MQTT);
     return 0;
 }
 static int32_t tm_prop_switch_inching_wr_cb(void *data)
 {
-    char *val = NULL;
-    tm_data_get_string(data, &val);
-    if (val) {
-        strncpy(g_switch_inching, val, sizeof(g_switch_inching) - 1);
-        g_switch_inching[sizeof(g_switch_inching) - 1] = '\0';
-        LOG(LOG_LVL_INFO, "[tm] set switch_inching=%s\r\n", g_switch_inching);
+    char *hex = NULL;
+    tm_data_get_string(data, &hex);
+    if (hex) {
+        uint8_t buf[3];
+        set_inching_sw_t i;
+        uint8_t n = hex2bin(hex, buf, sizeof(buf));
+        if ((n > 0) && (set_inching_sw_unpack(buf, n, &i) == 0)) {
+            socket_dev_set_inching(&i, SOCK_SRC_MQTT);
+        }
     }
     return 0;
 }
 
 /*===========================================================================*/
-/* 主动上报(notify)                                                           */
+/* 主动上报(notify)：供 socket_dev 上报 MQTT                                  */
 /*===========================================================================*/
 int32_t tm_prop_$OneNET_OneOS_VERSION_notify(void *data, struct prop_$OneNET_OneOS_VERSION_t val, uint64_t ts, uint32_t to)
 {
@@ -189,9 +188,7 @@ int32_t tm_prop_$OneNET_OneOS_VERSION_notify(void *data, struct prop_$OneNET_One
     tm_data_struct_set_string(structure, "OneNET_OneOS_VERSION",
                               val.OneNET_OneOS_VERSION ? val.OneNET_OneOS_VERSION : g_oneos_ver);
     tm_data_set_struct(resource, "$OneNET_OneOS_VERSION", structure, ts);
-    if (data == NULL) {
-        ret = tm_post_property(resource, to);
-    }
+    if (data == NULL) { ret = tm_post_property(resource, to); }
     return ret;
 }
 int32_t tm_prop_Current_notify(void *data, float32_t val, uint64_t ts, uint32_t to)
@@ -246,7 +243,7 @@ int32_t tm_prop_cycle_timer_notify(void *data, const char *val, uint64_t ts, uin
 {
     void *resource = (data != NULL) ? data : tm_data_create();
     int32_t ret = 0;
-    tm_data_set_string(resource, "cycle_timer", val ? val : g_cycle_timer, ts);
+    tm_data_set_string(resource, "cycle_timer", val ? val : socket_proto_cycle_to_hex(), ts);
     if (data == NULL) { ret = tm_post_property(resource, to); }
     return ret;
 }
@@ -278,7 +275,7 @@ int32_t tm_prop_random_timer_notify(void *data, const char *val, uint64_t ts, ui
 {
     void *resource = (data != NULL) ? data : tm_data_create();
     int32_t ret = 0;
-    tm_data_set_string(resource, "random_timer", val ? val : g_random_timer, ts);
+    tm_data_set_string(resource, "random_timer", val ? val : socket_proto_random_to_hex(), ts);
     if (data == NULL) { ret = tm_post_property(resource, to); }
     return ret;
 }
@@ -318,7 +315,7 @@ int32_t tm_prop_switch_inching_notify(void *data, const char *val, uint64_t ts, 
 {
     void *resource = (data != NULL) ? data : tm_data_create();
     int32_t ret = 0;
-    tm_data_set_string(resource, "switch_inching", val ? val : g_switch_inching, ts);
+    tm_data_set_string(resource, "switch_inching", val ? val : socket_proto_inching_to_hex(), ts);
     if (data == NULL) { ret = tm_post_property(resource, to); }
     return ret;
 }

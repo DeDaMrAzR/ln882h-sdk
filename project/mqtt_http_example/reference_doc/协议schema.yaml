@@ -1,0 +1,342 @@
+# =============================================================================
+# 电工类产品 通讯协议 Schema（单一真相源 Single Source of Truth）
+# -----------------------------------------------------------------------------
+# 作用：本文件集中定义所有指令与字段，作为 BLE 二进制帧 与 MQTT(OneNET 物模型)
+#       JSON 两套编码的共同来源。改协议只改本文件，再（手工或脚本）同步到：
+#         · BLE 侧 : C 结构体 + 组帧/解析代码（按 ble.kind 决定字节布局）
+#         · MQTT/APP: OneNET 物模型属性编解码（按 mqtt.identifier + mqtt.type）
+#         · 文档   : BLE通讯协议-电工类产品.md / MQTT-BLE报文构建与解析.md
+# MQTT 物模型来源: MQTT-model-H8EAwfJ2a8.json （productId = H8EAwfJ2a8）
+# 版本: 1.6.2    日期: 2026-07-24
+# =============================================================================
+
+meta:
+  product_line: 电工类（开关 / 插座 / 通断器 / 插排）
+  version: 1.6.2
+
+  frame:                         # 帧级常量（BLE 二进制）
+    header_single_down: 0xA0     # 单包下行 APP -> 设备
+    header_single_up:   0xA1     # 单包响应 设备 -> APP
+    header_multi_down:  0xA2     # 分片下行（预留，见 BLE 文档第十节）
+    header_multi_up:    0xA3     # 分片响应（预留）
+    cmd_bytes: 1                 # CMD 占 1 字节（指令码 0x00~0x5A）
+    crc:
+      algo: modbus-16
+      poly: 0xA001
+      init: 0xFFFF
+      endian: little             # 低字节在前
+      range: [frame_header, payload_end]   # 从帧头到 Payload 末，不含 CRC
+
+  handshake:
+    required: true               # 除白名单外，未握手则丢弃
+    whitelist: [0x00, 0x01, 0x0A]
+
+  mqtt:                          # OneNET 物模型
+    platform: OneNET
+    product_id: H8EAwfJ2a8
+    string_codec_default: hex    # string 类属性的默认内容编码（hex / json），见下方各指令可覆盖
+    # 计量类 BLE u16 → MQTT float 的缩放（对应物模型 step=0.01，即 BLE 存 ×100 定点）：
+    measure_scale: 0.01          # ⚠ 以固件确认
+
+# -----------------------------------------------------------------------------
+# 复用类型（字段用 type 引用，避免重复定义）
+# -----------------------------------------------------------------------------
+types:
+  channel_enable:
+    bytes: 1
+    kind: bitmask
+    desc: "Bit0 = 使能位(0/1)；高位 = 通道号（位分配以固件为准）"
+    bits: { bit0: enable, bit1_7: channel_num }
+
+  on_off:
+    bytes: 1
+    kind: u8
+    range: [0, 1]
+    map: { 0: OFF, 1: ON }
+
+  week_bitmap:
+    bytes: 1
+    kind: bitmask
+    range: [0, 127]
+    bits: { bit0: 周一, bit1: 周二, bit2: 周三, bit3: 周四, bit4: 周五, bit5: 周六, bit6: 周日 }
+    note: 0x7F = 每天
+
+# -----------------------------------------------------------------------------
+# 字段 ble.kind 取值（决定 BLE 二进制如何排字节）：
+#   u8 / u16le / u32le : 无符号整数（小端）
+#   bitmask            : 位图
+#   ascii              : ASCII 字符串（bytes = 字符数）
+#   raw                : 原始字节透传
+# 指令级 mqtt 块：
+#   identifier : OneNET 物模型属性名
+#   type       : bool / float / enum / string
+#   value_field: 标量类属性对应 payload 中哪个字段 = MQTT 值
+#   string_codec: string 类属性的内容编码（hex / json）
+#   scale      : BLE 整数 → MQTT float 的缩放系数
+#   map        : enum 取值映射
+# =============================================================================
+
+commands:
+
+  # ============================ 握手（BLE 本地） =============================
+  - cmd: 0x00
+    id: SHAKE_BEGIN
+    name: 握手起始
+    direction: down
+    handshake: bypass
+    mqtt: none
+    payload:
+      - { name: magic, ble: { kind: ascii, bytes: 5, const: "CCHIP" }, json: magic }
+    response:
+      - { name: magic, ble: { kind: ascii, bytes: 5 }, json: magic }
+      - { name: challenge_xx, ble: { kind: u8, bytes: 1 }, json: xx }
+      - { name: challenge_yy, ble: { kind: u8, bytes: 1 }, json: yy }
+
+  - cmd: 0x01
+    id: SHAKE_ACK
+    name: 握手应答
+    direction: down
+    handshake: bypass
+    mqtt: none
+    payload:
+      - { name: magic,  ble: { kind: ascii, bytes: 5, const: "CCHIP" }, json: magic }
+      - { name: xx_ack, ble: { kind: u8, bytes: 1, transform: "challenge_xx ^ 0x24" }, json: xx_ack }
+      - { name: yy_ack, ble: { kind: u8, bytes: 1, transform: "challenge_yy ^ 0x4C" }, json: yy_ack }
+    response:
+      - { name: magic,  ble: { kind: ascii, bytes: 5 }, json: magic }
+      - { name: status, ble: { kind: u8, bytes: 1, map: { 0: 成功, 1: 失败 } }, json: status }
+
+  # ============================ 通道开关 ====================================
+  - cmd: 0x20
+    id: SET_ALL_SW
+    name: 总开/关
+    direction: down
+    handshake: required
+    mqtt: { identifier: Switch, type: bool, value_field: on_off }
+    payload:
+      - { name: on_off, type: on_off, json: on_off }
+
+  - cmd: 0x21
+    id: SET_CH1_SW
+    name: 通道1 开/关
+    direction: down
+    handshake: required
+    mqtt: { identifier: switch_ch1, type: bool, value_field: on_off }
+    payload:
+      - { name: on_off, type: on_off, json: on_off }
+
+  - cmd: 0x22
+    id: SET_CH2_SW
+    name: 通道2 开/关
+    direction: down
+    handshake: required
+    mqtt: { identifier: switch_ch2, type: bool, value_field: on_off }
+    payload:
+      - { name: on_off, type: on_off, json: on_off }
+  # 0x23~0x28 通道3~8：BLE 有，物模型未定义（仅 ch1/ch2）
+
+  # ============================ 倒计时（BLE 本地，物模型无） =================
+  - cmd: 0x30
+    id: SET_COUNT_DOWN
+    name: 设置倒计时
+    dp: 40
+    direction: down
+    handshake: required
+    mqtt: none                 # ⚠ 物模型未定义 count_down；若需云端控制，需补属性
+    payload: &count_down
+      - { name: channel_enable, type: channel_enable, json: channel_enable }
+      - { name: action,    ble: { kind: u8, bytes: 1 }, json: action,  range: [0,1], map: {0: OFF, 1: ON} }
+      - { name: hours,     ble: { kind: u8, bytes: 1 }, json: hours,   range: [0,23] }
+      - { name: minutes,   ble: { kind: u8, bytes: 1 }, json: minutes, range: [0,59] }
+      - { name: seconds,   ble: { kind: u8, bytes: 1 }, json: seconds, range: [0,59] }
+    derived: "total_seconds = hours*3600 + minutes*60 + seconds"
+
+  - cmd: 0x31
+    id: GET_COUNT_DOWN
+    name: 读取倒计时
+    dp: 40
+    direction: down
+    handshake: required
+    mqtt: none
+    payload: []
+    response: *count_down
+
+  # ============================ 定时 / 点动（物模型 string） =================
+  - cmd: 0x32
+    id: SET_CYCLE_TIMER
+    name: 设置循环定时
+    dp: 41
+    direction: down
+    handshake: required
+    mqtt: { identifier: cycle_timer, type: string, string_codec: hex }
+    payload: &cycle_timer
+      - { name: channel_enable, type: channel_enable, json: channel_enable }
+      - { name: week,       type: week_bitmap,            json: week }
+      - { name: start_time, ble: { kind: u16le, bytes: 2 }, json: start_time }
+      - { name: end_time,   ble: { kind: u16le, bytes: 2 }, json: end_time }
+      - { name: on_time,    ble: { kind: u16le, bytes: 2 }, json: on_time }
+      - { name: off_time,   ble: { kind: u16le, bytes: 2 }, json: off_time }
+
+  - cmd: 0x33
+    id: GET_CYCLE_TIMER
+    name: 读取循环定时
+    dp: 41
+    direction: down
+    handshake: required
+    mqtt: { identifier: cycle_timer, type: string, string_codec: hex }
+    payload: []
+    response: *cycle_timer
+
+  - cmd: 0x34
+    id: SET_RANDOM_TIMER
+    name: 设置随机定时
+    dp: 42
+    direction: down
+    handshake: required
+    mqtt: { identifier: random_timer, type: string, string_codec: hex }
+    payload: &random_timer
+      - { name: channel_enable, type: channel_enable, json: channel_enable }
+      - { name: week,       type: week_bitmap,            json: week }
+      - { name: start_time, ble: { kind: u16le, bytes: 2 }, json: start_time }
+      - { name: end_time,   ble: { kind: u16le, bytes: 2 }, json: end_time }
+
+  - cmd: 0x35
+    id: GET_RANDOM_TIMER
+    name: 读取随机定时
+    dp: 42
+    direction: down
+    handshake: required
+    mqtt: { identifier: random_timer, type: string, string_codec: hex }
+    payload: []
+    response: *random_timer
+
+  - cmd: 0x36
+    id: SET_INCHING_SW
+    name: 设置点动开关
+    dp: 43
+    direction: down
+    handshake: required
+    mqtt: { identifier: switch_inching, type: string, string_codec: hex }
+    payload: &inching
+      - { name: channel_enable, type: channel_enable, json: channel_enable }
+      - { name: inch_time, ble: { kind: u16le, bytes: 2 }, json: inch_time, range: [1,65535], unit: 秒 }
+    response: *inching
+
+  - cmd: 0x37
+    id: GET_INCHING_SW
+    name: 读取点动开关
+    dp: 43
+    direction: down
+    handshake: required
+    mqtt: { identifier: switch_inching, type: string, string_codec: hex }
+    payload: []
+    response: *inching
+
+  # ============================ 计量上报（物模型 float） ====================
+  - cmd: 0x40
+    id: NOTIFY_CURR
+    name: 上报实时电流
+    direction: up
+    handshake: required
+    mqtt: { identifier: Current, type: float, unit: A, scale: 0.01, value_field: value }
+    payload:
+      - { name: value, ble: { kind: u16le, bytes: 2 }, json: current }
+
+  - cmd: 0x41
+    id: NOTIFY_VOL
+    name: 上报实时电压
+    direction: up
+    handshake: required
+    mqtt: { identifier: Voltage, type: float, unit: V, scale: 0.01, value_field: value }
+    payload:
+      - { name: value, ble: { kind: u16le, bytes: 2 }, json: voltage }
+
+  - cmd: 0x42
+    id: NOTIFY_PWR
+    name: 上报实时功率
+    direction: up
+    handshake: required
+    mqtt: { identifier: Power, type: float, unit: W, scale: 0.01, value_field: value }
+    payload:
+      - { name: value, ble: { kind: u16le, bytes: 2 }, json: power }
+
+  - cmd: 0x43
+    id: NOTIFY_ENERGY
+    name: 上报实时用电量
+    direction: up
+    handshake: required
+    mqtt: { identifier: PowerConsumption, type: float, unit: kW·h, scale: 0.01, value_field: value }
+    payload:
+      - { name: value, ble: { kind: u16le, bytes: 2 }, json: energy }
+
+  # ============================ 设置类（物模型 bool/enum） ==================
+  - cmd: 0x50
+    id: SET_POWER_UP_STATE
+    name: 设置上电状态
+    direction: down
+    handshake: required
+    mqtt: { identifier: relay_status, type: enum, map: {0: 断电记忆, 1: 打开, 2: 关闭}, value_field: mode }
+    payload:
+      - { name: mode, ble: { kind: u8, bytes: 1 }, json: relay_status, range: [0,2] }
+  # 0x51 GET_POWER_UP_STATE：payload 空，response 同 SET
+
+  - cmd: 0x52
+    id: SET_LED_INDICATOR
+    name: 设置指示灯状态
+    direction: down
+    handshake: required
+    mqtt: { identifier: light_mode, type: enum, map: {0: 指示继电器, 1: 指示位置_相反, 2: 常关, 3: 常开}, value_field: mode }
+    payload:
+      - { name: mode, ble: { kind: u8, bytes: 1 }, json: light_mode, range: [0,3] }
+  # 0x53 GET_LED_INDICATOR：response 同 SET
+
+  - cmd: 0x54
+    id: SET_CHILD_LOCK
+    name: 设置童锁
+    direction: down
+    handshake: required
+    mqtt: { identifier: child_lock, type: bool, value_field: on_off }
+    payload:
+      - { name: on_off, type: on_off, json: child_lock }
+  # 0x55 GET_CHILD_LOCK：response 同 SET
+
+  - cmd: 0x56
+    id: SET_OVERCHARGE
+    name: 设置过充保护
+    direction: down
+    handshake: required
+    mqtt: { identifier: overcharge_enable, type: bool, value_field: on_off }
+    payload:
+      - { name: on_off, type: on_off, json: overcharge_enable }
+  # 0x57 GET_OVERCHARGE：response 同 SET
+
+  - cmd: 0x58
+    id: SET_REMOTE_CTRL
+    name: 设置遥控器
+    direction: down
+    handshake: required
+    mqtt: { identifier: remote_enable, type: bool, value_field: on_off }
+    payload:
+      - { name: on_off, type: on_off, json: remote_enable }
+  # 0x59 GET_REMOTE_CTRL：response 同 SET
+
+  - cmd: 0x5A
+    id: NOTIFY_FAULT
+    name: 上报故障告警
+    direction: up
+    handshake: required
+    mqtt: { identifier: fault, type: enum, map: {0: ov_curr, 1: ov_vol, 2: ov_pwr, 3: ls_vol}, value_field: fault_code }
+    payload:
+      - { name: fault_code, ble: { kind: u8, bytes: 1 }, json: fault, range: [0,3] }
+
+  # ============================ BLE 本地 / 配网类（无物模型属性） ============
+  # 仅列指令码与用途，Payload 待补；均 mqtt: none
+  # 0x02 SET_PLATFORM / 0x03 GET_PLATFORM        平台代码（绑定激活）
+  # 0x04 SET_MQTT_INFO                            MQTT 参数
+  # 0x05 GET_VERSION_NUM / 0x06 GET_DEVICE_CLASS  固件版本 / 设备型号
+  # 0x07 SET_TIME_ZONE / 0x08 SYNC_CURRENT_TIME   时区 / 时间同步（本地时钟基准）
+  # 0x09 GET_DEVICE_IP / 0x0A GET_WIFI_RSSI       IP / RSSI
+  # 0x0B START_OTA / 0x0C NOTIFY_OTA_PROCESS      OTA
+  # 0x0D SET_BIND_STATE / 0x0E RESET_DEVICE       解绑 / 恢复出厂
+  # 0x10 UPDATE_AP_LIST / 0x11 SET_WIFI_SSID / 0x12 SET_WIFI_PASSWORD   配网 AP/SSID/密码
+  # 0x13 GET_PROVISION_STATE / 0x14 GET_WIFI_CONNECT_STATE / 0x15 GET_MQTT_CONNECT_STATE  配网状态

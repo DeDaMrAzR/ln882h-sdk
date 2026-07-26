@@ -1,0 +1,304 @@
+{
+  "version": "1.0",
+  "profile": {
+    "industryId": "2",
+    "sceneId": "21",
+    "categoryId": "122",
+    "productId": "H8EAwfJ2a8"
+  },
+  "properties": [
+    {
+      "identifier": "$OneNET_OneOS_VERSION",
+      "name": "OneOS系统版本号",
+      "functionType": "s",
+      "accessMode": "rw",
+      "desc": "",
+      "dataType": {
+        "type": "struct",
+        "specs": [
+          {
+            "name": "OneOS系统版本号",
+            "identifier": "OneNET_OneOS_VERSION",
+            "dataType": {
+              "type": "string",
+              "specs": {
+                "length": 256
+              }
+            }
+          }
+        ]
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "Current",
+      "name": "当前电流",
+      "functionType": "st",
+      "accessMode": "r",
+      "desc": "",
+      "dataType": {
+        "type": "float",
+        "specs": {
+          "max": "30000",
+          "min": "0",
+          "step": "0.01",
+          "unit": "安培 / A"
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "Power",
+      "name": "当前功率",
+      "functionType": "st",
+      "accessMode": "r",
+      "desc": "",
+      "dataType": {
+        "type": "float",
+        "specs": {
+          "max": "50000",
+          "min": "0",
+          "step": "0.01",
+          "unit": "瓦特 / W"
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "PowerConsumption",
+      "name": "耗电量",
+      "functionType": "st",
+      "accessMode": "r",
+      "desc": "",
+      "dataType": {
+        "type": "float",
+        "specs": {
+          "max": "10000",
+          "min": "0",
+          "step": "0.01",
+          "unit": "千瓦时 / kW·h"
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "Switch",
+      "name": "总开关",
+      "functionType": "st",
+      "accessMode": "rw",
+      "desc": "总开关",
+      "dataType": {
+        "type": "bool",
+        "specs": {
+          "true": "开启",
+          "false": "关闭"
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "Voltage",
+      "name": "当前电压",
+      "functionType": "st",
+      "accessMode": "r",
+      "desc": "",
+      "dataType": {
+        "type": "float",
+        "specs": {
+          "max": "5000",
+          "min": "0",
+          "step": "0.01",
+          "unit": "伏特 / V"
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "child_lock",
+      "name": "童锁开关",
+      "functionType": "u",
+      "accessMode": "rw",
+      "desc": "童锁开关",
+      "dataType": {
+        "type": "bool",
+        "specs": {
+          "true": "开启",
+          "false": "关闭"
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "cycle_timer",
+      "name": "循环定时",
+      "functionType": "u",
+      "accessMode": "rw",
+      "desc": "循环定时",
+      "dataType": {
+        "type": "string",
+        "specs": {
+          "length": 256
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "fault",
+      "name": "故障告警",
+      "functionType": "u",
+      "accessMode": "r",
+      "desc": "故障告警",
+      "dataType": {
+        "type": "enum",
+        "specs": {
+          "0": "ov_curr",
+          "1": "ov_vol",
+          "2": "ov_pwr",
+          "3": "ls_vol"
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "light_mode",
+      "name": "指示灯状态设置",
+      "functionType": "u",
+      "accessMode": "rw",
+      "desc": "指示灯状态设置",
+      "dataType": {
+        "type": "enum",
+        "specs": {
+          "0": "指示继电器状态",
+          "1": "指示位置_与继电器状态相反",
+          "2": "常关",
+          "3": "常开"
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "overcharge_enable",
+      "name": "过充保护",
+      "functionType": "u",
+      "accessMode": "rw",
+      "desc": "过充保护",
+      "dataType": {
+        "type": "bool",
+        "specs": {
+          "true": "使能过充保护",
+          "false": "失能过充保护"
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "random_timer",
+      "name": "随机定时",
+      "functionType": "u",
+      "accessMode": "rw",
+      "desc": "随机定时",
+      "dataType": {
+        "type": "string",
+        "specs": {
+          "length": 256
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "relay_status",
+      "name": "上电状态设置",
+      "functionType": "u",
+      "accessMode": "rw",
+      "desc": "继电器上电状态设置",
+      "dataType": {
+        "type": "enum",
+        "specs": {
+          "0": "断电记忆",
+          "1": "打开",
+          "2": "关闭"
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "remote_enable",
+      "name": "遥控器",
+      "functionType": "u",
+      "accessMode": "rw",
+      "desc": "",
+      "dataType": {
+        "type": "bool",
+        "specs": {
+          "true": "遥控器使能",
+          "false": "遥控器失能"
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "switch_ch1",
+      "name": "通道1开关",
+      "functionType": "u",
+      "accessMode": "rw",
+      "desc": "通道1开关",
+      "dataType": {
+        "type": "bool",
+        "specs": {
+          "true": "通道1开",
+          "false": "通道1关"
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "switch_ch2",
+      "name": "通道2开关",
+      "functionType": "u",
+      "accessMode": "rw",
+      "desc": "通道2开关",
+      "dataType": {
+        "type": "bool",
+        "specs": {
+          "true": "通道2开",
+          "false": "通道2关"
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "switch_inching",
+      "name": "点动开关",
+      "functionType": "u",
+      "accessMode": "rw",
+      "desc": "点动开关",
+      "dataType": {
+        "type": "string",
+        "specs": {
+          "length": 256
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    }
+  ],
+  "events": [],
+  "services": [],
+  "combs": []
+}

@@ -1,0 +1,49 @@
+/**
+ * @file socket_store.h
+ * @brief 插座参数持久化(基于 SDK ln_kv)。
+ *
+ * ln_kv 已在 main.c 初始化；本模块只做薄封装：开关态/配置/定时参数/电量 断电保存。
+ */
+#ifndef __SOCKET_STORE_H__
+#define __SOCKET_STORE_H__
+
+#include <stdbool.h>
+#include <stdint.h>
+#include <stddef.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* KV 键名(短串，节省 flash)。 */
+#define STORE_KEY_SWITCH   "sw_main"   /* 总开关 */
+#define STORE_KEY_CH1      "sw_ch1"
+#define STORE_KEY_CH2      "sw_ch2"
+#define STORE_KEY_RSTATUS  "rstatus"   /* 上电状态 relay_status */
+#define STORE_KEY_LMODE    "lmode"     /* 指示灯 light_mode */
+#define STORE_KEY_CLOCK    "childlock" /* 童锁 */
+#define STORE_KEY_OVRCHG   "ovrchg"    /* 过充保护 */
+#define STORE_KEY_REMOTE   "remote"    /* 遥控器 */
+#define STORE_KEY_ENERGY   "energy"    /* 累计电量(高 churn，定时保存) */
+#define STORE_KEY_CYCLE    "cycle"     /* 循环定时 */
+#define STORE_KEY_RANDOM   "random"    /* 随机定时 */
+#define STORE_KEY_INCHING  "inch"      /* 点动 */
+
+/** KV 空间已在 main.c 初始化，这里仅占位/可加自检。 */
+void store_init(void);
+
+/** 存一个 u8。0=成功。 */
+int store_set_u8(const char *key, uint8_t v);
+/** 取一个 u8；不存在或失败时写入 def。返回 0=命中缓存，-1=用默认。 */
+int store_get_u8(const char *key, uint8_t *v, uint8_t def);
+
+/** 存任意 blob。0=成功。 */
+int store_set_blob(const char *key, const void *data, size_t len);
+/** 取 blob 到 buf；返回实际长度，0=不存在/失败。 */
+int store_get_blob(const char *key, void *buf, size_t buf_size);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* __SOCKET_STORE_H__ */

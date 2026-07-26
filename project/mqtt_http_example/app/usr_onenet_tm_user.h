@@ -28,12 +28,6 @@ extern uint16_t             tm_prop_list_size;
 extern struct tm_svc_tbl_t  tm_svc_list[];
 extern uint16_t             tm_svc_list_size;
 
-/**
- * @brief 由 usr_app 周期刷新测量量(供只读属性 Current/Power/PowerConsumption/Voltage 上报/读取)。
- */
-void tm_user_set_measurements(float32_t voltage, float32_t current,
-                              float32_t power, float32_t power_consumption);
-
 /* 主动上报(notify)：data 为 NULL 时立即上报，非 NULL 时累加到该对象后由调用方统一上报。 */
 int32_t tm_prop_$OneNET_OneOS_VERSION_notify(void *data, struct prop_$OneNET_OneOS_VERSION_t val, uint64_t ts, uint32_t to);
 int32_t tm_prop_Current_notify(void *data, float32_t val, uint64_t ts, uint32_t to);

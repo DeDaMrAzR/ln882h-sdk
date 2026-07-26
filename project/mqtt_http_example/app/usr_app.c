@@ -141,6 +141,8 @@ static void wifi_init_sta(void)
 #include "onenet.h"
 #include "onenet_token.h"
 #include "usr_onenet_tm_user.h"
+#include "socket_dev.h"
+#include "socket_clock.h"
 
 /* ===== OneNET 设备凭据(请填入真实值后烧录) ===== */
 #ifndef ONENET_PRODUCT_ID
@@ -156,35 +158,30 @@ static void wifi_init_sta(void)
 #define ONENET_EXPIRE_TIME  1924833600u  /* 2030-12 左右，与 SDK 示例一致 */
 #endif
 
-/* 周期上报间隔(毫秒) */
-#define ONENET_REPORT_INTERVAL_MS   10000
-
-static void onenet_report_measurements(float32_t voltage, float32_t current, float32_t power)
-{
-    /* 把多个属性合并到一次 property/post 上报(更省流量)。 */
-    void *res = tm_data_create();
-    if (res == NULL) {
-        return;
-    }
-    tm_data_set_float(res, "Voltage", voltage, 0);
-    tm_data_set_float(res, "Current", current, 0);
-    tm_data_set_float(res, "Power",   power,   0);
-    /* res 在 tm_post_property 内释放。 */
-    tm_post_property(res, 3000);
-}
+/* 主循环周期(毫秒)：本地 UI(按键/LED) 需 ~50ms 粒度；计量/定时内部按时间门控 */
+#define SOCK_APP_TICK_MS   50
 
 static void usr_app_task_entry(void *params)
 {
+    bool last_mqtt = false;
+    uint32_t now_ms;
+
     LN_UNUSED(params);
 
+    /* 1. 设备状态/持久化/HAL 初始化(在上电即恢复继电器位置) */
+    socket_dev_init();
+
+    /* 2. WiFi 联网 */
     wifi_manager_init();
     wifi_init_sta();
-
     while (!netdev_got_ip()) {
         OS_MsDelay(1000);
     }
 
-    /* 启动 OneNET MQTTS 接入(下行 property/set/get 由 usr_onenet_tm_user 表分发)。 */
+    /* 3. NTP 墙钟(后台任务，供循环/随机定时) */
+    socket_clock_init();
+
+    /* 4. OneNET MQTTS 接入(下行 property/set/get 由 usr_onenet_tm_user 表 -> socket_dev) */
     onenet_devinfo_t dev_info = {
         .product_id  = ONENET_PRODUCT_ID,
         .device_name = ONENET_DEVICE_NAME,
@@ -196,23 +193,24 @@ static void usr_app_task_entry(void *params)
     if ((ONENET_PRODUCT_ID[0] == '\0') || (ONENET_DEVICE_NAME[0] == '\0') || (ONENET_ACCESS_KEY[0] == '\0')) {
         LOG(LOG_LVL_ERROR, "[onenet] 请先在 usr_app.c 填入 ONENET_PRODUCT_ID/DEVICE_NAME/ACCESS_KEY!\r\n");
     }
-
     onenet_start(&dev_info);
 
-    uint32_t cnt = 0;
+    /* 5. 主循环：计量采样 + 定时引擎 + MQTT 连接状态同步 */
     while (1)
     {
-        if (onenet_is_connected()) {
-            /* 模拟测量量：电压固定 220V，电流在 0.5~1.45A 间变化，功率 = U*I。 */
-            float32_t voltage = 220.0f;
-            float32_t current = 0.5f + (float32_t)(cnt % 20) * 0.05f;
-            float32_t power   = voltage * current;
+        now_ms = (uint32_t)OS_GetTicks() * (uint32_t)portTICK_PERIOD_MS;
 
-            tm_user_set_measurements(voltage, current, power, power);
-            onenet_report_measurements(voltage, current, power);
-            cnt++;
+        socket_dev_ui_tick(now_ms);     /* 按键 + 指示灯(~50ms) */
+        socket_dev_meter_tick(now_ms);  /* 计量/电量/上报(内部按 5s/60s 门控) */
+        socket_dev_timer_tick(now_ms);  /* 倒计时/循环/随机(内部按分钟门控) */
+
+        bool mqtt = (onenet_is_connected() != 0);
+        if (mqtt != last_mqtt) {
+            last_mqtt = mqtt;
+            socket_dev_set_mqtt_connected(mqtt);
         }
-        OS_MsDelay(ONENET_REPORT_INTERVAL_MS);
+
+        OS_MsDelay(SOCK_APP_TICK_MS);
     }
 }
 
