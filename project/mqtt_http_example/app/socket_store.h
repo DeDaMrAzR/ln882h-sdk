@@ -24,7 +24,7 @@ extern "C" {
 #define STORE_KEY_CLOCK    "childlock" /* 童锁 */
 #define STORE_KEY_OVRCHG   "ovrchg"    /* 过充保护 */
 #define STORE_KEY_REMOTE   "remote"    /* 遥控器 */
-#define STORE_KEY_ENERGY   "energy"    /* 累计电量(高 churn，定时保存) */
+/* 注：电量累计(PowerConsumption)不走 KV，见 socket_energy 模块(append 日志)。 */
 #define STORE_KEY_CYCLE    "cycle"     /* 循环定时 */
 #define STORE_KEY_RANDOM   "random"    /* 随机定时 */
 #define STORE_KEY_INCHING  "inch"      /* 点动 */

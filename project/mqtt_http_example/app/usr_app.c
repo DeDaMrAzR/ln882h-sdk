@@ -143,6 +143,7 @@ static void wifi_init_sta(void)
 #include "usr_onenet_tm_user.h"
 #include "socket_dev.h"
 #include "socket_clock.h"
+#include "socket_param.h"
 
 /* ===== OneNET 设备凭据(请填入真实值后烧录) ===== */
 #ifndef ONENET_PRODUCT_ID
@@ -200,6 +201,7 @@ static void usr_app_task_entry(void *params)
     {
         now_ms = (uint32_t)OS_GetTicks() * (uint32_t)portTICK_PERIOD_MS;
 
+        param_tick(now_ms);             /* 冲刷到期的防抖参数写(继电器等) */
         socket_dev_ui_tick(now_ms);     /* 按键 + 指示灯(~50ms) */
         socket_dev_meter_tick(now_ms);  /* 计量/电量/上报(内部按 5s/60s 门控) */
         socket_dev_timer_tick(now_ms);  /* 倒计时/循环/随机(内部按分钟门控) */

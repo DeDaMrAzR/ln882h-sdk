@@ -9,6 +9,8 @@ set(PROJ_ALL_SRC
     app/usr_onenet_tm_user.c
     app/socket_hal.c
     app/socket_store.c
+    app/socket_param.c
+    app/socket_energy.c
     app/socket_clock.c
     app/socket_dev.c
     app/socket_proto.c

@@ -5,12 +5,12 @@
 
 #include "socket_dev.h"
 #include "socket_hal.h"
-#include "socket_store.h"
+#include "socket_param.h"       /* 参数持久化(同步/防抖异步)，不再直接用 ln_kv */
+#include "socket_energy.h"      /* 电量累计 专用存储(append 日志，不走 KV) */
 #include "socket_clock.h"
 #include "socket_proto.h"       /* BLE 通知 */
-#include "onenet.h"             /* tm_data_*/tm_post_property */
+#include "onenet.h"             /* OneJSON: tm_post_property 等 */
 #include "usr_onenet_tm_user.h" /* tm_prop_*_notify (MQTT 上报) */
-#include "ln_kv_api.h"          /* 电量(float) 直存 KV */
 
 #include "osal/osal.h"
 #include "utils/debug/log.h"
@@ -21,9 +21,12 @@
 #define OVERCHARGE_POWER_THR_W       (2.0f)
 #define OVERCHARGE_DURATION_MS       (60u * 1000u)
 
-/* 计量上报/电量存盘周期 */
+/* 计量上报周期(电量累计与存盘由 socket_energy 模块独立管理) */
 #define METER_NOTIFY_PERIOD_MS       (5u * 1000u)
-#define ENERGY_SAVE_PERIOD_MS        (60u * 1000u)
+
+/* 频繁操作(继电器/配置)：防抖落盘，默认停止 3s 后再写一次(减少 flash 写磨损)。
+ * 低频/一次性写入(定时参数、电量周期存盘)用 param_set_blob 同步写。 */
+#define save_u8_debounced(k, v)      param_set_u8_later((k), (v), PARAM_DEFAULT_DEBOUNCE_MS)
 
 typedef struct {
     /* 开关 */
@@ -32,7 +35,7 @@ typedef struct {
     float voltage;
     float current;
     float power;
-    float energy;
+    /* 电量累计由 socket_energy 模块独立管理(append 日志，不走 KV) */
     /* 定时 */
     set_count_down_t  countdown;
     bool              countdown_active;
@@ -59,7 +62,6 @@ typedef struct {
     /* 计时 */
     uint32_t last_meter_ms;
     uint32_t last_notify_ms;
-    uint32_t last_energy_save_ms;
     uint32_t low_power_since_ms;
 } sock_state_t;
 
@@ -100,16 +102,16 @@ void socket_dev_init(void)
     memset(&s, 0, sizeof(s));
 
     hal_board_init();
-    store_init();
+    param_init();
 
     /* 载入持久化配置 */
     uint8_t v8;
-    store_get_u8(STORE_KEY_RSTATUS, &v8, 0);
+    param_get_u8(STORE_KEY_RSTATUS, &v8, 0);
     s.relay_status = v8;
-    store_get_u8(STORE_KEY_LMODE, &s.light_mode, 0);
-    store_get_u8(STORE_KEY_CLOCK, &s.child_lock, 0);
-    store_get_u8(STORE_KEY_OVRCHG, &s.overcharge_enable, 0);
-    store_get_u8(STORE_KEY_REMOTE, &s.remote_enable, 0);
+    param_get_u8(STORE_KEY_LMODE, &s.light_mode, 0);
+    param_get_u8(STORE_KEY_CLOCK, &s.child_lock, 0);
+    param_get_u8(STORE_KEY_OVRCHG, &s.overcharge_enable, 0);
+    param_get_u8(STORE_KEY_REMOTE, &s.remote_enable, 0);
 
     /* 上电状态：1=开 2=关 0=记忆(取上次通道态) */
     if (s.relay_status == 1) {
@@ -118,39 +120,33 @@ void socket_dev_init(void)
         s.ch[0] = false; s.ch[1] = false;
     } else {
         uint8_t c1 = 0, c2 = 0;
-        store_get_u8(STORE_KEY_CH1, &c1, 0);
-        store_get_u8(STORE_KEY_CH2, &c2, 0);
+        param_get_u8(STORE_KEY_CH1, &c1, 0);
+        param_get_u8(STORE_KEY_CH2, &c2, 0);
         s.ch[0] = c1 ? true : false;
         s.ch[1] = c2 ? true : false;
     }
 
     /* 载入定时参数(仅恢复参数，倒计时不恢复) */
-    if (store_get_blob(STORE_KEY_CYCLE, &s.cycle, sizeof(s.cycle)) == (int)sizeof(s.cycle)) {
+    if (param_get_blob(STORE_KEY_CYCLE, &s.cycle, sizeof(s.cycle)) == (int)sizeof(s.cycle)) {
         s.cycle_set = true;
     }
-    if (store_get_blob(STORE_KEY_RANDOM, &s.random, sizeof(s.random)) == (int)sizeof(s.random)) {
+    if (param_get_blob(STORE_KEY_RANDOM, &s.random, sizeof(s.random)) == (int)sizeof(s.random)) {
         s.random_set = true;
     }
-    if (store_get_blob(STORE_KEY_INCHING, &s.inching, sizeof(s.inching)) == (int)sizeof(s.inching)) {
+    if (param_get_blob(STORE_KEY_INCHING, &s.inching, sizeof(s.inching)) == (int)sizeof(s.inching)) {
         s.inching_set = true;
     }
 
-    size_t en_len = 0;
-    if (ln_kv_has_key(STORE_KEY_ENERGY)) {
-        float e = 0;
-        if (ln_kv_get(STORE_KEY_ENERGY, &e, sizeof(float), &en_len) == KV_ERR_NONE) {
-            s.energy = e;
-        }
-    }
+    /* 电量累计：独立 append 日志存储(不走 KV)。 */
+    energy_init();
 
     apply_relay_locked();
     s.last_meter_ms = (uint32_t)(OS_GetTicks() * (uint32_t)portTICK_PERIOD_MS);
     s.last_notify_ms = s.last_meter_ms;
-    s.last_energy_save_ms = s.last_meter_ms;
     s_inited = true;
 
-    LOG(LOG_LVL_INFO, "[dev] init: ch1=%d ch2=%d relay_status=%d energy=%.3f\r\n",
-        (int)s.ch[0], (int)s.ch[1], (int)s.relay_status, (double)s.energy);
+    LOG(LOG_LVL_INFO, "[dev] init: ch1=%d ch2=%d relay_status=%d energy=%.3f kWh\r\n",
+        (int)s.ch[0], (int)s.ch[1], (int)s.relay_status, (double)energy_get_kwh());
 }
 
 void socket_dev_set_ble_connected(bool on)
@@ -179,9 +175,9 @@ void socket_dev_set_switch(bool on, sock_src_t src)
     c1 = s.ch[0]; c2 = s.ch[1];
     s.ch[0] = on; s.ch[1] = on;
     apply_relay_locked();
-    store_set_u8(STORE_KEY_SWITCH, on ? 1 : 0);
-    store_set_u8(STORE_KEY_CH1, on ? 1 : 0);
-    store_set_u8(STORE_KEY_CH2, on ? 1 : 0);
+    save_u8_debounced(STORE_KEY_SWITCH, on ? 1 : 0);
+    save_u8_debounced(STORE_KEY_CH1, on ? 1 : 0);
+    save_u8_debounced(STORE_KEY_CH2, on ? 1 : 0);
     OS_MutexUnlock(&s_lock);
 
     LOG(LOG_LVL_INFO, "[dev] set Switch=%d (src=%d)\r\n", (int)on, (int)src);
@@ -199,7 +195,7 @@ void socket_dev_set_channel(uint8_t ch, bool on, sock_src_t src)
     changed = (s.ch[idx] != on);
     s.ch[idx] = on;
     hal_relay_set(idx, on);
-    store_set_u8((idx == 0) ? STORE_KEY_CH1 : STORE_KEY_CH2, on ? 1 : 0);
+    save_u8_debounced((idx == 0) ? STORE_KEY_CH1 : STORE_KEY_CH2, on ? 1 : 0);
     OS_MutexUnlock(&s_lock);
 
     LOG(LOG_LVL_INFO, "[dev] set ch%d=%d (src=%d)\r\n", ch, (int)on, (int)src);
@@ -234,7 +230,7 @@ void socket_dev_set_cycle_timer(const set_cycle_timer_t *c, sock_src_t src)
     s.cycle = *c;
     s.cycle_set = true;
     s.cycle_last_on = false;
-    store_set_blob(STORE_KEY_CYCLE, c, sizeof(*c));
+    param_set_blob(STORE_KEY_CYCLE, c, sizeof(*c));
     OS_MutexUnlock(&s_lock);
     LOG(LOG_LVL_INFO, "[dev] cycle timer set (src=%d)\r\n", (int)src);
     if (src != SOCK_SRC_MQTT) {
@@ -251,7 +247,7 @@ void socket_dev_set_random_timer(const set_random_timer_t *r, sock_src_t src)
     s.random = *r;
     s.random_set = true;
     s.random_last_on = false;
-    store_set_blob(STORE_KEY_RANDOM, r, sizeof(*r));
+    param_set_blob(STORE_KEY_RANDOM, r, sizeof(*r));
     OS_MutexUnlock(&s_lock);
     LOG(LOG_LVL_INFO, "[dev] random timer set (src=%d)\r\n", (int)src);
     if (src != SOCK_SRC_MQTT) {
@@ -267,7 +263,7 @@ void socket_dev_set_inching(const set_inching_sw_t *i, sock_src_t src)
     OS_MutexLock(&s_lock, OS_WAIT_FOREVER);
     s.inching = *i;
     s.inching_set = true;
-    store_set_blob(STORE_KEY_INCHING, i, sizeof(*i));
+    param_set_blob(STORE_KEY_INCHING, i, sizeof(*i));
     OS_MutexUnlock(&s_lock);
     LOG(LOG_LVL_INFO, "[dev] inching set: ch_en=0x%02X inch=%u (src=%d)\r\n",
         i->channel_enable, i->inch_time, (int)src);
@@ -281,7 +277,7 @@ void socket_dev_set_relay_status(uint8_t mode, sock_src_t src)
 {
     OS_MutexLock(&s_lock, OS_WAIT_FOREVER);
     s.relay_status = mode;
-    store_set_u8(STORE_KEY_RSTATUS, mode);
+    save_u8_debounced(STORE_KEY_RSTATUS, mode);
     OS_MutexUnlock(&s_lock);
     LOG(LOG_LVL_INFO, "[dev] relay_status=%d (src=%d)\r\n", mode, (int)src);
     if (src != SOCK_SRC_MQTT) { tm_prop_relay_status_notify(NULL, mode, 0, 3000); }
@@ -291,7 +287,7 @@ void socket_dev_set_light_mode(uint8_t mode, sock_src_t src)
 {
     OS_MutexLock(&s_lock, OS_WAIT_FOREVER);
     s.light_mode = mode;
-    store_set_u8(STORE_KEY_LMODE, mode);
+    save_u8_debounced(STORE_KEY_LMODE, mode);
     OS_MutexUnlock(&s_lock);
     if (src != SOCK_SRC_MQTT) { tm_prop_light_mode_notify(NULL, mode, 0, 3000); }
 }
@@ -300,7 +296,7 @@ void socket_dev_set_child_lock(bool on, sock_src_t src)
 {
     OS_MutexLock(&s_lock, OS_WAIT_FOREVER);
     s.child_lock = on ? 1 : 0;
-    store_set_u8(STORE_KEY_CLOCK, s.child_lock);
+    save_u8_debounced(STORE_KEY_CLOCK, s.child_lock);
     OS_MutexUnlock(&s_lock);
     if (src != SOCK_SRC_MQTT) { tm_prop_child_lock_notify(NULL, on, 0, 3000); }
 }
@@ -309,7 +305,7 @@ void socket_dev_set_overcharge(bool on, sock_src_t src)
 {
     OS_MutexLock(&s_lock, OS_WAIT_FOREVER);
     s.overcharge_enable = on ? 1 : 0;
-    store_set_u8(STORE_KEY_OVRCHG, s.overcharge_enable);
+    save_u8_debounced(STORE_KEY_OVRCHG, s.overcharge_enable);
     OS_MutexUnlock(&s_lock);
     if (src != SOCK_SRC_MQTT) { tm_prop_overcharge_enable_notify(NULL, on, 0, 3000); }
 }
@@ -318,7 +314,7 @@ void socket_dev_set_remote(bool on, sock_src_t src)
 {
     OS_MutexLock(&s_lock, OS_WAIT_FOREVER);
     s.remote_enable = on ? 1 : 0;
-    store_set_u8(STORE_KEY_REMOTE, s.remote_enable);
+    save_u8_debounced(STORE_KEY_REMOTE, s.remote_enable);
     OS_MutexUnlock(&s_lock);
     if (src != SOCK_SRC_MQTT) { tm_prop_remote_enable_notify(NULL, on, 0, 3000); }
 }
@@ -331,7 +327,7 @@ bool socket_dev_get_channel(uint8_t ch) { bool v = false; uint8_t idx = ch - 1u;
 float socket_dev_get_voltage(void)      { float v; OS_MutexLock(&s_lock, OS_WAIT_FOREVER); v = s.voltage; OS_MutexUnlock(&s_lock); return v; }
 float socket_dev_get_current(void)      { float v; OS_MutexLock(&s_lock, OS_WAIT_FOREVER); v = s.current; OS_MutexUnlock(&s_lock); return v; }
 float socket_dev_get_power(void)        { float v; OS_MutexLock(&s_lock, OS_WAIT_FOREVER); v = s.power;   OS_MutexUnlock(&s_lock); return v; }
-float socket_dev_get_energy(void)       { float v; OS_MutexLock(&s_lock, OS_WAIT_FOREVER); v = s.energy;  OS_MutexUnlock(&s_lock); return v; }
+float socket_dev_get_energy(void)       { return energy_get_kwh(); }   /* 由 socket_energy 模块管理 */
 uint8_t socket_dev_get_relay_status(void){ uint8_t v; OS_MutexLock(&s_lock, OS_WAIT_FOREVER); v = s.relay_status; OS_MutexUnlock(&s_lock); return v; }
 uint8_t socket_dev_get_light_mode(void) { uint8_t v; OS_MutexLock(&s_lock, OS_WAIT_FOREVER); v = s.light_mode; OS_MutexUnlock(&s_lock); return v; }
 uint8_t socket_dev_get_child_lock(void) { uint8_t v; OS_MutexLock(&s_lock, OS_WAIT_FOREVER); v = s.child_lock; OS_MutexUnlock(&s_lock); return v; }
@@ -363,27 +359,20 @@ void socket_dev_meter_tick(uint32_t now_ms)
 {
     float v, i, p;
     bool do_notify = false;
-    bool do_save = false;
     bool overcharge_cut = false;
 
     hal_meter_read(&v, &i, &p);
 
     OS_MutexLock(&s_lock, OS_WAIT_FOREVER);
     {
-        uint32_t dt = now_ms - s.last_meter_ms;
         s.last_meter_ms = now_ms;
         s.voltage = v;
         s.current = i;
         s.power = p;
-        s.energy += p * (float)dt / 3600000.0f;   /* kWh */
 
         if ((now_ms - s.last_notify_ms) >= METER_NOTIFY_PERIOD_MS) {
             s.last_notify_ms = now_ms;
             do_notify = true;
-        }
-        if ((now_ms - s.last_energy_save_ms) >= ENERGY_SAVE_PERIOD_MS) {
-            s.last_energy_save_ms = now_ms;
-            do_save = true;
         }
 
         /* 过充看护(基础) */
@@ -404,10 +393,9 @@ void socket_dev_meter_tick(uint32_t now_ms)
     }
     OS_MutexUnlock(&s_lock);
 
-    if (do_save) {
-        float e = socket_dev_get_energy();
-        ln_kv_set(STORE_KEY_ENERGY, &e, sizeof(float));
-    }
+    /* 电量累计 + 存盘(append 日志，模块内部门控，不走 KV) */
+    energy_acc_power(p, now_ms);
+    energy_flush_tick(now_ms);
 
     if (do_notify) {
         uint16_t cur_u16 = (uint16_t)(i * 100.0f + 0.5f);
@@ -446,8 +434,8 @@ static void eval_cycle_random_locked(uint16_t minutes, uint8_t weekday)
             if (s.cycle.channel_enable & 0x02u) {
                 s.ch[1] = in_window; hal_relay_set(1, in_window);
             }
-            store_set_u8(STORE_KEY_CH1, s.ch[0] ? 1 : 0);
-            store_set_u8(STORE_KEY_CH2, s.ch[1] ? 1 : 0);
+            save_u8_debounced(STORE_KEY_CH1, s.ch[0] ? 1 : 0);
+            save_u8_debounced(STORE_KEY_CH2, s.ch[1] ? 1 : 0);
             LOG(LOG_LVL_INFO, "[dev] cycle trigger -> %s\r\n", in_window ? "ON" : "OFF");
         }
     }
