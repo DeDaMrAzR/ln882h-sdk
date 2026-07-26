@@ -200,21 +200,14 @@ void *_malloc_r(struct _reent *ptr, size_t size)
 void *_realloc_r(struct _reent *ptr, void *old, size_t newlen)
 {
     void *res = NULL;
-    if (newlen == 0) {
-        OS_Free(old);
-        return NULL;
-    }
 
-    res = (void *)OS_Malloc(newlen);
-
-    if (old == NULL) {
-        return res;
-    }
-
-    if (res != NULL) {
-        memcpy(res, old, newlen);
-        OS_Free(old);
-    } else {
+    /* 直接走 FreeRTOS 的 pvPortRealloc：它从块头读取老块实际大小，
+       按 min(oldSize, newlen) 拷贝，避免扩容时 memcpy 越界读老块。
+       (之前这里自己 malloc+memcpy(newlen)，扩容时会读过老块边界)。
+       pvPortRealloc 已处理 old==NULL(等价 malloc) 与 newlen==0(等价 free)，
+       且分配失败时保留 old 不释放，符合 realloc 语义。 */
+    res = OS_Realloc(old, newlen);
+    if ((res == NULL) && (newlen != 0)) {
         ptr->_errno = ENOMEM;
     }
 

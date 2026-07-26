@@ -1,10 +1,12 @@
 include(ProjModuleCollect.cmake)
+include(mqtt_components.cmake)
 
 
 set(PROJ_ALL_SRC
     app/main.c
     app/usr_app.c
     app/usr_ble_app.c
+    app/usr_onenet_tm_user.c
     bsp/serial_hw.c
     bsp/drv_adc_measure.c
     startup/startup_${CHIP_SERIAL}_gcc.c
@@ -25,6 +27,7 @@ target_link_libraries(${pro_executable_target}
     ln::dhcpd
     lwip
     ${CHIP_SERIAL}_wifi
+    mqtt_components
     -lc -lm -lnosys
 
     PRIVATE
@@ -42,6 +45,7 @@ target_include_directories(${pro_executable_target}
     app
     bsp
     cfg
+    mqtt_client
 
 )
 

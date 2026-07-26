@@ -40,7 +40,7 @@ static uint8_t mac_addr[6]   = {0x00, 0x50, 0xC2, 0x5E, 0xAA, 0xDA};
 static uint8_t psk_value[40] = {0x0};
 
 wifi_sta_connect_t connect = {
-    .ssid    = "TP-LINK_C0DE",
+    .ssid    = "T",
     .pwd     = "12345678",
     .bssid   = NULL,
     .psk_value = NULL,
@@ -138,62 +138,40 @@ static void wifi_init_sta(void)
     wifi_sta_connect(&connect, &scan_cfg);
 }
 
-#include "mqtt_client.h"
-#define MQTT_TOPIC    "/usr_0001/temperature/subscribe"
+#include "onenet.h"
+#include "onenet_token.h"
+#include "usr_onenet_tm_user.h"
 
-void mqtt_incoming_pub_callback(char* topic, uint16_t topic_len, char* message, uint16_t message_len)
-{
-#if 1
-    char *message_str = OS_Malloc(message_len + 1);
-    if (message_str) {
-        strncpy(message_str, message, message_len);
-        message_str[message_len] = '\0';
-        
-        LOG(LOG_LVL_INFO, "incoming message[%s]:%s\r\n", topic, message_str);
-        OS_Free(message_str);
-    }
+/* ===== OneNET 设备凭据(请填入真实值后烧录) ===== */
+#ifndef ONENET_PRODUCT_ID
+#define ONENET_PRODUCT_ID   ""
 #endif
-}
+#ifndef ONENET_DEVICE_NAME
+#define ONENET_DEVICE_NAME  ""
+#endif
+#ifndef ONENET_ACCESS_KEY
+#define ONENET_ACCESS_KEY   ""   /* 产品/设备 AccessKey(Base64 字符串) */
+#endif
+#ifndef ONENET_EXPIRE_TIME
+#define ONENET_EXPIRE_TIME  1924833600u  /* 2030-12 左右，与 SDK 示例一致 */
+#endif
 
-static void mqtt_connected_callback(void)
+/* 周期上报间隔(毫秒) */
+#define ONENET_REPORT_INTERVAL_MS   10000
+
+static void onenet_report_measurements(float32_t voltage, float32_t current, float32_t power)
 {
-    LOG(LOG_LVL_INFO, "mqtt client connected\r\n");
-    __mqtt_cli_subscribe(MQTT_TOPIC, 1);
+    /* 把多个属性合并到一次 property/post 上报(更省流量)。 */
+    void *res = tm_data_create();
+    if (res == NULL) {
+        return;
+    }
+    tm_data_set_float(res, "Voltage", voltage, 0);
+    tm_data_set_float(res, "Current", current, 0);
+    tm_data_set_float(res, "Power",   power,   0);
+    /* res 在 tm_post_property 内释放。 */
+    tm_post_property(res, 3000);
 }
-
-static int mqtt_send_count_data(uint32_t count)
-{
-    char buf[32] = {0};
-    snprintf(buf, sizeof(buf), "%u", count);
-    __mqtt_cli_publish(MQTT_TOPIC, (const char*)buf, strlen(buf), 0, 0);
-}
-
-static void mqtt_disconnected_callback(void)
-{
-    LOG(LOG_LVL_INFO, "mqtt client disconnected\r\n");
-}
-
-mqtt_client_cfg_t  mqttcfg = {
-    .hostname  = "broker.emqx.io",
-    .port      = 1883,//8883,
-    .keepalive = 30,
-
-    .client_id = "client_id_usr_0001",
-    .username  = "usr_0001",
-    .password  = "pwd_0001",
-
-    .server_root_ca_pem = NULL,
-    .client_cert_pem    = NULL,
-    .client_key_pem     = NULL,
-
-    .last_will_topic_name = NULL,
-    .last_will_message    = NULL,
-
-    .is_connected = 0,
-    .connected_cb    = mqtt_connected_callback,
-    .disconnected_cb = mqtt_disconnected_callback,
-    .incoming_pub_cb = mqtt_incoming_pub_callback,
-};
 
 static void usr_app_task_entry(void *params)
 {
@@ -205,20 +183,36 @@ static void usr_app_task_entry(void *params)
     while (!netdev_got_ip()) {
         OS_MsDelay(1000);
     }
-    
-    creat_mqtt_task(&mqttcfg);
-    while (!mqttcfg.is_connected) {
-        OS_MsDelay(1000);
+
+    /* 启动 OneNET MQTTS 接入(下行 property/set/get 由 usr_onenet_tm_user 表分发)。 */
+    onenet_devinfo_t dev_info = {
+        .product_id  = ONENET_PRODUCT_ID,
+        .device_name = ONENET_DEVICE_NAME,
+        .access_key  = ONENET_ACCESS_KEY,
+        .expire_time = ONENET_EXPIRE_TIME,
+        .sig_method  = ONENET_SIG_SHA256,
+    };
+
+    if ((ONENET_PRODUCT_ID[0] == '\0') || (ONENET_DEVICE_NAME[0] == '\0') || (ONENET_ACCESS_KEY[0] == '\0')) {
+        LOG(LOG_LVL_ERROR, "[onenet] 请先在 usr_app.c 填入 ONENET_PRODUCT_ID/DEVICE_NAME/ACCESS_KEY!\r\n");
     }
-    
-    while(1)
+
+    onenet_start(&dev_info);
+
+    uint32_t cnt = 0;
+    while (1)
     {
-        OS_MsDelay(1000);
-        mqtt_send_count_data(OS_GetTicks());
-        OS_MsDelay(1000);
-        mqtt_send_count_data(OS_GetTicks());
-        
-        OS_MsDelay(35000);
+        if (onenet_is_connected()) {
+            /* 模拟测量量：电压固定 220V，电流在 0.5~1.45A 间变化，功率 = U*I。 */
+            float32_t voltage = 220.0f;
+            float32_t current = 0.5f + (float32_t)(cnt % 20) * 0.05f;
+            float32_t power   = voltage * current;
+
+            tm_user_set_measurements(voltage, current, power, power);
+            onenet_report_measurements(voltage, current, power);
+            cnt++;
+        }
+        OS_MsDelay(ONENET_REPORT_INTERVAL_MS);
     }
 }
 
