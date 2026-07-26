@@ -37,6 +37,8 @@ void socket_dev_set_mqtt_connected(bool on);
 void socket_dev_set_switch(bool on, sock_src_t src);              /* 总开关：作用于全部通道 */
 void socket_dev_set_channel(uint8_t ch, bool on, sock_src_t src); /* ch: 1 或 2 */
 void socket_dev_set_countdown(const set_count_down_t *cd, sock_src_t src);
+/** 读取倒计时剩余(out 填充 channel_enable/action/剩余 h:m:s)。返回 true=进行中。 */
+bool socket_dev_get_countdown_remaining(set_count_down_t *out);
 void socket_dev_set_cycle_timer(const set_cycle_timer_t *c, sock_src_t src);
 void socket_dev_set_random_timer(const set_random_timer_t *r, sock_src_t src);
 void socket_dev_set_inching(const set_inching_sw_t *i, sock_src_t src);

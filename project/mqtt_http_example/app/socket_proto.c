@@ -90,10 +90,11 @@ static void socket_proto_dispatch(uint8_t cmd, const uint8_t *payload, uint8_t p
         break;
     }
     case CMD_GET_COUNT_DOWN: {
-        /* 倒计时为一次性瞬态，回 0(手机侧以本地计时为准)。 */
-        get_count_down_t s = {0};
+        /* 返回倒计时剩余(进行中)或全 0(未设置/已结束)。布局同 set_count_down。 */
+        set_count_down_t cd;
+        socket_dev_get_countdown_remaining(&cd);
         uint8_t buf[8];
-        uint8_t n = get_count_down_pack(&s, buf);
+        uint8_t n = set_count_down_pack(&cd, buf);
         ble_send_frame(CMD_GET_COUNT_DOWN, buf, n);
         break;
     }

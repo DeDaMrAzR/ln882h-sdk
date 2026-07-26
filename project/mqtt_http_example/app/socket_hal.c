@@ -12,6 +12,8 @@
 #include "socket_hal.h"
 #include "osal/osal.h"
 #include "utils/debug/log.h"
+#include "utils/system_parameter.h"
+#include "utils/reboot_trace/reboot_trace.h"
 
 #include <math.h>
 
@@ -193,4 +195,17 @@ void hal_meter_read(float *voltage, float *current, float *power)
     }
 
     /* TODO: 真实计量 IC 读取，并按校准系数换算(产测校准值见需求文档 7.5/8)。 */
+}
+
+/*===========================================================================*/
+/* 系统：重置配网                                                             */
+/*===========================================================================*/
+void hal_system_reset_pairing(void)
+{
+    LOG(LOG_LVL_WARN, "[hal] reset pairing: clear STA cred & reboot\r\n");
+    /* 清除已存的 STA 连接配置(SSID/PSK 等)，使下次启动进入配网态。
+     * 注：本示例 SSID 在 usr_app.c 写死，真实量产固件由 BLE 配网写入该参数。 */
+    sysparam_sta_conn_cfg_factory_reset();
+    OS_MsDelay(50);   /* 留点时间让日志/写 flash 落盘 */
+    ln_chip_reboot(); /* 软重启，不返回 */
 }

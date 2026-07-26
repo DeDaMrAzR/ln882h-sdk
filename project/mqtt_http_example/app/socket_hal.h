@@ -50,6 +50,10 @@ hal_key_evt_t hal_key_poll(uint32_t now_ms);
  */
 void hal_meter_read(float *voltage, float *current, float *power);
 
+/* ---- 系统 ---- */
+/** 重置配网：清除已存 WiFi STA 凭据并软重启(长按触发)。不返回。 */
+void hal_system_reset_pairing(void);
+
 #ifdef __cplusplus
 }
 #endif

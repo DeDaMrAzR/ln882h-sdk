@@ -21,8 +21,28 @@
 #define OVERCHARGE_POWER_THR_W       (2.0f)
 #define OVERCHARGE_DURATION_MS       (60u * 1000u)
 
-/* 计量上报周期(电量累计与存盘由 socket_energy 模块独立管理) */
-#define METER_NOTIFY_PERIOD_MS       (5u * 1000u)
+/* 计量上报策略(7.5)：周期上报 + 变化量触发(取先到者)；变化量触发有最小间隔地板。 */
+#define METER_NOTIFY_PERIOD_MS       (5u * 1000u)    /* 周期上报 */
+#define METER_REPORT_MIN_MS          (1u * 1000u)    /* 变化量触发最小间隔 */
+#define METER_REPORT_PWR_DELTA_W     (2.0f)          /* 功率绝对变化阈值 */
+#define METER_REPORT_PWR_DELTA_PCT   (0.10f)         /* 功率相对变化阈值 10% */
+
+/* 总控防浪涌(7.3)：开关 ON 时分通道错峰上电，避免多路同时合闸的瞬时大电流。
+ * 关闭时两路同步断开(无浪涌)。仅作用于"总开关"。 */
+#define SWITCH_STAGGER_DELAY_MS      (300u)          /* ch0 合闸后多久再合 ch1 */
+
+/* 故障保护(7.9)：阈值 + 持续去抖。模拟计量值(220V/~0.5A/~100W)不会误触发；
+ * 真实硬件接入后按校准/规格调整阈值即可生效。 */
+#define FAULT_DEBOUNCE_MS            (3u * 1000u)    /* 越限持续此时长才告警 */
+#define FAULT_OV_CURR_A             (16.0f)         /* 过流 */
+#define FAULT_OV_VOL_V              (264.0f)        /* 过压 */
+#define FAULT_OV_PWR_W              (3680.0f)       /* 过载 */
+#define FAULT_LS_VOL_V              (140.0f)        /* 欠压 */
+/* 注：物模型 fault enum {0:ov_curr,1:ov_vol,2:ov_pwr,3:ls_vol} 未定义"正常"值，
+ *      故 firmware 采用"锁定告警"语义——越限达去抖时长即锁定并一次性事件上报，重启前不清。
+ *      "正常"由"无 NOTIFY_FAULT 事件"隐含表达。 */
+#define RANDOM_TOGGLE_PROB          (5u)            /* 每分钟 1/5 概率评估翻转 */
+#define RANDOM_MIN_DWELL_MIN        (5u)            /* 两次翻转最小间隔(分钟) */
 
 /* 频繁操作(继电器/配置)：防抖落盘，默认停止 3s 后再写一次(减少 flash 写磨损)。
  * 低频/一次性写入(定时参数、电量周期存盘)用 param_set_blob 同步写。 */
@@ -46,6 +66,9 @@ typedef struct {
     set_random_timer_t random;
     bool              random_set;
     bool              random_last_on;
+    bool              random_last_in_window;
+    uint16_t          random_last_toggle_min;
+    uint32_t          rng_seed;
     uint16_t          timer_last_min;
     set_inching_sw_t  inching;
     bool              inching_set;
@@ -55,14 +78,23 @@ typedef struct {
     uint8_t child_lock;
     uint8_t overcharge_enable;
     uint8_t remote_enable;
-    uint8_t fault;
+    uint8_t fault;             /* 当前/最近告警码 0..3(物模型 enum) */
+    bool    fault_latched;     /* 已锁定告警(上升沿只报一次，重启前不清) */
     /* 连接 */
     bool ble_connected;
     bool mqtt_connected;
+    /* 总控错峰(防浪涌) */
+    bool     ch1_stagger_pending;
+    uint32_t ch1_stagger_deadline;
     /* 计时 */
     uint32_t last_meter_ms;
     uint32_t last_notify_ms;
+    float    last_reported_power;
     uint32_t low_power_since_ms;
+    uint32_t ov_curr_since_ms;  /* 故障四路去抖计时(0=未越限) */
+    uint32_t ov_vol_since_ms;
+    uint32_t ov_pwr_since_ms;
+    uint32_t ls_vol_since_ms;
 } sock_state_t;
 
 static sock_state_t s;
@@ -100,6 +132,7 @@ void socket_dev_init(void)
     }
     OS_MutexCreate(&s_lock);
     memset(&s, 0, sizeof(s));
+    s.rng_seed = (uint32_t)OS_GetTicks() | 0x80000000u;  /* 非零种子，随机定时用 */
 
     hal_board_init();
     param_init();
@@ -170,18 +203,39 @@ void socket_dev_set_mqtt_connected(bool on)
 /*===========================================================================*/
 void socket_dev_set_switch(bool on, sock_src_t src)
 {
-    bool c1, c2;
+    bool c0, c1;
+    bool sw_changed, ch0_changed, ch1_changed_now = false;
+
     OS_MutexLock(&s_lock, OS_WAIT_FOREVER);
-    c1 = s.ch[0]; c2 = s.ch[1];
-    s.ch[0] = on; s.ch[1] = on;
-    apply_relay_locked();
+    c0 = s.ch[0]; c1 = s.ch[1];
+
+    /* ch0 总是立即动作 */
+    s.ch[0] = on;
+    hal_relay_set(0, on);
     save_u8_debounced(STORE_KEY_SWITCH, on ? 1 : 0);
     save_u8_debounced(STORE_KEY_CH1, on ? 1 : 0);
-    save_u8_debounced(STORE_KEY_CH2, on ? 1 : 0);
+    ch0_changed = (c0 != on);
+
+    if (on) {
+        /* 合闸(ON)：ch1 错峰延后合闸，避免双路同时合闸的浪涌电流(7.3)。 */
+        if (c1 != on) {
+            uint32_t now_ms = (uint32_t)(OS_GetTicks() * (uint32_t)portTICK_PERIOD_MS);
+            s.ch1_stagger_pending  = true;
+            s.ch1_stagger_deadline = now_ms + SWITCH_STAGGER_DELAY_MS;
+        }
+    } else {
+        /* 分闸(OFF)：两路同步断开(无浪涌)，并取消挂起的错峰合闸。 */
+        s.ch1_stagger_pending = false;
+        s.ch[1] = false;
+        hal_relay_set(1, false);
+        save_u8_debounced(STORE_KEY_CH2, 0);
+        ch1_changed_now = (c1 != false);
+    }
+    sw_changed = ((c0 || c1) != on) || ch0_changed || ch1_changed_now;
     OS_MutexUnlock(&s_lock);
 
     LOG(LOG_LVL_INFO, "[dev] set Switch=%d (src=%d)\r\n", (int)on, (int)src);
-    notify_control_change(src, true, (c1 != on), (c2 != on));
+    notify_control_change(src, sw_changed, ch0_changed, ch1_changed_now);
 }
 
 void socket_dev_set_channel(uint8_t ch, bool on, sock_src_t src)
@@ -219,6 +273,30 @@ void socket_dev_set_countdown(const set_count_down_t *cd, sock_src_t src)
     LOG(LOG_LVL_INFO, "[dev] countdown set: ch_en=0x%02X action=%d %02u:%02u:%02u (src=%d)\r\n",
         cd->channel_enable, (int)cd->action, cd->hours, cd->minutes, cd->seconds, (int)src);
     (void)src;
+}
+
+bool socket_dev_get_countdown_remaining(set_count_down_t *out)
+{
+    bool active;
+    if (out == NULL) {
+        return false;
+    }
+    OS_MutexLock(&s_lock, OS_WAIT_FOREVER);
+    active = s.countdown_active;
+    if (active) {
+        uint32_t now_ms   = (uint32_t)(OS_GetTicks() * (uint32_t)portTICK_PERIOD_MS);
+        uint32_t remain_ms = (s.countdown_end_ms > now_ms) ? (s.countdown_end_ms - now_ms) : 0u;
+        uint32_t remain_s  = remain_ms / 1000u;
+        out->channel_enable = s.countdown.channel_enable;
+        out->action         = s.countdown.action;
+        out->hours          = (uint8_t)(remain_s / 3600u);
+        out->minutes        = (uint8_t)((remain_s / 60u) % 60u);
+        out->seconds        = (uint8_t)(remain_s % 60u);
+    } else {
+        memset(out, 0, sizeof(*out));
+    }
+    OS_MutexUnlock(&s_lock);
+    return active;
 }
 
 void socket_dev_set_cycle_timer(const set_cycle_timer_t *c, sock_src_t src)
@@ -355,11 +433,26 @@ static void post_meter_mqtt(float v, float i, float p, float e)
     tm_post_property(res, 3000);   /* res 在内部释放 */
 }
 
+/* 单路故障去抖：over=当前是否越限。返回是否已持续越限达去抖时长(用于上升沿判决)。 */
+static bool fault_chan_sustained(bool over, uint32_t now_ms, uint32_t *since_ms)
+{
+    if (over) {
+        if (*since_ms == 0u) {
+            *since_ms = now_ms;
+        }
+        return ((now_ms - *since_ms) >= FAULT_DEBOUNCE_MS);
+    }
+    *since_ms = 0u;
+    return false;
+}
+
 void socket_dev_meter_tick(uint32_t now_ms)
 {
     float v, i, p;
     bool do_notify = false;
     bool overcharge_cut = false;
+    bool fault_trigger = false;
+    uint8_t fault_code = 0;
 
     hal_meter_read(&v, &i, &p);
 
@@ -370,25 +463,59 @@ void socket_dev_meter_tick(uint32_t now_ms)
         s.current = i;
         s.power = p;
 
-        if ((now_ms - s.last_notify_ms) >= METER_NOTIFY_PERIOD_MS) {
-            s.last_notify_ms = now_ms;
-            do_notify = true;
+        /* 上报策略(7.5)：周期上报 OR 变化量触发(受最小间隔地板约束)。 */
+        {
+            bool periodic = ((now_ms - s.last_notify_ms) >= METER_NOTIFY_PERIOD_MS);
+            bool delta = false;
+            if (!periodic) {
+                float ref   = s.last_reported_power;
+                float adiff = (p > ref) ? (p - ref) : (ref - p);
+                float thr   = METER_REPORT_PWR_DELTA_W
+                            + METER_REPORT_PWR_DELTA_PCT * ((ref > 0.0f) ? ref : 0.0f);
+                delta = (adiff >= thr);
+            }
+            if (periodic || (delta && ((now_ms - s.last_notify_ms) >= METER_REPORT_MIN_MS))) {
+                do_notify = true;
+                s.last_notify_ms = now_ms;
+                s.last_reported_power = p;
+            }
         }
 
-        /* 过充看护(基础) */
+        /* 过充看护(7.8)：带载时功率低于阈值且持续 → 自动断开。 */
         if (s.overcharge_enable && (s.ch[0] || s.ch[1])) {
             if (p < OVERCHARGE_POWER_THR_W) {
-                if (s.low_power_since_ms == 0) {
+                if (s.low_power_since_ms == 0u) {
                     s.low_power_since_ms = now_ms;
                 } else if ((now_ms - s.low_power_since_ms) >= OVERCHARGE_DURATION_MS) {
                     overcharge_cut = true;
-                    s.low_power_since_ms = 0;
+                    s.low_power_since_ms = 0u;
                 }
             } else {
-                s.low_power_since_ms = 0;
+                s.low_power_since_ms = 0u;
             }
         } else {
-            s.low_power_since_ms = 0;
+            s.low_power_since_ms = 0u;
+        }
+
+        /* 故障保护(7.9)：仅带载时评估(避免分闸后负载侧0V被误判欠压)；锁定后不再重报。 */
+        if ((s.ch[0] || s.ch[1]) && !s.fault_latched) {
+            bool sus_curr = fault_chan_sustained((i > FAULT_OV_CURR_A), now_ms, &s.ov_curr_since_ms);
+            bool sus_vol  = fault_chan_sustained((v > FAULT_OV_VOL_V),  now_ms, &s.ov_vol_since_ms);
+            bool sus_pwr  = fault_chan_sustained((p > FAULT_OV_PWR_W),  now_ms, &s.ov_pwr_since_ms);
+            bool sus_ls   = fault_chan_sustained((v < FAULT_LS_VOL_V),  now_ms, &s.ls_vol_since_ms);
+            if (sus_curr)      { fault_code = 0; fault_trigger = true; }
+            else if (sus_vol)  { fault_code = 1; fault_trigger = true; }
+            else if (sus_pwr)  { fault_code = 2; fault_trigger = true; }
+            else if (sus_ls)   { fault_code = 3; fault_trigger = true; }
+            if (fault_trigger) {
+                s.fault = fault_code;
+                s.fault_latched = true;
+            }
+        } else {
+            s.ov_curr_since_ms = 0u;
+            s.ov_vol_since_ms  = 0u;
+            s.ov_pwr_since_ms  = 0u;
+            s.ls_vol_since_ms  = 0u;
         }
     }
     OS_MutexUnlock(&s_lock);
@@ -409,48 +536,83 @@ void socket_dev_meter_tick(uint32_t now_ms)
     if (overcharge_cut) {
         LOG(LOG_LVL_WARN, "[dev] overcharge protection: cut power\r\n");
         socket_dev_set_switch(false, SOCK_SRC_LOCAL);   /* 通知 BLE+MQTT */
-        socket_proto_notify_fault(0);                   /* TODO: 定义过充故障码 */
+    }
+
+    if (fault_trigger) {
+        LOG(LOG_LVL_ERROR, "[dev] fault %u: cut power (latched)\r\n", (unsigned)fault_code);
+        socket_dev_set_switch(false, SOCK_SRC_LOCAL);              /* 保护性断电 */
+        socket_proto_notify_fault(fault_code);                     /* BLE 告警 */
+        tm_prop_fault_notify(NULL, (int32_t)fault_code, 0, 3000);  /* MQTT 告警 */
     }
 }
 
 /*===========================================================================*/
 /* 周期：定时引擎                                                             */
 /*===========================================================================*/
+/* 按 channel_enable 位掩码把使能通道设为 on，并防抖落盘。调用者持锁。 */
+static void apply_timer_channels_locked(uint8_t channel_enable, bool on)
+{
+    if (channel_enable & 0x01u) { s.ch[0] = on; hal_relay_set(0, on); }
+    if (channel_enable & 0x02u) { s.ch[1] = on; hal_relay_set(1, on); }
+    save_u8_debounced(STORE_KEY_CH1, s.ch[0] ? 1 : 0);
+    save_u8_debounced(STORE_KEY_CH2, s.ch[1] ? 1 : 0);
+}
+
+static bool week_bit_valid(uint8_t week, uint8_t weekday)
+{
+    return (weekday >= 1u) && (weekday <= 7u) && ((week & (1u << (weekday - 1u))) != 0u);
+}
+
 static void eval_cycle_random_locked(uint16_t minutes, uint8_t weekday)
 {
-    /* 循环定时：在 [start_time, end_time] 窗口内(且当日 week 位有效)→ 通道开。基础语义。 */
+    /* ---- 循环定时(7.4)：窗口内按 on_time/off_time 交替通断 ---- */
     if (s.cycle_set) {
-        bool in_window = false;
-        if ((weekday >= 1) && (weekday <= 7) && (s.cycle.week & (1u << (weekday - 1u)))) {
-            if ((minutes >= s.cycle.start_time) && (minutes <= s.cycle.end_time)) {
-                in_window = true;
+        bool in_window = week_bit_valid(s.cycle.week, weekday)
+                      && (minutes >= s.cycle.start_time) && (minutes <= s.cycle.end_time);
+        bool want_on = false;
+        if (in_window) {
+            uint32_t period  = (uint32_t)s.cycle.on_time + (uint32_t)s.cycle.off_time;
+            if (period == 0u) {
+                want_on = true;   /* on/off 均为 0：整个窗口常开(兜底) */
+            } else {
+                uint32_t elapsed = (uint32_t)minutes - (uint32_t)s.cycle.start_time;
+                uint32_t phase   = elapsed % period;
+                want_on = (phase < (uint32_t)s.cycle.on_time);
             }
         }
-        if (in_window != s.cycle_last_on) {
-            s.cycle_last_on = in_window;
-            if (s.cycle.channel_enable & 0x01u) {
-                s.ch[0] = in_window; hal_relay_set(0, in_window);
+        if (want_on != s.cycle_last_on) {
+            s.cycle_last_on = want_on;
+            if (in_window || (s.cycle.channel_enable != 0u)) {
+                apply_timer_channels_locked(s.cycle.channel_enable, want_on);
+                LOG(LOG_LVL_INFO, "[dev] cycle -> %s (min=%u)\r\n", want_on ? "ON" : "OFF", minutes);
             }
-            if (s.cycle.channel_enable & 0x02u) {
-                s.ch[1] = in_window; hal_relay_set(1, in_window);
-            }
-            save_u8_debounced(STORE_KEY_CH1, s.ch[0] ? 1 : 0);
-            save_u8_debounced(STORE_KEY_CH2, s.ch[1] ? 1 : 0);
-            LOG(LOG_LVL_INFO, "[dev] cycle trigger -> %s\r\n", in_window ? "ON" : "OFF");
         }
     }
-    /* 随机定时：窗口内开(基础)；真实随机 on/off 分布待按 BLE 文档细化。 */
+
+    /* ---- 随机定时(7.4 防盗占空)：窗口内随机翻转通断，强制最小驻留 ---- */
     if (s.random_set) {
-        bool in_window = false;
-        if ((weekday >= 1) && (weekday <= 7) && (s.random.week & (1u << (weekday - 1u)))) {
-            if ((minutes >= s.random.start_time) && (minutes <= s.random.end_time)) {
-                in_window = true;
-            }
+        bool in_window = week_bit_valid(s.random.week, weekday)
+                      && (minutes >= s.random.start_time) && (minutes <= s.random.end_time);
+        if (in_window != s.random_last_in_window) {
+            /* 进/出窗口：统一先关断(进窗口后由随机翻转决定何时开)。 */
+            s.random_last_in_window = in_window;
+            s.random_last_on = false;
+            s.random_last_toggle_min = minutes;   /* 进窗口时重置驻留计时 */
+            apply_timer_channels_locked(s.random.channel_enable, false);
+            LOG(LOG_LVL_INFO, "[dev] random window %s\r\n", in_window ? "enter" : "exit");
         }
-        if (in_window != s.random_last_on) {
-            s.random_last_on = in_window;
-            LOG(LOG_LVL_INFO, "[dev] random window -> %s\r\n", in_window ? "ON" : "OFF");
-            /* 随机定时不直接强控继电器，避免与循环/手动冲突；仅记录窗口状态。 */
+        if (in_window) {
+            uint16_t since = (uint16_t)(minutes - s.random_last_toggle_min);
+            if (since >= RANDOM_MIN_DWELL_MIN) {
+                /* LCG 推进一位，取中字节做均匀分布判决。 */
+                s.rng_seed = s.rng_seed * 1103515245u + 12345u;
+                if (((s.rng_seed >> 16u) & 0xFFu) < (256u / RANDOM_TOGGLE_PROB)) {
+                    s.random_last_on = !s.random_last_on;
+                    s.random_last_toggle_min = minutes;
+                    apply_timer_channels_locked(s.random.channel_enable, s.random_last_on);
+                    LOG(LOG_LVL_INFO, "[dev] random -> %s (min=%u)\r\n", s.random_last_on ? "ON" : "OFF", minutes);
+                }
+            }
         }
     }
 }
@@ -498,20 +660,39 @@ void socket_dev_timer_tick(uint32_t now_ms)
 /*===========================================================================*/
 void socket_dev_ui_tick(uint32_t now_ms)
 {
-    hal_key_evt_t evt = hal_key_poll(now_ms);
+    /* 错峰合闸到期：补合 ch1(总控 ON 时延后的第二通道,防浪涌)。 */
+    {
+        bool apply = false;
+        OS_MutexLock(&s_lock, OS_WAIT_FOREVER);
+        if (s.ch1_stagger_pending && ((int32_t)(now_ms - s.ch1_stagger_deadline) >= 0)) {
+            s.ch1_stagger_pending = false;
+            apply = true;
+        }
+        OS_MutexUnlock(&s_lock);
+        if (apply) {
+            socket_dev_set_channel(1, true, SOCK_SRC_LOCAL);
+        }
+    }
 
+    /* 按键事件分发 */
+    hal_key_evt_t evt = hal_key_poll(now_ms);
     switch (evt) {
     case HAL_KEY_EVT_SHORT_PRESS:
-        /* 短按：总开关翻转(本地触发，通知 BLE+MQTT)。 */
-        socket_dev_set_switch(!socket_dev_get_switch(), SOCK_SRC_LOCAL);
+        /* 童锁开启时劫持本地短按(7.7)：忽略开关动作，仅提示。 */
+        if (socket_dev_get_child_lock()) {
+            LOG(LOG_LVL_INFO, "[dev] short-press hijacked by child lock\r\n");
+        } else {
+            socket_dev_set_switch(!socket_dev_get_switch(), SOCK_SRC_LOCAL);
+        }
         break;
     case HAL_KEY_EVT_MULTI_PRESS:
-        /* 多击：童锁切换。 */
+        /* 多击：童锁解锁/加锁(本地触发，通知 BLE+MQTT)。童锁下仍允许。 */
         socket_dev_set_child_lock(!socket_dev_get_child_lock(), SOCK_SRC_LOCAL);
         break;
     case HAL_KEY_EVT_LONG_PRESS:
-        /* 长按：重置配网(TODO: 清除 WiFi 凭据 + 重启)。 */
-        LOG(LOG_LVL_WARN, "[dev] long-press: reset pairing (TODO clear cred + reboot)\r\n");
+        /* 长按(>2s)：重置配网(清 WiFi 凭据 + 软重启)。 */
+        LOG(LOG_LVL_WARN, "[dev] long-press: reset pairing\r\n");
+        hal_system_reset_pairing();
         break;
     default:
         break;
