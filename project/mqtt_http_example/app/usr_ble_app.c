@@ -24,7 +24,7 @@
 #include "usr_ble_app.h"
 #include "ln_ble_app_default_cfg.h"
 #include "socket_proto.h"
-#include "socket_dev.h"
+#include "socket_channel.h"
 
 
 enum ble_usr_msg_type
@@ -435,12 +435,12 @@ void ble_app_task_entry(void *params)
                     conn_param.latency = 0;
                     conn_param.time_out = 3000;
                     ln_ble_conn_param_update(p_param->conn_idx, &conn_param);
-                    socket_dev_set_ble_connected(true);
+                    socket_channel_set_ble_connected(true);
                 }
                     break;
 
                 case BLE_MSG_DISCONN_IND:
-                    socket_dev_set_ble_connected(false);
+                    socket_channel_set_ble_connected(false);
                     break;
 
                 case BLE_MSG_SCAN_REPORT:

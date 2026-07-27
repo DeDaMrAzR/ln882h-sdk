@@ -7,13 +7,18 @@ set(PROJ_ALL_SRC
     app/usr_app.c
     app/usr_ble_app.c
     app/usr_onenet_tm_user.c
-    app/socket_hal.c
-    app/socket_store.c
-    app/socket_param.c
-    app/socket_energy.c
-    app/socket_clock.c
-    app/socket_dev.c
-    app/socket_proto.c
+    app/driver/socket_hal.c
+    app/driver/hal_meter_stub.c
+    app/driver/hal_meter_bl0942.c
+    app/driver/hal_meter_bl0937.c
+    app/component/socket_store.c
+    app/component/socket_param.c
+    app/component/socket_energy.c
+    app/component/socket_clock.c
+    app/component/socket_channel.c
+    app/component/socket_meter.c
+    app/component/socket_timer.c
+    app/component/socket_proto.c
     bsp/serial_hw.c
     bsp/drv_adc_measure.c
     startup/startup_${CHIP_SERIAL}_gcc.c
@@ -50,6 +55,8 @@ target_link_directories(${pro_executable_target}
 target_include_directories(${pro_executable_target}
     PRIVATE
     app
+    app/driver
+    app/component
     bsp
     cfg
     mqtt_client

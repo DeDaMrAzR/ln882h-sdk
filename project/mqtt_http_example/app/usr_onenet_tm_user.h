@@ -12,6 +12,8 @@
 #define __USR_ONENET_TM_USER_H__
 
 #include "onenet.h"
+#include <stdint.h>
+#include <stdbool.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -43,8 +45,8 @@ int32_t tm_prop_overcharge_enable_notify(void *data, boolean val, uint64_t ts, u
 int32_t tm_prop_random_timer_notify(void *data, const char *val, uint64_t ts, uint32_t to);
 int32_t tm_prop_relay_status_notify(void *data, int32_t val, uint64_t ts, uint32_t to);
 int32_t tm_prop_remote_enable_notify(void *data, boolean val, uint64_t ts, uint32_t to);
-int32_t tm_prop_switch_ch1_notify(void *data, boolean val, uint64_t ts, uint32_t to);
-int32_t tm_prop_switch_ch2_notify(void *data, boolean val, uint64_t ts, uint32_t to);
+/* 通道开关主动上报分发(通道号 1..SOCK_CH_MAX)；具体 switch_chN 由配置展开。 */
+void tm_prop_switch_ch_notify(uint8_t ch, bool on);
 int32_t tm_prop_switch_inching_notify(void *data, const char *val, uint64_t ts, uint32_t to);
 
 #ifdef __cplusplus

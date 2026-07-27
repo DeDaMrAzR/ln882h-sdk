@@ -1,0 +1,299 @@
+/**
+ * @file socket_app_config.h
+ * @brief 智能插座产品级配置(唯一真相源)。
+ *
+ * 借鉴涂鸦 tuya_app_config.h 的"扁平配置头"思想：所有产品级参数集中于此，
+ * 各模块(socket_hal/socket_dev/socket_proto/usr_onenet_tm_user)据此编译。
+ * 切换产品(单通道插头 / 双通道插座 / 多位排插) = 改本文件 + 重编。
+ *
+ * 默认值 = 当前双通道插座行为。各宏可被工程级 -D 覆盖。
+ */
+#ifndef __SOCKET_APP_CONFIG_H__
+#define __SOCKET_APP_CONFIG_H__
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* ======================================================================== */
+/* 1. 产品元信息                                                              */
+/* ======================================================================== */
+#ifndef SOCK_PRODUCT_NAME
+#define SOCK_PRODUCT_NAME          "ln882h_onenet_socket_v1"
+#endif
+
+/* 是否启用"总开关"语义(Switch 作用于全部通道)。单通道产品可关。 */
+#ifndef SOCK_CHANNELS_TOTAL_EN
+#define SOCK_CHANNELS_TOTAL_EN     1
+#endif
+
+/* ======================================================================== */
+/* 2. 通道(继电器)                                                            */
+/*    通道数端到端可配：设备 SOCK_CH_MAX ↔ OneNet 云端 switch_ch1..chN ↔ BLE 0x21..0x(20+N) */
+/*    上限 8(BLE protocol_gen 已定义到 ch8)。默认 2(云端物模型 ch1/ch2)。         */
+/* ======================================================================== */
+#ifndef SOCK_CH_MAX
+#define SOCK_CH_MAX                2u       /* 1..8 */
+#endif
+
+/* 继电器类型 */
+#define SOCK_RELAY_TYPE_ELEC       0        /* 电保持(普通继电器) */
+#define SOCK_RELAY_TYPE_MAG        1        /* 磁保持 */
+
+/* 每通道：继电器类型/管脚/合闸电平/是否带独立指示灯。
+ * NOTE: 当前 HAL 为桩，管脚仅用于日志与未来 GPIO 接入，不影响行为。 */
+#ifndef SOCK_CH1_RELAY_TYPE
+#define SOCK_CH1_RELAY_TYPE        SOCK_RELAY_TYPE_ELEC
+#endif
+#ifndef SOCK_CH1_RELAY_PIN
+#define SOCK_CH1_RELAY_PIN         6u
+#endif
+#ifndef SOCK_CH1_RELAY_LEVEL
+#define SOCK_CH1_RELAY_LEVEL       1u       /* 1=高电平合闸 0=低电平合闸 */
+#endif
+#ifndef SOCK_CH1_LED_EN
+#define SOCK_CH1_LED_EN            0
+#endif
+
+#ifndef SOCK_CH2_RELAY_TYPE
+#define SOCK_CH2_RELAY_TYPE        SOCK_RELAY_TYPE_ELEC
+#endif
+#ifndef SOCK_CH2_RELAY_PIN
+#define SOCK_CH2_RELAY_PIN         7u
+#endif
+#ifndef SOCK_CH2_RELAY_LEVEL
+#define SOCK_CH2_RELAY_LEVEL       1u
+#endif
+#ifndef SOCK_CH2_LED_EN
+#define SOCK_CH2_LED_EN            0
+#endif
+
+/* (ch3..ch8 同此模式，按需在下方追加；不追加则使用平台默认桩) */
+
+/* 总控防浪涌：ON 时分通道错峰合闸，避免多路同时合闸的浪涌电流。 */
+#ifndef SOCK_SWITCH_STAGGER_EN
+#define SOCK_SWITCH_STAGGER_EN     1
+#endif
+#ifndef SOCK_SWITCH_STAGGER_MS
+#define SOCK_SWITCH_STAGGER_MS     300u     /* 前一通道合闸后多久合下一通道 */
+#endif
+
+/* 上电状态：0=断电记忆 1=常开 2=常关 */
+#ifndef SOCK_POWER_ON_MODE
+#define SOCK_POWER_ON_MODE         0
+#endif
+
+/* ======================================================================== */
+/* 3. 按键                                                                    */
+/* ======================================================================== */
+#ifndef SOCK_KEY_NUM
+#define SOCK_KEY_NUM               1u       /* 1..(当前实现为单按键状态机) */
+#endif
+
+/* 按键 0 */
+#ifndef SOCK_KEY0_PIN
+#define SOCK_KEY0_PIN              22u
+#endif
+#ifndef SOCK_KEY0_ACTIVE_LEVEL
+#define SOCK_KEY0_ACTIVE_LEVEL     0        /* 0=低有效(下拉/接地按下) */
+#endif
+#ifndef SOCK_KEY0_DEBOUNCE_MS
+#define SOCK_KEY0_DEBOUNCE_MS      50u
+#endif
+#ifndef SOCK_KEY0_LONG_MS
+#define SOCK_KEY0_LONG_MS          2000u    /* 长按阈值 */
+#endif
+#ifndef SOCK_KEY0_MULTI_WIN_MS
+#define SOCK_KEY0_MULTI_WIN_MS     400u     /* 连击窗口 */
+#endif
+#ifndef SOCK_KEY0_MULTI_MIN
+#define SOCK_KEY0_MULTI_MIN        3u       /* 判定多击的最少次数 */
+#endif
+
+/* 按键 click→功能 映射(解耦按键识别与业务，借鉴涂鸦 app_elec_button)。
+ * 功能码：0=无 1=全通道翻转 2..9=通道N翻转 10=本地复位配网 11=童锁解锁 */
+#define SOCK_KEY_FUNC_NONE              0
+#define SOCK_KEY_FUNC_ALL_TOGGLE        1
+#define SOCK_KEY_FUNC_CH1_TOGGLE        2
+#define SOCK_KEY_FUNC_CH2_TOGGLE        3
+#define SOCK_KEY_FUNC_CH3_TOGGLE        4
+#define SOCK_KEY_FUNC_CH4_TOGGLE        5
+#define SOCK_KEY_FUNC_CH5_TOGGLE        6
+#define SOCK_KEY_FUNC_CH6_TOGGLE        7
+#define SOCK_KEY_FUNC_CH7_TOGGLE        8
+#define SOCK_KEY_FUNC_CH8_TOGGLE        9
+#define SOCK_KEY_FUNC_LOCAL_RESET       10
+#define SOCK_KEY_FUNC_CHILD_LOCK_UNLOCK 11
+
+#ifndef SOCK_KEY0_FUNC_SHORT
+#define SOCK_KEY0_FUNC_SHORT        SOCK_KEY_FUNC_ALL_TOGGLE
+#endif
+#ifndef SOCK_KEY0_FUNC_LONG
+#define SOCK_KEY0_FUNC_LONG         SOCK_KEY_FUNC_LOCAL_RESET
+#endif
+#ifndef SOCK_KEY0_FUNC_MULTI
+#define SOCK_KEY0_FUNC_MULTI        SOCK_KEY_FUNC_CHILD_LOCK_UNLOCK
+#endif
+
+/* ======================================================================== */
+/* 4. 指示灯                                                                  */
+/* ======================================================================== */
+#ifndef SOCK_LED_NET_EN
+#define SOCK_LED_NET_EN             1
+#endif
+#ifndef SOCK_LED_NET_PIN
+#define SOCK_LED_NET_PIN            28u
+#endif
+#ifndef SOCK_LED_NET_LEVEL
+#define SOCK_LED_NET_LEVEL          1u
+#endif
+/* 网络灯与电源指示灯复用(单 LED 同时表达联网/继电器) */
+#ifndef SOCK_LED_NET_MUX_POWER
+#define SOCK_LED_NET_MUX_POWER      1
+#endif
+#ifndef SOCK_LED_OFFLINE_BLINK_MS
+#define SOCK_LED_OFFLINE_BLINK_MS   1000u   /* 离线慢闪周期 */
+#endif
+/* light_mode：0=跟随继电器 1=反相 2=常关 3=常开 */
+#ifndef SOCK_LIGHT_MODE_DEFAULT
+#define SOCK_LIGHT_MODE_DEFAULT     0
+#endif
+
+/* ======================================================================== */
+/* 5. 计量                                                                    */
+/* ======================================================================== */
+#ifndef SOCK_METER_ENABLE
+#define SOCK_METER_ENABLE           1
+#endif
+
+/* 计量芯片选择(多选一)。对应 hal_meter_<chip>.c，由 CMake 按此选编。 */
+#define SOCK_METER_CHIP_STUB        0       /* 模拟值(无硬件) */
+#define SOCK_METER_CHIP_BL0942      1       /* UART */
+#define SOCK_METER_CHIP_BL0937      2       /* CF/CF1 脉冲 */
+#define SOCK_METER_CHIP_HLW8032     3       /* UART */
+#ifndef SOCK_METER_CHIP
+#define SOCK_METER_CHIP             SOCK_METER_CHIP_STUB
+#endif
+#ifndef SOCK_METER_UART_ID
+#define SOCK_METER_UART_ID          0u
+#endif
+/* 产测校准基准(×10 定点；产测写入 KV 后可覆盖) */
+#ifndef SOCK_METER_CAL_VOLTAGE
+#define SOCK_METER_CAL_VOLTAGE      2200u
+#endif
+#ifndef SOCK_METER_CAL_CURRENT
+#define SOCK_METER_CAL_CURRENT      392u
+#endif
+#ifndef SOCK_METER_CAL_POWER
+#define SOCK_METER_CAL_POWER        864u
+#endif
+
+/* 上报策略：周期 OR 变化量(取先到者)，变化量触发有最小间隔地板 */
+#ifndef SOCK_METER_REPORT_PERIOD_MS
+#define SOCK_METER_REPORT_PERIOD_MS (5u * 1000u)
+#endif
+#ifndef SOCK_METER_REPORT_MIN_MS
+#define SOCK_METER_REPORT_MIN_MS    (1u * 1000u)
+#endif
+#ifndef SOCK_METER_REPORT_DELTA_W
+#define SOCK_METER_REPORT_DELTA_W   2.0f
+#endif
+#ifndef SOCK_METER_REPORT_DELTA_PCT
+#define SOCK_METER_REPORT_DELTA_PCT 0.10f
+#endif
+
+/* ======================================================================== */
+/* 6. 保护(过充 / 故障)                                                       */
+/* ======================================================================== */
+#ifndef SOCK_OVERCHARGE_EN
+#define SOCK_OVERCHARGE_EN          1
+#endif
+#ifndef SOCK_OVERCHARGE_POWER_W
+#define SOCK_OVERCHARGE_POWER_W     2.0f
+#endif
+#ifndef SOCK_OVERCHARGE_DUR_MS
+#define SOCK_OVERCHARGE_DUR_MS      (60u * 1000u)
+#endif
+
+#ifndef SOCK_FAULT_EN
+#define SOCK_FAULT_EN               1
+#endif
+#ifndef SOCK_FAULT_DEBOUNCE_MS
+#define SOCK_FAULT_DEBOUNCE_MS      (3u * 1000u)
+#endif
+#ifndef SOCK_FAULT_OV_CURR_A
+#define SOCK_FAULT_OV_CURR_A        16.0f
+#endif
+#ifndef SOCK_FAULT_OV_VOL_V
+#define SOCK_FAULT_OV_VOL_V         264.0f
+#endif
+#ifndef SOCK_FAULT_OV_PWR_W
+#define SOCK_FAULT_OV_PWR_W         3680.0f
+#endif
+#ifndef SOCK_FAULT_LS_VOL_V
+#define SOCK_FAULT_LS_VOL_V         140.0f
+#endif
+
+/* ======================================================================== */
+/* 7. 定时                                                                    */
+/* ======================================================================== */
+#ifndef SOCK_TIMER_COUNTDOWN_EN
+#define SOCK_TIMER_COUNTDOWN_EN     1
+#endif
+#ifndef SOCK_TIMER_CYCLE_EN
+#define SOCK_TIMER_CYCLE_EN         1
+#endif
+#ifndef SOCK_TIMER_RANDOM_EN
+#define SOCK_TIMER_RANDOM_EN        1
+#endif
+#ifndef SOCK_TIMER_INCHING_EN
+#define SOCK_TIMER_INCHING_EN       1
+#endif
+#ifndef SOCK_RANDOM_TOGGLE_PROB
+#define SOCK_RANDOM_TOGGLE_PROB     5u       /* 每分钟 1/N 概率评估翻转 */
+#endif
+#ifndef SOCK_RANDOM_MIN_DWELL_MIN
+#define SOCK_RANDOM_MIN_DWELL_MIN   5u       /* 两次翻转最小间隔(分钟) */
+#endif
+
+/* ======================================================================== */
+/* 8. 童锁                                                                    */
+/* ======================================================================== */
+#ifndef SOCK_CHILD_LOCK_EN
+#define SOCK_CHILD_LOCK_EN          1
+#endif
+/* 童锁自动回锁(解锁后 N 秒自动加锁)，0=不自动回锁。当前未实现，预留。 */
+#ifndef SOCK_CHILD_LOCK_AUTO_LOCK_EN
+#define SOCK_CHILD_LOCK_AUTO_LOCK_EN 0
+#endif
+#ifndef SOCK_CHILD_LOCK_AUTO_LOCK_MS
+#define SOCK_CHILD_LOCK_AUTO_LOCK_MS (5u * 1000u)
+#endif
+
+/* ======================================================================== */
+/* 9. 云端属性名(对应涂鸦 DPID；OneNet 物模型标识符)                          */
+/*    除 switch_chN 随通道数展开外，其余由物模型定义、固定。                   */
+/* ======================================================================== */
+#define SOCK_PROP_SWITCH           "Switch"
+#define SOCK_PROP_SWITCH_CH(n)     "switch_ch"#n   /* 相邻字符串拼接 → "switch_ch3" */
+#define SOCK_PROP_VOLTAGE          "Voltage"
+#define SOCK_PROP_CURRENT          "Current"
+#define SOCK_PROP_POWER            "Power"
+#define SOCK_PROP_ENERGY           "PowerConsumption"
+#define SOCK_PROP_RELAY_STATUS     "relay_status"
+#define SOCK_PROP_LIGHT_MODE       "light_mode"
+#define SOCK_PROP_CHILD_LOCK       "child_lock"
+#define SOCK_PROP_OVERCHARGE       "overcharge_enable"
+#define SOCK_PROP_REMOTE           "remote_enable"
+#define SOCK_PROP_CYCLE_TIMER      "cycle_timer"
+#define SOCK_PROP_RANDOM_TIMER     "random_timer"
+#define SOCK_PROP_INCHING          "switch_inching"
+#define SOCK_PROP_FAULT            "fault"
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* __SOCKET_APP_CONFIG_H__ */

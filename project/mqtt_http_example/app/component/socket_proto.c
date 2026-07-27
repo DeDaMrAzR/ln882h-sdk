@@ -5,7 +5,9 @@
 
 #include "socket_proto.h"
 #include "protocol_gen.h"
-#include "socket_dev.h"
+#include "socket_channel.h"
+#include "socket_meter.h"
+#include "socket_timer.h"
 
 #include "osal/osal.h"
 #include "utils/debug/log.h"
@@ -64,35 +66,35 @@ static void socket_proto_dispatch(uint8_t cmd, const uint8_t *payload, uint8_t p
     case CMD_SET_ALL_SW: {
         set_all_sw_t s;
         if (set_all_sw_unpack(payload, payload_len, &s) == 0) {
-            socket_dev_set_switch(s.on_off != 0, SOCK_SRC_BLE);
+            socket_channel_set_switch(s.on_off != 0, SOCK_SRC_BLE);
         }
         break;
     }
     case CMD_SET_CH1_SW: {
         set_ch1_sw_t s;
         if (set_ch1_sw_unpack(payload, payload_len, &s) == 0) {
-            socket_dev_set_channel(1, s.on_off != 0, SOCK_SRC_BLE);
+            socket_channel_set_channel(1, s.on_off != 0, SOCK_SRC_BLE);
         }
         break;
     }
     case CMD_SET_CH2_SW: {
         set_ch2_sw_t s;
         if (set_ch2_sw_unpack(payload, payload_len, &s) == 0) {
-            socket_dev_set_channel(2, s.on_off != 0, SOCK_SRC_BLE);
+            socket_channel_set_channel(2, s.on_off != 0, SOCK_SRC_BLE);
         }
         break;
     }
     case CMD_SET_COUNT_DOWN: {
         set_count_down_t s;
         if (set_count_down_unpack(payload, payload_len, &s) == 0) {
-            socket_dev_set_countdown(&s, SOCK_SRC_BLE);
+            socket_timer_set_countdown(&s, SOCK_SRC_BLE);
         }
         break;
     }
     case CMD_GET_COUNT_DOWN: {
         /* 返回倒计时剩余(进行中)或全 0(未设置/已结束)。布局同 set_count_down。 */
         set_count_down_t cd;
-        socket_dev_get_countdown_remaining(&cd);
+        socket_timer_get_countdown_remaining(&cd);
         uint8_t buf[8];
         uint8_t n = set_count_down_pack(&cd, buf);
         ble_send_frame(CMD_GET_COUNT_DOWN, buf, n);
@@ -101,77 +103,77 @@ static void socket_proto_dispatch(uint8_t cmd, const uint8_t *payload, uint8_t p
     case CMD_SET_CYCLE_TIMER: {
         set_cycle_timer_t s;
         if (set_cycle_timer_unpack(payload, payload_len, &s) == 0) {
-            socket_dev_set_cycle_timer(&s, SOCK_SRC_BLE);
+            socket_timer_set_cycle(&s, SOCK_SRC_BLE);
         }
         break;
     }
     case CMD_GET_CYCLE_TIMER: {
         set_cycle_timer_t cur;
         uint8_t buf[10];
-        socket_dev_get_cycle_timer(&cur);
+        socket_timer_get_cycle(&cur);
         ble_send_frame(CMD_GET_CYCLE_TIMER, buf, set_cycle_timer_pack(&cur, buf));
         break;
     }
     case CMD_SET_RANDOM_TIMER: {
         set_random_timer_t s;
         if (set_random_timer_unpack(payload, payload_len, &s) == 0) {
-            socket_dev_set_random_timer(&s, SOCK_SRC_BLE);
+            socket_timer_set_random(&s, SOCK_SRC_BLE);
         }
         break;
     }
     case CMD_GET_RANDOM_TIMER: {
         set_random_timer_t cur;
         uint8_t buf[6];
-        socket_dev_get_random_timer(&cur);
+        socket_timer_get_random(&cur);
         ble_send_frame(CMD_GET_RANDOM_TIMER, buf, set_random_timer_pack(&cur, buf));
         break;
     }
     case CMD_SET_INCHING_SW: {
         set_inching_sw_t s;
         if (set_inching_sw_unpack(payload, payload_len, &s) == 0) {
-            socket_dev_set_inching(&s, SOCK_SRC_BLE);
+            socket_timer_set_inching(&s, SOCK_SRC_BLE);
         }
         break;
     }
     case CMD_GET_INCHING_SW: {
         set_inching_sw_t cur;
         uint8_t buf[3];
-        socket_dev_get_inching(&cur);
+        socket_timer_get_inching(&cur);
         ble_send_frame(CMD_GET_INCHING_SW, buf, set_inching_sw_pack(&cur, buf));
         break;
     }
     case CMD_SET_POWER_UP_STATE: {
         set_power_up_state_t s;
         if (set_power_up_state_unpack(payload, payload_len, &s) == 0) {
-            socket_dev_set_relay_status(s.mode, SOCK_SRC_BLE);
+            socket_channel_set_relay_status(s.mode, SOCK_SRC_BLE);
         }
         break;
     }
     case CMD_SET_LED_INDICATOR: {
         set_led_indicator_t s;
         if (set_led_indicator_unpack(payload, payload_len, &s) == 0) {
-            socket_dev_set_light_mode(s.mode, SOCK_SRC_BLE);
+            socket_channel_set_light_mode(s.mode, SOCK_SRC_BLE);
         }
         break;
     }
     case CMD_SET_CHILD_LOCK: {
         set_child_lock_t s;
         if (set_child_lock_unpack(payload, payload_len, &s) == 0) {
-            socket_dev_set_child_lock(s.on_off != 0, SOCK_SRC_BLE);
+            socket_channel_set_child_lock(s.on_off != 0, SOCK_SRC_BLE);
         }
         break;
     }
     case CMD_SET_OVERCHARGE: {
         set_overcharge_t s;
         if (set_overcharge_unpack(payload, payload_len, &s) == 0) {
-            socket_dev_set_overcharge(s.on_off != 0, SOCK_SRC_BLE);
+            socket_meter_set_overcharge(s.on_off != 0, SOCK_SRC_BLE);
         }
         break;
     }
     case CMD_SET_REMOTE_CTRL: {
         set_remote_ctrl_t s;
         if (set_remote_ctrl_unpack(payload, payload_len, &s) == 0) {
-            socket_dev_set_remote(s.on_off != 0, SOCK_SRC_BLE);
+            socket_channel_set_remote(s.on_off != 0, SOCK_SRC_BLE);
         }
         break;
     }
@@ -183,6 +185,15 @@ static void socket_proto_dispatch(uint8_t cmd, const uint8_t *payload, uint8_t p
     case CMD_NOTIFY_FAULT:
         break;
     default:
+        /* ch3..ch8(0x23..0x28)：payload 同 on_off(1 字节)，ch1/ch2 已有显式分支。 */
+        if ((cmd >= (uint8_t)(CMD_SET_CH1_SW + 2u)) && (cmd <= (uint8_t)(CMD_SET_CH1_SW + 7u))) {
+            set_all_sw_t sw;
+            if (set_all_sw_unpack(payload, payload_len, &sw) == 0) {
+                uint8_t ch = (uint8_t)(cmd - CMD_SET_CH1_SW + 1u);
+                socket_channel_set_channel(ch, sw.on_off != 0, SOCK_SRC_BLE);
+            }
+            break;
+        }
         LOG(LOG_LVL_WARN, "[proto] unhandled cmd 0x%02X\r\n", cmd);
         break;
     }
@@ -242,8 +253,12 @@ void socket_proto_notify_switch(bool on)
 
 void socket_proto_notify_channel(uint8_t ch, bool on)
 {
-    uint8_t v = on ? 1u : 0u;
-    uint8_t cmd = (ch == 1u) ? CMD_SET_CH1_SW : CMD_SET_CH2_SW;
+    /* BLE 通道指令 0x21..0x28 对应 ch1..ch8；越界忽略。 */
+    if ((ch == 0u) || (ch > 8u)) {
+        return;
+    }
+    uint8_t v   = on ? 1u : 0u;
+    uint8_t cmd = (uint8_t)(CMD_SET_CH1_SW + (ch - 1u));
     ble_send_frame(cmd, &v, 1u);
 }
 
@@ -275,7 +290,7 @@ const char *socket_proto_cycle_to_hex(void)
     static char hex[32];
     set_cycle_timer_t c;
     uint8_t buf[10];
-    socket_dev_get_cycle_timer(&c);
+    socket_timer_get_cycle(&c);
     to_hex(hex, sizeof(hex), buf, set_cycle_timer_pack(&c, buf));
     return hex;
 }
@@ -285,7 +300,7 @@ const char *socket_proto_random_to_hex(void)
     static char hex[16];
     set_random_timer_t r;
     uint8_t buf[6];
-    socket_dev_get_random_timer(&r);
+    socket_timer_get_random(&r);
     to_hex(hex, sizeof(hex), buf, set_random_timer_pack(&r, buf));
     return hex;
 }
@@ -295,7 +310,7 @@ const char *socket_proto_inching_to_hex(void)
     static char hex[16];
     set_inching_sw_t i;
     uint8_t buf[3];
-    socket_dev_get_inching(&i);
+    socket_timer_get_inching(&i);
     to_hex(hex, sizeof(hex), buf, set_inching_sw_pack(&i, buf));
     return hex;
 }

@@ -12,11 +12,14 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "socket_app_config.h"   /* SOCK_CH_MAX 等产品配置 */
+
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-#define HAL_RELAY_CH_MAX   (2u)   /* 通道数：ch1/ch2。Switch=总控(作用于全部通道) */
+/* 通道数由配置驱动(1..8)。Switch=总控(作用于全部通道)。 */
+#define HAL_RELAY_CH_MAX   (SOCK_CH_MAX)
 
 /** 初始化全部硬件(继电器/LED/按键/计量)。 */
 void hal_board_init(void);

@@ -141,7 +141,9 @@ static void wifi_init_sta(void)
 #include "onenet.h"
 #include "onenet_token.h"
 #include "usr_onenet_tm_user.h"
-#include "socket_dev.h"
+#include "socket_channel.h"
+#include "socket_meter.h"
+#include "socket_timer.h"
 #include "socket_clock.h"
 #include "socket_param.h"
 
@@ -170,7 +172,9 @@ static void usr_app_task_entry(void *params)
     LN_UNUSED(params);
 
     /* 1. 设备状态/持久化/HAL 初始化(在上电即恢复继电器位置) */
-    socket_dev_init();
+    socket_channel_init();
+    socket_meter_init();
+    socket_timer_init();
 
     /* 2. WiFi 联网 */
     wifi_manager_init();
@@ -202,14 +206,14 @@ static void usr_app_task_entry(void *params)
         now_ms = (uint32_t)OS_GetTicks() * (uint32_t)portTICK_PERIOD_MS;
 
         param_tick(now_ms);             /* 冲刷到期的防抖参数写(继电器等) */
-        socket_dev_ui_tick(now_ms);     /* 按键 + 指示灯(~50ms) */
-        socket_dev_meter_tick(now_ms);  /* 计量/电量/上报(内部按 5s/60s 门控) */
-        socket_dev_timer_tick(now_ms);  /* 倒计时/循环/随机(内部按分钟门控) */
+        socket_channel_ui_tick(now_ms);  /* 按键 + 指示灯(~50ms) */
+        socket_meter_tick(now_ms);       /* 计量/电量/上报(内部按 5s/60s 门控) */
+        socket_timer_tick(now_ms);       /* 倒计时/循环/随机(内部按分钟门控) */
 
         bool mqtt = (onenet_is_connected() != 0);
         if (mqtt != last_mqtt) {
             last_mqtt = mqtt;
-            socket_dev_set_mqtt_connected(mqtt);
+            socket_channel_set_mqtt_connected(mqtt);
         }
 
         OS_MsDelay(SOCK_APP_TICK_MS);

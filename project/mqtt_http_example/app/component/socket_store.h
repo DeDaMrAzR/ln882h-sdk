@@ -32,6 +32,9 @@ extern "C" {
 /** KV 空间已在 main.c 初始化，这里仅占位/可加自检。 */
 void store_init(void);
 
+/** 通道持久化键(ch 为 1 基,1..8)：返回 "sw_ch1".."sw_ch8"；越界返回 NULL。 */
+const char *store_key_ch(uint8_t ch);
+
 /** 存一个 u8。0=成功。 */
 int store_set_u8(const char *key, uint8_t v);
 /** 取一个 u8；不存在或失败时写入 def。返回 0=命中缓存，-1=用默认。 */
