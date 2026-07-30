@@ -40,9 +40,9 @@
 
 #define MATCH_MODE_CHANGE_THLD_TIMES        4
 #define MATCH_MODE_SWOTCH_CHANGETIMES       9
-#define KEY_SCAN_TIMER                      (50)
+#define KEY_SCAN_TIMER                      (20)
 #define KEY_CLICK_TIMEOUT                   (600/KEY_SCAN_TIMER)
-#define KEY_DEBOUNCE_TIMER                  (50/KEY_SCAN_TIMER)
+#define KEY_DEBOUNCE_TIMER                  (60/KEY_SCAN_TIMER)
 #define KEY_5S_LONG_PRESS                   (5000/KEY_SCAN_TIMER)
 
 int g_match_change_thed_times = MATCH_MODE_CHANGE_THLD_TIMES;
@@ -227,6 +227,7 @@ static void ln_scan_key_switch_check(void)
                 }
                 Log_i("sta %d,count %d,hold%d", mcu_drv->switch_sta[i].state, mcu_drv->switch_sta[i].switch_count, mcu_drv->switch_sta[i].hold_tmr_count);
             }
+            mcu_drv->switch_sta[i].debounce = 0;
         }
     }
 }
@@ -288,6 +289,7 @@ static void ln_scan_key_button_check(void)
                     }
                 }
             }
+            btn_sta[i].debounce = 0;
         }
     }
 }
@@ -714,8 +716,9 @@ static void ln_mcu_key_gpio_init(void)
                 gpio_init.pull  = GPIO_PULL_UP;
             gpio_init.pin   = usr_cfg->sw[i].pin;
             hal_gpio_init(usr_cfg->sw[i].port, &gpio_init);
-
-            OS_MsDelay(10);
+        }
+        //OS_MsDelay(200);
+        for(int i=0;i<usr_cfg->switch_num;i++) {
             if(COLINK_KEY_BUTTON == usr_cfg->btn_type) {
                 p_mcu_drv->button_sta[i].active_level = usr_cfg->sw_act_lvl;
                 p_mcu_drv->button_sta[i].state = !p_mcu_drv->button_sta[i].active_level;
@@ -723,8 +726,16 @@ static void ln_mcu_key_gpio_init(void)
 
             //首次上电，翘板不起作用，优先通电反应生效
             if(COLINK_KEY_ROCKER_TOGGLE == usr_cfg->btn_type || COLINK_KEY_ROCKER == usr_cfg->btn_type) {
+                uint8_t high_lvl = 0;
+
+                //采样3次防止抖动
+                for(int j=0;j<3;j++) {
+                    if(hal_gpio_pin_read(usr_cfg->sw[i].port, usr_cfg->sw[i].pin))
+                        high_lvl++;
+                    OS_MsDelay(20);
+                }
                 p_mcu_drv->switch_sta[i].active_level = usr_cfg->sw_act_lvl;
-                p_mcu_drv->switch_sta[i].state = hal_gpio_pin_read(usr_cfg->sw[i].port, usr_cfg->sw[i].pin);//!p_mcu_drv->switch_sta[i].active_level;
+                p_mcu_drv->switch_sta[i].state = high_lvl > 1 ? 1 : 0;
             }
         }
     }
