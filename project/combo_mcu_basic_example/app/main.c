@@ -53,14 +53,14 @@ int main (int argc, char* argv[])
     LN_UNUSED(argv);
    
     ln_get_wakeup_flag(&frozen_flag,&rtc_wakeup_flag,&ext_io_wakeup_flag);
-    
+    hal_misc_reset_all();
     if(frozen_flag == 1){
-        //»ñÈ¡»½ĞÑ±êÖ¾Î»
+        //è·å–å”¤é†’æ ‡å¿—ä½
         //rtc_wakeup_flag
         //ext_io_wakeup_flag
     }else{
         if(ln_pm_is_wakeup_from_fozen()){
-            //´Ófrozen»½ĞÑµÄ£¬±£´æflagÈ»ºó¸´Î»
+            //ä»frozenå”¤é†’çš„ï¼Œä¿å­˜flagç„¶åå¤ä½
             if(hal_rtc_get_it_flag(RTC_BASE,RTC_IT_FLAG_ACTIVE)){
                 rtc_wakeup_flag = 1;
             }
@@ -72,7 +72,7 @@ int main (int argc, char* argv[])
             ln_set_wakeup_flag(1,rtc_wakeup_flag,ext_io_wakeup_flag);
             hal_misc_reset_all();
         }else{
-            //Õı³£ÉÏµç
+            //æ­£å¸¸ä¸Šç”µ
         }
     }
     
