@@ -549,8 +549,6 @@ static uint8_t colink_mdev_get_mode(void)
     wifi_manager_cleanup_scan_results();
     get_colink_wifi_handle()->stop();
 
-    LOG(LOG_LVL_INFO, "test_evt:%d\r\n", test_evt);
-
     return test_evt;
 }
 
@@ -622,10 +620,11 @@ static int colink_mdev_bl0937_check(void)
 
 static int colink_mdev_wait_start(void)
 {
-    //bool result = true;
+    bool result = true;
     float current = 0;
     float voltage = 0;
     float power   = 0;
+    float err_percent   = 0;
 
     LOG(LOG_LVL_INFO, "wait start...\r\n");
     for(int j=0;j< 7;j++) {
@@ -638,12 +637,28 @@ static int colink_mdev_wait_start(void)
         else
             OS_Delay(1);
     }
-
+    LOG(LOG_LVL_INFO, "get mdev value %f %f %f\r\n", current, voltage, power);
     if(current < 0.1 || voltage < 1 || power < 1)
-        return false;
-    else
-        return true;
+        result =  false;
 
+    //偏差大于30%，直接校准失败
+    err_percent = (current > 395.0f ? (current-395.0f): (395.0f-current))/395.0f;
+    if(err_percent > 0.3f) {
+        LOG(LOG_LVL_INFO, "current err_percent %d\r\n", err_percent*100);
+        result = false;
+    }
+    err_percent = (voltage > 220.0f ? (voltage-220.0f): (220.0f-voltage))/220.0f;
+    if(err_percent > 0.3f) {
+        LOG(LOG_LVL_INFO, "voltage err_percent %d\r\n", err_percent*100);
+        result = false;
+    }
+    err_percent = (power > 86.4f ? (power-86.4f): (86.4f-power))/86.4f;
+    if(err_percent > 0.3f) {
+        LOG(LOG_LVL_INFO, "power err_percent %d\r\n", err_percent*100);
+        result = false;
+    }
+
+    return result;
 }
 static int colink_mdev_bl0937_verify(void)
 {
@@ -661,11 +676,11 @@ static int colink_mdev_bl0937_verify(void)
         result = false;
         goto __exit;
     }
-    result = colink_mdev_bl0937_check();
+    /*result = colink_mdev_bl0937_check();
     LOG(LOG_LVL_INFO, "colink_mdev_bl0937_check1=%d\r\n", result);
     if(result) {
         goto __exit;
-    }
+    }*/
 
 #if 1
     for(int i=0;i< 3;i++) {
@@ -679,7 +694,6 @@ static int colink_mdev_bl0937_verify(void)
         }
         result = colink_mdev_bl0937_check();
 
-        LOG(LOG_LVL_INFO, "colink_mdev_bl0937_check2=%d\r\n", result);
         if(result) {
             goto __exit;
         }
@@ -690,6 +704,7 @@ __exit:
     colink_plug_msg_send(COLINK_PLUG_MSG_ONOFF, off, MAX_PLUG_OUTLET_NUM+2);
     OS_MsDelay(500);
 
+    LOG(LOG_LVL_INFO, "colink_mdev_bl0937_check=%d\r\n", result);
     if(result) {
         bl0937_ratio_t ratio;
         bl0937_ratio_get(&ratio);
