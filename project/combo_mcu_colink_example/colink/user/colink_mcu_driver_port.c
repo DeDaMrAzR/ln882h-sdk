@@ -31,6 +31,7 @@
 #include "colink_factory_test.h"
 #include "colink_user_config.h"
 #include "colink_remote_control.h"
+#include "colink_rf433_app.h"
 
 #include "usr_ctrl.h"
 
@@ -145,10 +146,13 @@ static void ln_reset_factory(void)
     ln_kv_del((const char *)DEVICE_COLINK_MENERGY_ALARM);
     ln_kv_del((const char *)DEVICE_COLINK_MCU_CFG);
     ln_kv_del((const char *)DEVICE_COLINK_REMOTE_CTL);
+    ln_kv_del((const char *)DEVICE_COLINK_RF433_LIST);
     ln_kv_del((const char *)DEVICE_COLINK_PLUG_MUTEX);
     ln_kv_del((const char *)DEVICE_COLINK_BACK_LIGHT);
     ln_kv_del((const char *)DEVICE_COLINK_SW_MODE);
-    colink_energy_history_reset();
+    if(COLINK_DEV_TYPE_MPS == get_colink_usr_cfg()->type) {
+        colink_energy_history_reset();
+    }
 
     OS_MsDelay(50);
 
@@ -220,7 +224,10 @@ static void ln_scan_key_switch_check(void)
                             colink_plug_msg_send(COLINK_PLUG_BUTTON_PRESS, &evt, sizeof(usrPlugCtlEvt));*/
                         } else if (2 == mcu_drv->switch_sta[i].switch_count) {
                         } else if (4 == mcu_drv->switch_sta[i].switch_count) {
-                            colink_remote_msg_send(COLINK_REMOTE_MSG_STUDY, &i, sizeof(uint8_t));
+                            if(COLINK_REMOTE_TYPE_RF433 == usr_cfg->remote_ctl_type)
+                                colink_rf433_local_mode_config(i);
+                            else
+                                colink_remote_msg_send(COLINK_REMOTE_MSG_STUDY, &i, sizeof(uint8_t));
                         }
                     mcu_drv->switch_sta[i].switch_count = 0;
                     mcu_drv->switch_sta[i].hold_tmr_count = 0;
@@ -283,7 +290,10 @@ static void ln_scan_key_button_check(void)
                         if(1 == btn_sta[i].click_count) {
                             //do nothing
                         } else if (g_key_mutli_click_count == btn_sta[i].click_count) {
-                            colink_remote_msg_send(COLINK_REMOTE_MSG_STUDY, &i, sizeof(uint8_t));
+                            if(COLINK_REMOTE_TYPE_RF433 == usr_cfg->remote_ctl_type)
+                                colink_rf433_local_mode_config(i);
+                            else
+                                colink_remote_msg_send(COLINK_REMOTE_MSG_STUDY, &i, sizeof(uint8_t));
                         }
                         btn_sta[i].click_count = 0;
                     }
@@ -369,7 +379,10 @@ static void ln_scan_key_tmr_cb(void *arg)
             } else { //多击进入遥控器配对状态,双击配置通道0，依次类推
                 if(key_click_count >= g_key_mutli_click_count) {
                     uint8_t ch = key_click_count-g_key_mutli_click_count;
-                    colink_remote_msg_send(COLINK_REMOTE_MSG_STUDY, &ch, sizeof(ch));
+                    if(COLINK_REMOTE_TYPE_RF433 == usr_cfg->remote_ctl_type)
+                        colink_rf433_local_mode_config(ch);
+                    else
+                        colink_remote_msg_send(COLINK_REMOTE_MSG_STUDY, &ch, sizeof(uint8_t));
                 }
             }
             key_click_count = 0;

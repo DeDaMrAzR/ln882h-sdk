@@ -33,6 +33,7 @@
 #include "colink_mcu_driver_port.h"
 #include "colink_light_control.h"
 #include "colink_remote_control.h"
+#include "colink_rf433_app.h"
 #include "colink_light_timer.h"
 #include "colink_energy.h"
 #include "colink_factory_test.h"
@@ -68,7 +69,18 @@ static void usr_app_task_entry(void *params)
     colink_light_timer_init();
     colink_light_control_init();
     colink_plug_control_init();
-    colink_remote_control_init();
+
+    if(COLINK_REMOTE_TYPE_RF433 == get_colink_usr_cfg()->remote_ctl_type) {
+        // 硬件初始化：freq / pin 取自板级配置宏 ELEC_REMOTE_RF433_*
+        REMOTE_DRV_S remote_cfg = {
+            .freq_min  = get_colink_usr_cfg()->rf433_freq,
+            .gpio_port = get_colink_usr_cfg()->rf433.port,
+            .gpio_pin  = get_colink_usr_cfg()->rf433.pin,
+        };
+        colink_rf433_init(&remote_cfg, false);
+    } else {
+        colink_remote_control_init();
+    }
 
     COLINK_FACTORY_TEST_DRIVER_ADAPTER *fac_drv = get_colink_factory_test_handle();
 

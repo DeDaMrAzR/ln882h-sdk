@@ -24,7 +24,7 @@ typedef enum
 #define DEVICE_CONFIG_START_SEC (0x37C)
 
 
-#define COLINK_FW_VERSION               "1.1.1"
+#define COLINK_FW_VERSION               "1.1.2"
 #define COLINK_HW_VERSION               "1.0.0"
 //#define COLINK_DEVELOP_MODE             (1)
 
@@ -50,12 +50,12 @@ typedef enum
 //#define COLINK_TEST_MODEL               "LN-882-MPS"//Metered power strip
 //#define COLINK_TEST_UIID                (182)
 
-//ps 1 outlet
-//#define COLINK_TEST_PID                 "100281057e"
-//#define COLINK_TEST_APIKEY              "bc73524b-9805-4846-b539-c604df3e55ac"
-//#define COLINK_TEST_CHIPID              "03030d845a875401"
-//#define COLINK_TEST_MODEL               "LN-882-PS"//Metered power strip
-//#define COLINK_TEST_UIID                (138)
+//ps 1 outlet //ota test en, ver < 2.0.9
+#define COLINK_TEST_PID                 "100281057e"
+#define COLINK_TEST_APIKEY              "bc73524b-9805-4846-b539-c604df3e55ac"
+#define COLINK_TEST_CHIPID              "03030d845a875401"
+#define COLINK_TEST_MODEL               "LN-882-PS"//Metered power strip
+#define COLINK_TEST_UIID                (138)
 
 //ps 3 outlet
 //#define COLINK_TEST_PID                 "1002810588"
@@ -119,6 +119,7 @@ typedef enum
 #define DEVICE_COLINK_MENERGY_ALARM     ("kv_device_colink_energy_alarm")
 #define DEVICE_COLINK_BL_RATIO          ("kv_device_colink_bl_ratio")
 #define DEVICE_COLINK_REMOTE_CTL        ("kv_device_colink_remote_control")
+#define DEVICE_COLINK_RF433_LIST        ("kv_device_colink_rf433_list")
 #define DEVICE_COLINK_PLUG_MUTEX        ("kv_device_colink_plug_mutex")
 #define DEVICE_COLINK_BACK_LIGHT        ("kv_device_colink_back_light")
 #define DEVICE_COLINK_SW_MODE           ("kv_device_colink_sw_mode")

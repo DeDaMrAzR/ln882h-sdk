@@ -245,6 +245,22 @@ int conlin_usr_cfg_parse(char *data)
                 }
             }
         }
+        item = cJSON_GetObjectItem(json_root, "remote_type");
+        if(item) {
+            g_colink_usr_cfg.remote_ctl_type = item->valueint;
+            if(COLINK_REMOTE_TYPE_RF433 == g_colink_usr_cfg.remote_ctl_type) {
+                item = cJSON_GetObjectItem(json_root, "rf433");
+                if(!item || str_to_iocfg(item->valuestring, &g_colink_usr_cfg.rf433)) {
+                    g_colink_usr_cfg.remote_ctl_type = 0;
+                } else {
+                    item = cJSON_GetObjectItem(json_root, "rf433_freq");
+                    if(item)
+                        g_colink_usr_cfg.rf433_freq = item->valueint;
+                }
+            }
+            LOG(LOG_LVL_INFO, "remote type %d, rf433_freq %d\r\n" , g_colink_usr_cfg.remote_ctl_type, g_colink_usr_cfg.rf433_freq);
+        }
+
         if(backlight && !str_to_iocfg(backlight->valuestring, &g_colink_usr_cfg.backlight))
             g_colink_usr_cfg.backlight_en = 1;
 

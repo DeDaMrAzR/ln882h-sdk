@@ -77,6 +77,11 @@ enum {
     COLINK_LED_MODE_ON
 };
 
+enum {
+    COLINK_REMOTE_TYPE_BLE = 0,
+    COLINK_REMOTE_TYPE_RF433,
+};
+
 typedef struct {
     uint32_t    port;
     gpio_pin_t  pin;
@@ -102,7 +107,10 @@ typedef struct colink_usr_config_t {
 
     uint8_t relay_num;
     uint8_t relay_act_lvl;
+    uint8_t remote_ctl_type;
+    uint16_t rf433_freq;
 
+    gpio_config_t rf433;
     gpio_config_t key;
     gpio_config_t led;
     gpio_config_t backlight;
