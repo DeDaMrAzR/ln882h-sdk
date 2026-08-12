@@ -39,6 +39,10 @@ if(NOT DEFINED VENDOR_SDK_ADAPTED)
         #set(USER_PROJECT  mcu_peripheral_driver_test)
         # set(USER_PROJECT  smartconfig_demo)
         # set(USER_PROJECT  mic_fft_example)
+        # --- LiteOS-M projects (parallel to the FreeRTOS projects above) ---
+        # set(USER_PROJECT  liteos_m_demo)
+        # set(USER_PROJECT  liteos_m_wifi)
+        # set(USER_PROJECT  liteos_m_combo)
         message(STATUS "<SET> USER_PROJECT = ${USER_PROJECT}")
     else()
         message(STATUS "<GET> USER_PROJECT= ${USER_PROJECT}")
@@ -131,6 +135,25 @@ endif()
 #############################    user project    ###############################
 ################################################################################
 add_subdirectory(${LN_SDK_ROOT}/project/${USER_PROJECT})
+
+# When a LiteOS-M project is selected, expose the LiteOS kernel/adapter headers
+# globally so every component subdir (lwip, dhcpd, ln_at, ...) that includes
+# osal.h can resolve the LOS headers the LiteOS_M_Adapter pulls in.
+# (LITEOS_M_ROOT is set in cache by the project's ProjModuleCollect.cmake /
+#  CMakeLists.txt and points at the in-tree kernel source components/kernel/LiteOS_M.)
+if(DEFINED LITEOS_M_ROOT)
+    include_directories(
+        ${LITEOS_M_ROOT}/kernel/include
+        ${LITEOS_M_ROOT}/arch/include
+        ${LITEOS_M_ROOT}/arch/arm/include
+        ${LITEOS_M_ROOT}/arch/arm/cortex-m4/gcc
+        ${LITEOS_M_ROOT}/arch/arm/common
+        ${LITEOS_M_ROOT}/utils
+        ${LITEOS_M_ROOT}/kal
+        ${COMP_KERNEL_DIR}/LiteOS_M_Adapter
+    )
+endif()
+
 add_subdirectory(components)
 if(COMP_DSP_SUPPORT)
     add_subdirectory(mcu)
