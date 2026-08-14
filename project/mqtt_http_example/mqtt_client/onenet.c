@@ -592,13 +592,13 @@ int onenet_start(const onenet_devinfo_t *info)
 
     /* 填充并启动 mqtt_client(端口 8883 -> mbedTLS)。 */
     memset(&s_cfg, 0, sizeof(s_cfg));
-    s_cfg.hostname             = "mqttstls.heclouds.com";
+    s_cfg.hostname             = "18UjOqwFl6.mqttstls.acc.cmcconenet.cn";
     s_cfg.port                 = 8883;
     s_cfg.keepalive            = 120;
     s_cfg.client_id            = info->device_name;
     s_cfg.username             = info->product_id;
     s_cfg.password             = s_token;
-    s_cfg.server_root_ca_pem   = s_onenet_ca;
+    s_cfg.server_root_ca_pem   = NULL;//s_onenet_ca;
     s_cfg.client_cert_pem      = NULL;
     s_cfg.client_key_pem       = NULL;
     s_cfg.last_will_topic_name = NULL;

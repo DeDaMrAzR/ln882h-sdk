@@ -60,6 +60,7 @@ typedef struct
 static OS_Thread_t ble_g_usr_app_thread;
 static OS_Queue_t ble_usr_queue;
 static OS_Timer_t ble_usr_timer;
+static OS_Semaphore_t  ble_trans_sem;
 
 #define DATA_TRANS_2ND_SVR_UUID   {0xe1, 0xff}
 #define DATA_TRANS_2ND_RX_UUID    {0xe2, 0xff}
@@ -153,7 +154,8 @@ void usr_ble_send(const uint8_t *data, uint16_t len)
         ln_trans_svr_send_t svc_send_cmd;
         for (int i = 0; i < DATA_TRANS_SVR_MAX; i++) {
             if (g_user_svc_desc_tab[i].ccc &&
-                LN_ATT_INVALID_HANDLE != g_user_svc_desc_tab[i].desc.start_handle) {
+                    LN_ATT_INVALID_HANDLE != g_user_svc_desc_tab[i].desc.start_handle) {
+                OS_SemaphoreWait(&ble_trans_sem, OS_WAIT_FOREVER);
                 svc_send_cmd.conn_idx = 0;
                 svc_send_cmd.data     = (uint8_t *)data;
                 svc_send_cmd.len      = len;
@@ -250,6 +252,15 @@ static void ln_ble_disconnect_cb(void *arg)
             g_user_svc_desc_tab[i].ccc = 0;
 #endif
     }
+}
+
+static void ln_ble_op_ack_cb(void *arg)
+{
+    ble_evt_gatt_op_rsp_t *op_rsp = (ble_evt_gatt_op_rsp_t *)arg;
+    LOG(LOG_LVL_TRACE, "ln_ble_op_ack_cb conidx=%d\r\n", op_rsp->conidx);
+
+    if(GATT_OP_TYPE_UNKONWN != op_rsp)
+        OS_SemaphoreRelease(&ble_trans_sem);
 }
 
 static void ln_ble_scan_report_cb(void *arg)
@@ -361,6 +372,7 @@ static void ln_ble_app_init(void)
 
     ln_ble_evt_mgr_reg_evt(BLE_EVT_ID_CONNECTED,    ln_ble_connect_cb);
     ln_ble_evt_mgr_reg_evt(BLE_EVT_ID_DISCONNECTED, ln_ble_disconnect_cb);
+    ln_ble_evt_mgr_reg_evt(BLE_EVT_ID_GATT_OPR_ACK, ln_ble_op_ack_cb);
 
     if(role & BLE_ROLE_PERIPHERAL)
     {
@@ -408,6 +420,10 @@ void ble_app_task_entry(void *params)
 
     usr_queue_creat();
     ln_ble_app_init();
+
+    if (0 != OS_SemaphoreCreate(&ble_trans_sem, 5, 5)) {
+        LOG(LOG_LVL_ERROR, "ble_trans_sem create err\r\n");
+    }
 
     while(1)
     {

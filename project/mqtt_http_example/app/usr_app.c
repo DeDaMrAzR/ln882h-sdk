@@ -22,7 +22,7 @@
 #include "usr_ble_app.h"
 
 static OS_Thread_t g_usr_app_thread;
-#define USR_APP_TASK_STACK_SIZE   6*256 //Byte
+#define USR_APP_TASK_STACK_SIZE   8*256 //Byte
 #define WIFI_TEMP_CALIBRATE             1//1
 
 
@@ -40,8 +40,8 @@ static uint8_t mac_addr[6]   = {0x00, 0x50, 0xC2, 0x5E, 0xAA, 0xDA};
 static uint8_t psk_value[40] = {0x0};
 
 wifi_sta_connect_t connect = {
-    .ssid    = "T",
-    .pwd     = "12345678",
+    .ssid    = "yl123",
+    .pwd     = "ln123456",
     .bssid   = NULL,
     .psk_value = NULL,
 };
@@ -149,13 +149,13 @@ static void wifi_init_sta(void)
 
 /* ===== OneNET 设备凭据(请填入真实值后烧录) ===== */
 #ifndef ONENET_PRODUCT_ID
-#define ONENET_PRODUCT_ID   ""
+#define ONENET_PRODUCT_ID   "18UjOqwFl6"
 #endif
 #ifndef ONENET_DEVICE_NAME
-#define ONENET_DEVICE_NAME  ""
+#define ONENET_DEVICE_NAME  "SmartPlug001"
 #endif
 #ifndef ONENET_ACCESS_KEY
-#define ONENET_ACCESS_KEY   ""   /* 产品/设备 AccessKey(Base64 字符串) */
+#define ONENET_ACCESS_KEY   "/aujU92hBY21AUFhR98HI5VnC6HPOTUjsXc/t7cFp0c="   /* 产品/设备 AccessKey(Base64 字符串) */
 #endif
 #ifndef ONENET_EXPIRE_TIME
 #define ONENET_EXPIRE_TIME  1924833600u  /* 2030-12 左右，与 SDK 示例一致 */

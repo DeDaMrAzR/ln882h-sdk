@@ -22,8 +22,21 @@ typedef enum
     BLE_EVT_ID_GATT_NOTIFY         = 8, /**<  gatt notify from server */
     BLE_EVT_ID_GATT_INDICATE       = 9, /**<  gatt indication from server */
 
+    BLE_EVT_ID_GATT_OPR_ACK,
+
     BLE_EVT_ID_MAX,
 } ble_event_id_t;
+
+typedef enum 
+{
+    GATT_OP_TYPE_UNKONWN,
+    GATT_OP_TYPE_WR,
+    GATT_OP_TYPE_WR_CMD,
+
+    GATT_OP_TYPE_NTF,
+    GATT_OP_TYPE_IND,
+    GATT_OP_TYPE_READ,
+} gatt_op_ack_type_t;
 
 typedef struct
 {
@@ -107,6 +120,13 @@ typedef struct
     uint16_t length;          /* Data length */
     uint8_t  value[0];
 } ble_evt_gatt_indicate_t;
+
+typedef struct
+{
+    uint8_t  conidx;          /* Connection index */
+    uint8_t  operate;         /* see gatt_op_ack_type_t */
+    uint8_t  status;          /* 0, success; other,err */
+} ble_evt_gatt_op_rsp_t;
 
 typedef void (*ble_event_cb_t)(void * arg);
 

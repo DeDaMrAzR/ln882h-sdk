@@ -172,6 +172,24 @@ static int ln_gatt_cmp_evt_handler(ke_msg_id_t const msgid,
     uint8_t conidx = KE_IDX_GET(src_id);
     LOG(LOG_LVL_TRACE,"ln_gatt_cmp_evt_handler conidx:0x%x, status:0x%x,operaton:0x%x\r\n",conidx,param->status,param->operation);
 
+    ble_evt_gatt_op_rsp_t *p_evt_gatt_svr_disc = blib_malloc(sizeof(ble_evt_gatt_op_rsp_t));
+    if(p_evt_gatt_svr_disc != NULL)
+    {
+        uint8_t evt_type = GATT_OP_TYPE_UNKONWN;
+        p_evt_gatt_svr_disc->conidx = conidx;
+        p_evt_gatt_svr_disc->status = param->status;
+
+        switch(param->operation) {
+            case GATTC_INDICATE: evt_type = GATT_OP_TYPE_IND; break;
+            case GATTC_NOTIFY: evt_type = GATT_OP_TYPE_NTF; break;
+            case GATTC_WRITE_NO_RESPONSE: evt_type = GATT_OP_TYPE_WR_CMD; break;
+            case GATTC_EXEC_WRITE: evt_type = GATT_OP_TYPE_WR; break;
+        }
+        p_evt_gatt_svr_disc->operate = evt_type;
+        ln_ble_evt_mgr_process(BLE_EVT_ID_GATT_OPR_ACK, p_evt_gatt_svr_disc);
+        blib_free(p_evt_gatt_svr_disc);
+    }
+
     if(GATTC_INDICATE == param->operation)
     {
         //LOG(LOG_LVL_TRACE,"ln gatt indicate\r\n");
