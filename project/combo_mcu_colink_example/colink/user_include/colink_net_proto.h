@@ -317,6 +317,10 @@ typedef struct {
     sled_status_t sled_online;   // 网络指示灯（枚举类型）
 } device_status_t;
 
+/* ========== 全局变量（定义于 colink_net_proto.c） ========== */
+extern device_capabilities_t g_dev_cap;   // 设备能力集
+extern device_status_t g_device_sta;      // 设备当前状态
+
 /* ========== API函数声明 ========== */
 
 /**

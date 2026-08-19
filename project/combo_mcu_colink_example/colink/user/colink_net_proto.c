@@ -408,11 +408,23 @@ int json_parse_command(const char *json_str, device_status_t *status) {
     if (item && cJSON_IsNumber(item)) {
         status->light.l_countdown_time = (uint32_t)item->valuedouble;
     }
-    
+
+    /* 解析灯倒计时时长选择（分钟） */
+    item = cJSON_GetObjectItem(root, "lCountdownSelect");
+    if (item && cJSON_IsNumber(item)) {
+        status->light.l_countdown_select = (uint16_t)item->valuedouble;
+    }
+
     /* 解析风扇倒计时时间戳（uint32_t类型） */
     item = cJSON_GetObjectItem(root, "fCountdownTime");
     if (item && cJSON_IsNumber(item)) {
         status->fan.f_countdown_time = (uint32_t)item->valuedouble;
+    }
+
+    /* 解析风扇倒计时时长选择（分钟） */
+    item = cJSON_GetObjectItem(root, "fCountdownSelect");
+    if (item && cJSON_IsNumber(item)) {
+        status->fan.f_countdown_select = (uint16_t)item->valuedouble;
     }
     
     /* 解析其他功能 */
@@ -1005,7 +1017,8 @@ uint32_t json_compare_status(const device_status_t *old_sta, const device_status
     }
     if (old_sta->light.l_countdown_enable != new_sta->light.l_countdown_enable)
         changes |= COLINK_CHG_LIGHT_COUNTDOWN_EN;
-    if (old_sta->light.l_countdown_time != new_sta->light.l_countdown_time)
+    if (old_sta->light.l_countdown_time != new_sta->light.l_countdown_time ||
+        old_sta->light.l_countdown_select != new_sta->light.l_countdown_select)
         changes |= COLINK_CHG_LIGHT_COUNTDOWN;
 
     /* 风扇 */
@@ -1021,7 +1034,8 @@ uint32_t json_compare_status(const device_status_t *old_sta, const device_status
         changes |= COLINK_CHG_FAN_SW | COLINK_CHG_FAN_DIR;
     if (old_sta->fan.f_countdown_enable != new_sta->fan.f_countdown_enable)
         changes |= COLINK_CHG_FAN_COUNTDOWN_EN;
-    if (old_sta->fan.f_countdown_time != new_sta->fan.f_countdown_time)
+    if (old_sta->fan.f_countdown_time != new_sta->fan.f_countdown_time ||
+        old_sta->fan.f_countdown_select != new_sta->fan.f_countdown_select)
         changes |= COLINK_CHG_FAN_COUNTDOWN;
 
     /* 上电反应 */
@@ -1161,11 +1175,11 @@ int json_build_changed_attrs(uint32_t changes, const device_status_t *status,
         attrs[count].param[0] = status->light.l_countdown_enable ? 1 : 0;
         count++;
     }
-    /* 灯倒计时（秒，uint32 大端） */
+    /* 灯倒计时（uint32 大端，单位: 分钟，串口协议0x9E） */
     if (changes & COLINK_CHG_LIGHT_COUNTDOWN) {
         attrs[count].attr_id = ATTR_LIGHT_COUNTDOWN;
         attrs[count].param_len = 4;
-        uint32_to_big_endian(status->light.l_countdown_time, attrs[count].param);
+        uint32_to_big_endian(status->light.l_countdown_select, attrs[count].param);
         count++;
     }
     /* 风扇开关 */
@@ -1210,11 +1224,11 @@ int json_build_changed_attrs(uint32_t changes, const device_status_t *status,
         attrs[count].param[0] = status->fan.f_countdown_enable ? 1 : 0;
         count++;
     }
-    /* 风扇倒计时（秒，uint32 大端） */
+    /* 风扇倒计时（uint32 大端，单位: 分钟，串口协议0xA0） */
     if (changes & COLINK_CHG_FAN_COUNTDOWN) {
         attrs[count].attr_id = ATTR_FAN_COUNTDOWN;
         attrs[count].param_len = 4;
-        uint32_to_big_endian(status->fan.f_countdown_time, attrs[count].param);
+        uint32_to_big_endian(status->fan.f_countdown_select, attrs[count].param);
         count++;
     }
     /* 风扇上电反应 + 自定义配置 */
@@ -1871,12 +1885,14 @@ int serial_attrs_map_to_dev_status(const serial_attribute_t *attrs, uint8_t attr
                 if (a->param_len >= 1) status->light.l_countdown_enable = (a->param[0] != 0);
                 break;
             case ATTR_LIGHT_COUNTDOWN:
-                // 串口协议单位: 分钟, JSON层单位: 秒, 需要转换
+                // 串口协议单位: 分钟, JSON层: time=秒, select=分钟
                 if (a->param_len >= 4) {
-                    status->light.l_countdown_time = (((uint32_t)a->param[0] << 24) |
-                                                       ((uint32_t)a->param[1] << 16) |
-                                                       ((uint32_t)a->param[2] << 8)  |
-                                                        (uint32_t)a->param[3]) * 60;
+                    uint32_t cd_min = (((uint32_t)a->param[0] << 24) |
+                                       ((uint32_t)a->param[1] << 16) |
+                                       ((uint32_t)a->param[2] << 8)  |
+                                        (uint32_t)a->param[3]);
+                    status->light.l_countdown_time = cd_min * 60;
+                    status->light.l_countdown_select = (uint16_t)cd_min;
                 }
                 break;
 
@@ -1900,12 +1916,14 @@ int serial_attrs_map_to_dev_status(const serial_attribute_t *attrs, uint8_t attr
                 if (a->param_len >= 1) status->fan.f_countdown_enable = (a->param[0] != 0);
                 break;
             case ATTR_FAN_COUNTDOWN:
-                // 串口协议单位: 分钟, JSON层单位: 秒, 需要转换
+                // 串口协议单位: 分钟, JSON层: time=秒, select=分钟
                 if (a->param_len >= 4) {
-                    status->fan.f_countdown_time = (((uint32_t)a->param[0] << 24) |
-                                                     ((uint32_t)a->param[1] << 16) |
-                                                     ((uint32_t)a->param[2] << 8)  |
-                                                      (uint32_t)a->param[3]) * 60;
+                    uint32_t cd_min = (((uint32_t)a->param[0] << 24) |
+                                       ((uint32_t)a->param[1] << 16) |
+                                       ((uint32_t)a->param[2] << 8)  |
+                                        (uint32_t)a->param[3]);
+                    status->fan.f_countdown_time = cd_min * 60;
+                    status->fan.f_countdown_select = (uint16_t)cd_min;
                 }
                 break;
 
@@ -2243,8 +2261,10 @@ int json_generate_changed_status(uint32_t changes, const device_status_t *status
     if (changes & COLINK_CHG_LIGHT_COUNTDOWN_EN)
         cJSON_AddBoolToObject(root, "lCountdownEnable", status->light.l_countdown_enable);
 
-    if (changes & COLINK_CHG_LIGHT_COUNTDOWN)
+    if (changes & COLINK_CHG_LIGHT_COUNTDOWN) {
         cJSON_AddNumberToObject(root, "lCountdownTime", status->light.l_countdown_time);
+        cJSON_AddNumberToObject(root, "lCountdownSelect", status->light.l_countdown_select);
+    }
 
     /* 风扇 */
     if (changes & COLINK_CHG_FAN_SW)
@@ -2269,8 +2289,10 @@ int json_generate_changed_status(uint32_t changes, const device_status_t *status
     if (changes & COLINK_CHG_FAN_COUNTDOWN_EN)
         cJSON_AddBoolToObject(root, "fCountdownEnable", status->fan.f_countdown_enable);
 
-    if (changes & COLINK_CHG_FAN_COUNTDOWN)
+    if (changes & COLINK_CHG_FAN_COUNTDOWN) {
         cJSON_AddNumberToObject(root, "fCountdownTime", status->fan.f_countdown_time);
+        cJSON_AddNumberToObject(root, "fCountdownSelect", status->fan.f_countdown_select);
+    }
 
     /* 上电反应（需用 startup_to_index 转换 bitmask 值到索引） */
     if (changes & COLINK_CHG_FAN_STARTUP) {

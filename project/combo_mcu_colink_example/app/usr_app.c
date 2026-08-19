@@ -38,6 +38,7 @@
 
 #include "colink_uart_driver.h"
 #include "colink_net_proto.h"
+#include "colink_remote_control.h"
 
 static OS_Thread_t g_usr_app_thread;
 #define USR_APP_TASK_STACK_SIZE   8*256 //Byte
@@ -86,6 +87,9 @@ static void usr_app_task_entry(void *params)
 
     /* 初始化串口驱动 (UART1, 9600, 先释放 AT 模块占用，与 colink_uart_proto 绑定) */
     colink_uart_driver_init(NULL);
+
+    /* 初始化BLE遥控器控制 (依赖串口驱动下发MCU、依赖默认能力集) */
+    colink_remote_control_init();
 
     get_colink_handle()->start();
 

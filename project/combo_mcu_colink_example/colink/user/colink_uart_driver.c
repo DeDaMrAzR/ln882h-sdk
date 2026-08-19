@@ -507,8 +507,8 @@ void colink_uart_handle_frame(serial_frame_t *frame)
 /**
  * @brief 发送 SET_REQ 帧（带属性列表）
  *
- * 当 type > ATTR_LIGHT_TOTAL_SW 时，说明下发的是灯/风扇控制类属性，
- * 需在协议帧中附带 ATTR_DATA_SOURCE 以告知 MCU 数据来源。
+ * 当数据源非长连接（遥控器/局域网/BLE）时，在协议帧中附带
+ * ATTR_DATA_SOURCE 以告知 MCU 数据来源（长连接源保持原帧格式不带该属性）。
  */
 int colink_uart_send_set_attrs(const serial_attribute_t *attrs, uint8_t attr_count, uint8_t type)
 {
@@ -521,8 +521,8 @@ int colink_uart_send_set_attrs(const serial_attribute_t *attrs, uint8_t attr_cou
     uint8_t send_count = attr_count;
     serial_attribute_t ext_attrs[SERIAL_MAX_ATTRIBUTES + 1];  /* +1 为 DATA_SOURCE 预留 */
 
-    if (type > ATTR_LIGHT_TOTAL_SW) {
-        /* 灯/风扇控制类属性，需附带数据源 */
+    if (type != COLINK_CMD_SRC_NET_UPD) {
+        /* 非长连接数据源（遥控器/局域网/BLE），需附带数据源 */
         if (attr_count < SERIAL_MAX_ATTRIBUTES) {
             memcpy(ext_attrs, attrs, attr_count * sizeof(serial_attribute_t));
             ext_attrs[attr_count].attr_id   = ATTR_DATA_SOURCE;
