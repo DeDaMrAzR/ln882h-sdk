@@ -1012,13 +1012,13 @@ uint32_t json_compare_status(const device_status_t *old_sta, const device_status
     if (old_sta->fan.f_switch != new_sta->fan.f_switch)
         changes |= COLINK_CHG_FAN_SW;
     if (old_sta->fan.f_mode != new_sta->fan.f_mode)
-        changes |= COLINK_CHG_FAN_MODE;
+        changes |= COLINK_CHG_FAN_SW | COLINK_CHG_FAN_MODE;
     if (old_sta->fan.f_speed != new_sta->fan.f_speed)
-        changes |= COLINK_CHG_FAN_SPEED;
+        changes |= COLINK_CHG_FAN_SW | COLINK_CHG_FAN_MODE | COLINK_CHG_FAN_SPEED;
     if (old_sta->fan.f_rock != new_sta->fan.f_rock)
-        changes |= COLINK_CHG_FAN_ROCK;
+        changes |= COLINK_CHG_FAN_SW | COLINK_CHG_FAN_ROCK;
     if (old_sta->fan.f_direction != new_sta->fan.f_direction)
-        changes |= COLINK_CHG_FAN_DIR;
+        changes |= COLINK_CHG_FAN_SW | COLINK_CHG_FAN_DIR;
     if (old_sta->fan.f_countdown_enable != new_sta->fan.f_countdown_enable)
         changes |= COLINK_CHG_FAN_COUNTDOWN_EN;
     if (old_sta->fan.f_countdown_time != new_sta->fan.f_countdown_time)

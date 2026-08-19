@@ -69,7 +69,7 @@ int serial_build_frame(serial_frame_t *frame) {
     if (frame == NULL) {
         return -1;
     }
-    
+
     // 计算帧长度（包含长度字节本身）
     uint8_t len = 1;  // 长度字节本身
     len += 1 + 1;     // opcode + tseq
@@ -77,38 +77,38 @@ int serial_build_frame(serial_frame_t *frame) {
         len += 1 + frame->attrs[i].param_len;  // attr_id + param
     }
     len += 1;  // checksum
-    
+
     frame->length = len;
-    
+
     // 构建帧数据
     uint8_t *p = frame->frame_data;
-    
+
     // 帧头（大端）
     uint16_to_big_endian(frame->header, p);
     p += 2;
-    
+
     // 长度
     *p++ = frame->length;
-    
+
     // Opcode
     *p++ = frame->opcode;
-    
+
     // TSEQ
     *p++ = frame->tseq;
-    
+
     // 属性
     for (uint8_t i = 0; i < frame->attr_count; i++) {
         *p++ = frame->attrs[i].attr_id;
         memcpy(p, frame->attrs[i].param, frame->attrs[i].param_len);
         p += frame->attrs[i].param_len;
     }
-    
+
     // 计算校验和
-    frame->checksum = serial_calc_checksum(&frame->length, len - 1);
+    frame->checksum = serial_calc_checksum(&frame->frame_data[2], len - 1);
     *p++ = frame->checksum;
-    
-    frame->frame_len = p - frame->frame_data;
-    
+
+    frame->frame_len = frame->length + 2;
+
     return 0;
 }
 
@@ -376,7 +376,7 @@ void serial_print_frame(const serial_frame_t *frame) {
         Log_i("  Attr[%d]: ID=0x%02X, Len=%d, Data=", 
                i, frame->attrs[i].attr_id, frame->attrs[i].param_len);
         for (uint8_t j = 0; j < frame->attrs[i].param_len; j++) {
-            Log_i("%02X ", frame->attrs[i].param[j]);
+            LOG(LOG_LVL_INFO, "%02X ", frame->attrs[i].param[j]);
         }
         Log_i("\n");
     }

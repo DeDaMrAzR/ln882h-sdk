@@ -28,6 +28,7 @@
 #include "usr_ctrl.h"
 #include "colink_mcu_driver_port.h"
 #include "ln_kv_api.h"
+#include "colink_remote_control.h"
 
 
 #if (BLE_DATA_TRANS_CLIENT)
@@ -413,11 +414,13 @@ static void ln_ble_connect_cb(void *arg)
     ble_evt_connected_t * evt_conn = (ble_evt_connected_t *)arg;
     uint8_t ble_role = ln_ble_conn_get_role(evt_conn->conn_idx);
 
-    LOG(LOG_LVL_TRACE, "ln_ble_connect conn_id=%d\r\n", evt_conn->conn_idx);
+    LOG(LOG_LVL_INFO, "ln_ble_connect conn_id=%d\r\n", evt_conn->conn_idx);
 
     ble_evt_connected_t *data = blib_malloc(sizeof(ble_evt_connected_t));
     memcpy(data, evt_conn, sizeof(ble_evt_connected_t));
     usr_queue_msg_send(BLE_MSG_CONN_IND, sizeof(ble_evt_connected_t), data);
+    //ln_ble_scan_stop();
+    __scan_enable(0, 0, 0);
 
     if(ble_role & BLE_ROLE_CENTRAL) {
 #if (BLE_DATA_TRANS_CLIENT)
@@ -441,6 +444,9 @@ static void ln_ble_disconnect_cb(void *arg)
         int macth_state = 0;
         ln_kv_set((const char *)DEVICE_MATCH_STATE, (void *)(&macth_state), sizeof(macth_state));
         get_colink_mcu_handle()->reset();
+    } else {
+        __scan_enable(1, SCAN_INTERVAL_FAST, SCAN_WINDOW_FAST);
+        //ln_ble_scan_restart(SCAN_INTERVAL_FAST, SCAN_WINDOW_FAST);
     }
 
     get_colink_ble_handle()->stop();
@@ -473,22 +479,29 @@ static void ln_ble_scan_report_cb(void *arg)
 {
     ble_evt_scan_report_t *p_scan_rpt = (ble_evt_scan_report_t *)arg;
     adv_data_item_t *name_item = NULL;
-
+#if 0
     LOG(LOG_LVL_TRACE, "\r\n--------------adv_report-------------\r\n");
     LOG(LOG_LVL_TRACE, "rssi=%d, tx_pwr=%d\r\n", p_scan_rpt->rssi, p_scan_rpt->tx_pwr);
     LOG(LOG_LVL_TRACE, "addr_type=%d, addr=0x%02x:0x%02x:0x%02x:0x%02x:0x%02x:0x%02x\r\n",
             p_scan_rpt->trans_addr_type, p_scan_rpt->trans_addr[0], p_scan_rpt->trans_addr[1],
             p_scan_rpt->trans_addr[2], p_scan_rpt->trans_addr[3], p_scan_rpt->trans_addr[4], p_scan_rpt->trans_addr[5]);
-    name_item = ln_ble_scan_data_find_item_by_type(GAP_AD_TYPE_COMPLETE_NAME, p_scan_rpt->data, p_scan_rpt->length);
+#endif
+    /*name_item = ln_ble_scan_data_find_item_by_type(GAP_AD_TYPE_COMPLETE_NAME, p_scan_rpt->data, p_scan_rpt->length);
     if(name_item)
     {
         char name[40];
         memcpy(name, name_item->data, name_item->len-1);
         name[name_item->len-1] = '\0';
         LOG(LOG_LVL_TRACE, "device name:%s\r\n", name);
-    }
+    }*/
     //hexdump(LOG_LVL_INFO, "adv data: ", (void *)p_scan_rpt->data, p_scan_rpt->length);
-    LOG(LOG_LVL_TRACE, "\r\n\r\n");
+    //LOG(LOG_LVL_TRACE, "\r\n\r\n");
+    //限制最大堆积待处理广播数据的数量
+    if(colink_remote_get_info()->scam_data_count < COLINK_REMOTE_SCAN_DATA_QUE) {
+        colink_remote_get_info()->scam_data_count++;
+        //LOG(LOG_LVL_INFO, "scan count %d\r\n\r\n", colink_remote_get_info()->scam_data_count);
+        colink_remote_msg_send(COLINK_REMOTE_MSG_SCAN_RPT, p_scan_rpt->data, p_scan_rpt->length);
+    }
 }
 
 #if (BLE_DATA_TRANS_SERVER)
@@ -657,6 +670,18 @@ static void ln_ble_app_init(void)
 #endif
         /*start advertising*/
         //ln_ble_adv_start();
+    }
+
+    if((role & BLE_ROLE_CENTRAL))
+    {
+        ln_ble_evt_mgr_reg_evt(BLE_EVT_ID_SCAN_REPORT, ln_ble_scan_report_cb);
+
+        /*scan activity init*/
+        ln_ble_scan_actv_creat();
+        /*start scan*/
+        ln_ble_scan_start(&le_scan_mgr_info_get()->scan_param);
+        /*connect activity init*/
+        //ln_ble_init_actv_creat();
     }
 }
 

@@ -17,6 +17,7 @@ SI/
 *.d
 *.o
 
+/skill
 
 Objects/
 Listings/
