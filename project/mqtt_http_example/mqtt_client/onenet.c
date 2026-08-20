@@ -509,6 +509,8 @@ static void onenet_incoming_cb(char *topic, uint16_t topic_len,
     memcpy(tbuf, topic, n);
     tbuf[n] = '\0';
 
+    LOG(LOG_LVL_INFO, "[onenet] mqtt rcv topic %s\r\n", topic);
+    LOG(LOG_LVL_INFO, "[onenet] mqtt rcv data %s\r\n", msg);
     if (msg_len == 0) {
         return;
     }

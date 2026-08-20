@@ -8,6 +8,7 @@
 #include "socket_channel.h"
 #include "socket_meter.h"
 #include "socket_timer.h"
+#include "socket_net_cfg.h"
 
 #include "osal/osal.h"
 #include "utils/debug/log.h"
@@ -18,6 +19,8 @@
 #define BLE_FRAME_BUF_MAX   64u
 
 static bool s_handshake_done = false;
+static uint8_t s_shake_xx = 0u;   /* 握手随机挑战(设备生成) */
+static uint8_t s_shake_yy = 0u;
 
 /* 组 0xA1(上行)帧并通过 TX Notify 发出。CRC 覆盖 帧头~Payload。 */
 static void ble_send_frame(uint8_t cmd, const uint8_t *payload, uint8_t payload_len)
@@ -55,6 +58,11 @@ static void to_hex(char *out, size_t out_cap, const uint8_t *bin, uint8_t n)
         out[i * 2u + 1] = hexdigit[bin[i] & 0x0Fu];
     }
     out[i * 2u] = '\0';
+}
+
+void socket_proto_send_response(uint8_t cmd, const uint8_t *payload, uint8_t len)
+{
+    ble_send_frame(cmd, payload, len);
 }
 
 /*===========================================================================*/
@@ -184,6 +192,19 @@ static void socket_proto_dispatch(uint8_t cmd, const uint8_t *payload, uint8_t p
     case CMD_NOTIFY_ENERGY:
     case CMD_NOTIFY_FAULT:
         break;
+    /* ---- 配网/状态查询类：转 socket_net_cfg(响应帧由其组发) ---- */
+    case NETCFG_CMD_GET_DEVICE_IP:            /* 0x09 */
+    case NETCFG_CMD_GET_WIFI_RSSI:            /* 0x0A(未握手亦放行，见 on_ble_rx 门禁) */
+    case NETCFG_CMD_SET_BIND_STATE:           /* 0x0D */
+    case NETCFG_CMD_RESET_DEVICE:             /* 0x0E */
+    case NETCFG_CMD_UPDATE_AP_LIST:           /* 0x10 */
+    case NETCFG_CMD_SET_WIFI_SSID:            /* 0x11 */
+    case NETCFG_CMD_SET_WIFI_PASSWORD:        /* 0x12 */
+    case NETCFG_CMD_GET_PROVISION_STATE:      /* 0x13 */
+    case NETCFG_CMD_GET_WIFI_CONNECT_STATE:   /* 0x14 */
+    case NETCFG_CMD_GET_MQTT_CONNECT_STATE:   /* 0x15 */
+        socket_net_cfg_on_ble_cmd(cmd, payload, payload_len);
+        break;
     default:
         /* ch3..ch8(0x23..0x28)：payload 同 on_off(1 字节)，ch1/ch2 已有显式分支。 */
         if ((cmd >= (uint8_t)(CMD_SET_CH1_SW + 2u)) && (cmd <= (uint8_t)(CMD_SET_CH1_SW + 7u))) {
@@ -217,22 +238,41 @@ void socket_proto_on_ble_rx(const uint8_t *data, uint16_t len)
         return;
     }
 
-    /* 握手 0x00/0x01：连接后必须先握手，否则除 0x0A 外指令被拒。 */
+    /* 握手(两步挑战应答，协议第七节 4)：
+     *   ① 0x00 "CCHIP" → 设备回 "CCHIP"+xx+yy(随机挑战)
+     *   ② 0x01 "CCHIP"+(xx^0x24)+(yy^0x4C) → 校验通过回 "CCHIP"+0x00，此后放行其余指令。 */
     if (cmd == CMD_SHAKE_BEGIN) {
-        uint8_t a = (payload_len >= 1u) ? payload[0] : 0u;
-        uint8_t b = (payload_len >= 2u) ? payload[1] : 0u;
-        uint8_t resp[2] = {(uint8_t)(a ^ 0x24u), (uint8_t)(b ^ 0x4Cu)};
-        s_handshake_done = true;
-        ble_send_frame(CMD_SHAKE_ACK, resp, 2u);
-        LOG(LOG_LVL_INFO, "[proto] handshake ok\r\n");
+        s_handshake_done = false;
+        s_shake_xx = (uint8_t)OS_Rand32();
+        s_shake_yy = (uint8_t)(OS_Rand32() >> 8);
+        {
+            uint8_t resp[7] = {'C', 'C', 'H', 'I', 'P', s_shake_xx, s_shake_yy};
+            ble_send_frame(CMD_SHAKE_BEGIN, resp, sizeof(resp));
+        }
+        LOG(LOG_LVL_INFO, "[proto] shake begin, challenge %02X %02X\r\n", s_shake_xx, s_shake_yy);
         return;
     }
     if (cmd == CMD_SHAKE_ACK) {
-        s_handshake_done = true;
+        uint8_t status = 0x01u;
+        if ((payload_len >= 7u) && (memcmp(payload, "CCHIP", 5u) == 0) &&
+            (payload[5] == (uint8_t)(s_shake_xx ^ 0x24u)) &&
+            (payload[6] == (uint8_t)(s_shake_yy ^ 0x4Cu))) {
+            s_handshake_done = true;
+            status = 0x00u;
+            LOG(LOG_LVL_INFO, "[proto] handshake ok\r\n");
+            /* 协议约定：MQTT 已连时握手成功后主动上报连接状态(0x15)。 */
+            socket_net_cfg_on_ble_cmd(NETCFG_CMD_GET_MQTT_CONNECT_STATE, NULL, 0u);
+        } else {
+            LOG(LOG_LVL_WARN, "[proto] handshake verify fail\r\n");
+        }
+        {
+            uint8_t resp[6] = {'C', 'C', 'H', 'I', 'P', status};
+            ble_send_frame(CMD_SHAKE_ACK, resp, sizeof(resp));
+        }
         return;
     }
 
-    if (!s_handshake_done && (cmd != 0x0Au)) {
+    if (!s_handshake_done && (cmd != NETCFG_CMD_GET_WIFI_RSSI)) {
         LOG(LOG_LVL_WARN, "[proto] reject cmd 0x%02X before handshake\r\n", cmd);
         return;
     }

@@ -28,6 +28,9 @@ extern "C" {
 #define STORE_KEY_CYCLE    "cycle"     /* 循环定时 */
 #define STORE_KEY_RANDOM   "random"    /* 随机定时 */
 #define STORE_KEY_INCHING  "inch"      /* 点动 */
+#define STORE_KEY_METERCAL "mcal"      /* 计量产测校准系数(hal_meter_bl09x2.c) */
+#define STORE_KEY_SSID      "wssid"    /* BLE 配网保存的 WiFi SSID(socket_net_cfg) */
+#define STORE_KEY_WPWD      "wpwd"     /* BLE 配网保存的 WiFi 密码(socket_net_cfg) */
 
 /** KV 空间已在 main.c 初始化，这里仅占位/可加自检。 */
 void store_init(void);
@@ -44,6 +47,9 @@ int store_get_u8(const char *key, uint8_t *v, uint8_t def);
 int store_set_blob(const char *key, const void *data, size_t len);
 /** 取 blob 到 buf；返回实际长度，0=不存在/失败。 */
 int store_get_blob(const char *key, void *buf, size_t buf_size);
+
+/** 删一个键(解绑/恢复出厂用)。0=成功/不存在。 */
+int store_del(const char *key);
 
 #ifdef __cplusplus
 }

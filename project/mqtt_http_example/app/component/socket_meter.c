@@ -71,6 +71,8 @@ void socket_meter_init(void)
     OS_MutexCreate(&s_lock);
     memset(&s, 0, sizeof(s));
 
+    hal_meter_init();   /* 计量芯片(GPIO/定时器/UART + KV 校准系数) */
+
     uint8_t v8 = 0;
     param_get_u8(STORE_KEY_OVRCHG, &v8, 0);
     s.overcharge_enable = v8;

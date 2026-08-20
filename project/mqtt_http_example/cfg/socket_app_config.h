@@ -24,6 +24,19 @@ extern "C" {
 #define SOCK_PRODUCT_NAME          "ln882h_onenet_socket_v1"
 #endif
 
+/* 开发期回退配网：KV 无凭据时用固定凭据直连(保持旧硬编码行为，方便无 APP 调试云端)。
+ * 仅填 RAM 不写 KV。单个开关控制：量产置 0 即彻底走 BLE 配网。 */
+#ifndef SOCK_DEV_WIFI_EN
+#define SOCK_DEV_WIFI_EN           1       /* 1=开启开发回退 0=仅 BLE 配网 */
+#endif
+#if SOCK_DEV_WIFI_EN
+#define SOCK_DEV_WIFI_SSID         "yl123"
+#define SOCK_DEV_WIFI_PWD          "ln123456"
+#else
+#define SOCK_DEV_WIFI_SSID         ""
+#define SOCK_DEV_WIFI_PWD          ""
+#endif
+
 /* 是否启用"总开关"语义(Switch 作用于全部通道)。单通道产品可关。 */
 #ifndef SOCK_CHANNELS_TOTAL_EN
 #define SOCK_CHANNELS_TOTAL_EN     1
@@ -42,13 +55,14 @@ extern "C" {
 #define SOCK_RELAY_TYPE_ELEC       0        /* 电保持(普通继电器) */
 #define SOCK_RELAY_TYPE_MAG        1        /* 磁保持 */
 
-/* 每通道：继电器类型/管脚/合闸电平/是否带独立指示灯。
- * NOTE: 当前 HAL 为桩，管脚仅用于日志与未来 GPIO 接入，不影响行为。 */
+/* 每通道：继电器类型/管脚/合闸电平。
+ * 管脚号直接按 GPIO 顺序：0..15 = PA0..PA15，16..31 = PB0..PB15(socket_hal.c 换算)。
+ * 0xFF = 板上未接(HAL 会跳过该通道的 GPIO 操作)。 */
 #ifndef SOCK_CH1_RELAY_TYPE
 #define SOCK_CH1_RELAY_TYPE        SOCK_RELAY_TYPE_ELEC
 #endif
 #ifndef SOCK_CH1_RELAY_PIN
-#define SOCK_CH1_RELAY_PIN         6u
+#define SOCK_CH1_RELAY_PIN         7u       /* PA7，参考涂鸦 ln882h 插头板 */
 #endif
 #ifndef SOCK_CH1_RELAY_LEVEL
 #define SOCK_CH1_RELAY_LEVEL       1u       /* 1=高电平合闸 0=低电平合闸 */
@@ -61,7 +75,7 @@ extern "C" {
 #define SOCK_CH2_RELAY_TYPE        SOCK_RELAY_TYPE_ELEC
 #endif
 #ifndef SOCK_CH2_RELAY_PIN
-#define SOCK_CH2_RELAY_PIN         7u
+#define SOCK_CH2_RELAY_PIN         0xFFu    /* 参考板(涂鸦单通道插头)无 CH2；双通道板按原理图填 */
 #endif
 #ifndef SOCK_CH2_RELAY_LEVEL
 #define SOCK_CH2_RELAY_LEVEL       1u
@@ -70,14 +84,50 @@ extern "C" {
 #define SOCK_CH2_LED_EN            0
 #endif
 
-/* (ch3..ch8 同此模式，按需在下方追加；不追加则使用平台默认桩) */
+/* ch3..ch8 默认未接(0xFF)；多通道排插按原理图逐通道覆盖(管脚+合闸电平)。 */
+#ifndef SOCK_CH3_RELAY_PIN
+#define SOCK_CH3_RELAY_PIN         0xFFu
+#endif
+#ifndef SOCK_CH3_RELAY_LEVEL
+#define SOCK_CH3_RELAY_LEVEL       1u
+#endif
+#ifndef SOCK_CH4_RELAY_PIN
+#define SOCK_CH4_RELAY_PIN         0xFFu
+#endif
+#ifndef SOCK_CH4_RELAY_LEVEL
+#define SOCK_CH4_RELAY_LEVEL       1u
+#endif
+#ifndef SOCK_CH5_RELAY_PIN
+#define SOCK_CH5_RELAY_PIN         0xFFu
+#endif
+#ifndef SOCK_CH5_RELAY_LEVEL
+#define SOCK_CH5_RELAY_LEVEL       1u
+#endif
+#ifndef SOCK_CH6_RELAY_PIN
+#define SOCK_CH6_RELAY_PIN         0xFFu
+#endif
+#ifndef SOCK_CH6_RELAY_LEVEL
+#define SOCK_CH6_RELAY_LEVEL       1u
+#endif
+#ifndef SOCK_CH7_RELAY_PIN
+#define SOCK_CH7_RELAY_PIN         0xFFu
+#endif
+#ifndef SOCK_CH7_RELAY_LEVEL
+#define SOCK_CH7_RELAY_LEVEL       1u
+#endif
+#ifndef SOCK_CH8_RELAY_PIN
+#define SOCK_CH8_RELAY_PIN         0xFFu
+#endif
+#ifndef SOCK_CH8_RELAY_LEVEL
+#define SOCK_CH8_RELAY_LEVEL       1u
+#endif
 
 /* 总控防浪涌：ON 时分通道错峰合闸，避免多路同时合闸的浪涌电流。 */
 #ifndef SOCK_SWITCH_STAGGER_EN
 #define SOCK_SWITCH_STAGGER_EN     1
 #endif
 #ifndef SOCK_SWITCH_STAGGER_MS
-#define SOCK_SWITCH_STAGGER_MS     300u     /* 前一通道合闸后多久合下一通道 */
+#define SOCK_SWITCH_STAGGER_MS     100u     /* 前一通道合闸后多久合下一通道 */
 #endif
 
 /* 上电状态：0=断电记忆 1=常开 2=常关 */
@@ -94,7 +144,7 @@ extern "C" {
 
 /* 按键 0 */
 #ifndef SOCK_KEY0_PIN
-#define SOCK_KEY0_PIN              22u
+#define SOCK_KEY0_PIN              6u       /* PA6，参考涂鸦板 */
 #endif
 #ifndef SOCK_KEY0_ACTIVE_LEVEL
 #define SOCK_KEY0_ACTIVE_LEVEL     0        /* 0=低有效(下拉/接地按下) */
@@ -144,7 +194,7 @@ extern "C" {
 #define SOCK_LED_NET_EN             1
 #endif
 #ifndef SOCK_LED_NET_PIN
-#define SOCK_LED_NET_PIN            28u
+#define SOCK_LED_NET_PIN            5u       /* PA5，参考涂鸦板 */
 #endif
 #ifndef SOCK_LED_NET_LEVEL
 #define SOCK_LED_NET_LEVEL          1u
@@ -165,7 +215,7 @@ extern "C" {
 /* 5. 计量                                                                    */
 /* ======================================================================== */
 #ifndef SOCK_METER_ENABLE
-#define SOCK_METER_ENABLE           1
+#define SOCK_METER_ENABLE           0       /* 计量总开关；=0 时所有 hal_meter_*.c 均为空，socket_meter 会出现链接错误 */
 #endif
 
 /* 计量芯片选择(多选一)。对应 hal_meter_<chip>.c，由 CMake 按此选编。 */
@@ -174,10 +224,33 @@ extern "C" {
 #define SOCK_METER_CHIP_BL0937      2       /* CF/CF1 脉冲 */
 #define SOCK_METER_CHIP_HLW8032     3       /* UART */
 #ifndef SOCK_METER_CHIP
-#define SOCK_METER_CHIP             SOCK_METER_CHIP_STUB
+#define SOCK_METER_CHIP             SOCK_METER_CHIP_BL0937
 #endif
 #ifndef SOCK_METER_UART_ID
-#define SOCK_METER_UART_ID          0u
+#define SOCK_METER_UART_ID          1u      /* 串口号：0=UART0(日志口勿用) 1=UART1(PA2/PA3) 2=UART2 */
+#endif
+/* BL0937 脉冲测频用的硬件定时器：TIMER0/1/2 可选(TIMER3 已被 ln_pm 电源管理占用)。 */
+#ifndef SOCK_METER_BL0937_TIMER_ID
+#define SOCK_METER_BL0937_TIMER_ID  2u
+#endif
+/* BL0942 片选地址(0~3，由芯片 A1/A2_NCS 管脚上/下拉决定，默认悬空=0)。 */
+#ifndef SOCK_METER_BL0942_ADDR
+#define SOCK_METER_BL0942_ADDR     0u
+#endif
+
+/* BL0937/HLW8012(CF/CF1 脉冲计量)管脚 —— 对应涂鸦参考板接线。
+ * 管脚号同为 GPIO 顺序编号，换算在 socket_hal.c。 */
+#ifndef SOCK_METER_BL0937_SEL_PIN
+#define SOCK_METER_BL0937_SEL_PIN   20u      /* PB4：SEL=1 选电压 / 0 选电流(CF1 复用) */
+#endif
+#ifndef SOCK_METER_BL0937_SEL_LEVEL
+#define SOCK_METER_BL0937_SEL_LEVEL 1u
+#endif
+#ifndef SOCK_METER_BL0937_CF1_PIN
+#define SOCK_METER_BL0937_CF1_PIN   12u      /* PA12：电压/电流脉冲(由 SEL 选择) */
+#endif
+#ifndef SOCK_METER_BL0937_CF_PIN
+#define SOCK_METER_BL0937_CF_PIN    19u      /* PB3：有功功率脉冲 */
 #endif
 /* 产测校准基准(×10 定点；产测写入 KV 后可覆盖) */
 #ifndef SOCK_METER_CAL_VOLTAGE
@@ -192,7 +265,7 @@ extern "C" {
 
 /* 上报策略：周期 OR 变化量(取先到者)，变化量触发有最小间隔地板 */
 #ifndef SOCK_METER_REPORT_PERIOD_MS
-#define SOCK_METER_REPORT_PERIOD_MS (5u * 1000u)
+#define SOCK_METER_REPORT_PERIOD_MS (30u * 1000u)
 #endif
 #ifndef SOCK_METER_REPORT_MIN_MS
 #define SOCK_METER_REPORT_MIN_MS    (1u * 1000u)
@@ -277,7 +350,7 @@ extern "C" {
 /*    除 switch_chN 随通道数展开外，其余由物模型定义、固定。                   */
 /* ======================================================================== */
 #define SOCK_PROP_SWITCH           "Switch"
-#define SOCK_PROP_SWITCH_CH(n)     "switch_ch"#n   /* 相邻字符串拼接 → "switch_ch3" */
+#define SOCK_PROP_SWITCH_CH(n)     "switch_"#n   /* 相邻字符串拼接 → "switch_ch3" */
 #define SOCK_PROP_VOLTAGE          "Voltage"
 #define SOCK_PROP_CURRENT          "Current"
 #define SOCK_PROP_POWER            "Power"

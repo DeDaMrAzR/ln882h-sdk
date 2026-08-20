@@ -15,6 +15,11 @@
 
 #include <math.h>
 
+void hal_meter_init(void)
+{
+    /* 模拟芯片无需硬件初始化 */
+}
+
 void hal_meter_read(float *voltage, float *current, float *power)
 {
     /* 任意通道导通即视为带载(通道数由配置决定)。 */
@@ -34,6 +39,12 @@ void hal_meter_read(float *voltage, float *current, float *power)
     if (voltage) { *voltage = v; }
     if (current) { *current = ripple; }
     if (power)   { *power   = v * ripple; }
+}
+
+int hal_meter_calibrate(uint32_t v_x10, uint32_t i_ma, uint32_t p_x10)
+{
+    (void)v_x10; (void)i_ma; (void)p_x10;
+    return -1;   /* 模拟芯片无校准 */
 }
 
 #endif /* SOCK_METER_CHIP_STUB */

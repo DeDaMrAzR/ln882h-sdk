@@ -17,6 +17,8 @@ SI/
 *.d
 *.o
 
+claude/
+
 
 Objects/
 Listings/

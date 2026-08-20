@@ -18,6 +18,12 @@ extern "C" {
 /** 由 usr_ble_app 写回调调用：握手 + 解析 + 分发到 socket_dev(SRC=BLE)。 */
 void socket_proto_on_ble_rx(const uint8_t *data, uint16_t len);
 
+/**
+ * 组 0xA1(上行响应)帧并经 TX Notify 发出(CRC/帧格式同 socket_proto 内部)。
+ * 供 socket_net_cfg 等模块回配网/查询类响应。
+ */
+void socket_proto_send_response(uint8_t cmd, const uint8_t *payload, uint8_t len);
+
 /* 设备→手机 通知(BLE 未连接/CCCD 未开则丢弃)。MQTT/本地变更时调用。 */
 void socket_proto_notify_switch(bool on);
 void socket_proto_notify_channel(uint8_t ch, bool on);          /* ch: 1/2 */

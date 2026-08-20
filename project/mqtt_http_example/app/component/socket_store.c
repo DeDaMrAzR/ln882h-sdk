@@ -71,3 +71,11 @@ int store_get_blob(const char *key, void *buf, size_t buf_size)
     }
     return (int)len;
 }
+
+int store_del(const char *key)
+{
+    if (key == NULL) {
+        return -1;
+    }
+    return (ln_kv_del(key) == KV_ERR_NONE) ? 0 : -1;
+}

@@ -21,6 +21,9 @@
 #include "usr_app.h"
 #include "usr_ble_app.h"
 
+/* 蓝牙配网模块(凭据KV/回连判定/配网BLE指令) */
+#include "socket_net_cfg.h"
+
 static OS_Thread_t g_usr_app_thread;
 #define USR_APP_TASK_STACK_SIZE   8*256 //Byte
 #define WIFI_TEMP_CALIBRATE             1//1
@@ -37,20 +40,6 @@ static void usr_app_task_entry(void *params);
 static void temp_cal_app_task_entry(void *params);
 
 static uint8_t mac_addr[6]   = {0x00, 0x50, 0xC2, 0x5E, 0xAA, 0xDA};
-static uint8_t psk_value[40] = {0x0};
-
-wifi_sta_connect_t connect = {
-    .ssid    = "yl123",
-    .pwd     = "ln123456",
-    .bssid   = NULL,
-    .psk_value = NULL,
-};
-
-wifi_scan_cfg_t scan_cfg = {
-        .channel   = 0,
-        .scan_type = WIFI_SCAN_TYPE_ACTIVE,
-        .scan_time = 20,
-};
 
 static uint32_t djb_hash_hexdata(const char *input, uint32_t len)
 {
@@ -80,33 +69,6 @@ static void chip_uuid_generate_mac(uint8_t mac[6])
     mac[5] = (uint8_t)((hash >> 24) & 0xFF);
 }
 
-static void wifi_scan_complete_cb(void * arg)
-{
-    LN_UNUSED(arg);
-
-    ln_list_t *list;
-    uint8_t node_count = 0;
-    ap_info_node_t *pnode;
-
-    wifi_manager_ap_list_update_enable(LN_FALSE);
-
-    // 1.get ap info list.
-    wifi_manager_get_ap_list(&list, &node_count);
-
-    // 2.print all ap info in the list.
-    LN_LIST_FOR_EACH_ENTRY(pnode, ap_info_node_t, list,list)
-    {
-        uint8_t * mac = (uint8_t*)pnode->info.bssid;
-        ap_info_t *ap_info = &pnode->info;
-
-        LOG(LOG_LVL_INFO, "\tCH=%2d,RSSI= %3d,", ap_info->channel, ap_info->rssi);
-        LOG(LOG_LVL_INFO, "BSSID:[%02X:%02X:%02X:%02X:%02X:%02X],SSID:\"%s\"\r\n", \
-                           mac[0], mac[1], mac[2], mac[3], mac[4], mac[5], ap_info->ssid);
-    }
-
-    wifi_manager_ap_list_update_enable(LN_TRUE);
-}
-
 static void wifi_init_sta(void)
 {
     //1. generate mac
@@ -119,23 +81,10 @@ static void wifi_init_sta(void)
     netdev_set_active(NETIF_IDX_STA);
     sysparam_sta_mac_update((const uint8_t *)mac_addr);
 
-    //3. wifi start
-    wifi_manager_reg_event_callback(WIFI_MGR_EVENT_STA_SCAN_COMPLETE, &wifi_scan_complete_cb);
-
+    //3. wifi sta start(扫描/连接由 socket_net_cfg 驱动)
     if(WIFI_ERR_NONE != wifi_sta_start(mac_addr, WIFI_NO_POWERSAVE)){
         LOG(LOG_LVL_ERROR, "[%s]wifi sta start filed!!!\r\n", __func__);
     }
-
-    connect.psk_value = NULL;
-    if (strlen(connect.pwd) != 0) {
-        if (0 == ln_psk_calc(connect.ssid, connect.pwd, psk_value, sizeof (psk_value))) {
-            connect.psk_value = psk_value;
-            hexdump(LOG_LVL_INFO, "psk value ", psk_value, sizeof(psk_value));
-        }
-    }
-
-    //4. wifi sta connect
-    wifi_sta_connect(&connect, &scan_cfg);
 }
 
 #include "onenet.h"
@@ -176,9 +125,19 @@ static void usr_app_task_entry(void *params)
     socket_meter_init();
     socket_timer_init();
 
-    /* 2. WiFi 联网 */
+    /* 2. WiFi 联网：有保存的配网信息(KV)则回连；无则等 BLE 配网(0x11/0x12)。
+     *    开发期 KV 为空时也可回退到固定凭据(SOCK_DEV_WIFI_EN，见 socket_app_config.h)。 */
     wifi_manager_init();
     wifi_init_sta();
+    socket_net_cfg_wifi_ready();   /* sta_start 完成，冲刷待连接 */
+
+    socket_net_cfg_init();
+    if (socket_net_cfg_has_creds()) {
+        LOG(LOG_LVL_INFO, "[app] provisioned, reconnecting...\r\n");
+        socket_net_cfg_connect();
+    } else {
+        LOG(LOG_LVL_INFO, "[app] no creds, waiting BLE provisioning...\r\n");
+    }
     while (!netdev_got_ip()) {
         OS_MsDelay(1000);
     }
@@ -206,6 +165,7 @@ static void usr_app_task_entry(void *params)
         now_ms = (uint32_t)OS_GetTicks() * (uint32_t)portTICK_PERIOD_MS;
 
         param_tick(now_ms);             /* 冲刷到期的防抖参数写(继电器等) */
+        socket_net_cfg_tick(now_ms);   /* 配网状态机/WiFi重连/AP上报节流 */
         socket_channel_ui_tick(now_ms);  /* 按键 + 指示灯(~50ms) */
         socket_meter_tick(now_ms);       /* 计量/电量/上报(内部按 5s/60s 门控) */
         socket_timer_tick(now_ms);       /* 倒计时/循环/随机(内部按分钟门控) */

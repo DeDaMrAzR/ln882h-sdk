@@ -62,9 +62,9 @@ static OS_Queue_t ble_usr_queue;
 static OS_Timer_t ble_usr_timer;
 static OS_Semaphore_t  ble_trans_sem;
 
-#define DATA_TRANS_2ND_SVR_UUID   {0xe1, 0xff}
-#define DATA_TRANS_2ND_RX_UUID    {0xe2, 0xff}
-#define DATA_TRANS_2ND_TX_UUID    {0xe3, 0xff}
+#define DATA_TRANS_2ND_SVR_UUID   {0xea, 0xe0}
+#define DATA_TRANS_2ND_RX_UUID    {0xea, 0xa0}
+#define DATA_TRANS_2ND_TX_UUID    {0xea, 0xf0}
 
 #if (BLE_DATA_TRANS_SERVER)
 static const ln_attm_desc_t data_trans_2nd_atts_db[] = {
