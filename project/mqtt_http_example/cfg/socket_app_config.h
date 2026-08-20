@@ -388,6 +388,23 @@ extern "C" {
 #define SOCK_PROP_INCHING          "switch_inching"
 #define SOCK_PROP_FAULT            "fault"
 
+/* ======================================================================== */
+/* 10. OTA(云端下发固件升级,socket_ota 模块)                                */
+/*     触发：OneNET 下发 $sys/{pid}/{dev}/ota/inform，params[0] = 固件包 URL。 */
+/* ======================================================================== */
+#ifndef SOCK_OTA_EN
+#define SOCK_OTA_EN               1        /* 1=使能云端 OTA 0=禁用(接口空实现) */
+#endif
+#ifndef SOCK_OTA_URL_MAX
+#define SOCK_OTA_URL_MAX          512      /* 升级包 URL 缓冲长度 */
+#endif
+#ifndef SOCK_OTA_TASK_STACK
+#define SOCK_OTA_TASK_STACK       (4u*1024u) /* 下载任务栈(httpsclient 需要大栈) */
+#endif
+#ifndef SOCK_OTA_RETRY_MAX
+#define SOCK_OTA_RETRY_MAX        3        /* 下载传输失败重试次数(镜像预检失败不重试) */
+#endif
+
 #ifdef __cplusplus
 }
 #endif

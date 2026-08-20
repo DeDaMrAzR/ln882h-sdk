@@ -13,6 +13,8 @@
 #include "mqtt_client.h"
 #include "cJSON.h"
 
+#include "socket_ota.h"       /* 云端 OTA：ota/inform → socket_ota_start */
+
 #include "osal/osal.h"
 #include "utils/debug/log.h"
 
@@ -78,6 +80,7 @@ extern uint16_t             tm_svc_list_size;
 static mqtt_client_cfg_t s_cfg;
 static char              s_token[256];
 static char              s_topic_prefix[ONENET_TOPIC_PREFIX_MAX]; /* "$sys/{pid}/{dev}/thing" */
+static char              s_ota_prefix[ONENET_TOPIC_PREFIX_MAX];   /* "$sys/{pid}/{dev}/ota" */
 static char              s_sub_topic[ONENET_TOPIC_PREFIX_MAX];    /* "{prefix}/#" */
 static int32_t           s_post_id = 0x0000FFF0;
 
@@ -367,10 +370,9 @@ int32_t tm_post_event(void *event_data, uint32_t timeout_ms)
     return post_request("/event/post", event_data);
 }
 
-/* 构造并发布下行回复。data 非 NULL 时随回复一并释放。 */
-static void send_reply(const char *suffix, const char *id_str, int code, void *data)
+/* 构造并发布回复 {"id","code","msg"[,"data"]} 到指定 topic。data 随回复一并释放。 */
+static void send_reply_to(const char *topic, const char *id_str, int code, void *data)
 {
-    char   topic[ONENET_TOPIC_MAX];
     cJSON *reply = cJSON_CreateObject();
     char  *str = NULL;
 
@@ -381,7 +383,6 @@ static void send_reply(const char *suffix, const char *id_str, int code, void *d
         return;
     }
 
-    snprintf(topic, sizeof(topic), "%s%s", s_topic_prefix, suffix);
     cJSON_AddStringToObject(reply, "id", id_str ? id_str : "0");
     cJSON_AddNumberToObject(reply, "code", (double)code);
     cJSON_AddStringToObject(reply, "msg", "succ");
@@ -395,6 +396,14 @@ static void send_reply(const char *suffix, const char *id_str, int code, void *d
         OS_Free(str);
     }
     cJSON_Delete(reply);
+}
+
+/* 构造并发布下行回复(thing 前缀 + suffix)。data 非 NULL 时随回复一并释放。 */
+static void send_reply(const char *suffix, const char *id_str, int code, void *data)
+{
+    char topic[ONENET_TOPIC_MAX];
+    snprintf(topic, sizeof(topic), "%s%s", s_topic_prefix, suffix);
+    send_reply_to(topic, id_str, code, data);
 }
 
 /*===========================================================================*/
@@ -493,6 +502,36 @@ static void onenet_handle_service(const char *topic, cJSON *params, const char *
     send_reply(suffix, id_str, 404, NULL);
 }
 
+/* topic 是否以 suffix 结尾(精确匹配，防 "/ota/inform_reply" 误命中 "/ota/inform")。 */
+static bool topic_ends_with(const char *topic, const char *suffix)
+{
+    size_t len  = strlen(topic);
+    size_t slen = strlen(suffix);
+    return (len >= slen) && (strcmp(topic + len - slen, suffix) == 0);
+}
+
+/* OTA 升级通知：{"id","version","params":["固件包URL"]} → 回 inform_reply → 下载。 */
+static void onenet_handle_ota_inform(cJSON *params, const char *id_str)
+{
+    char  topic[ONENET_TOPIC_MAX];
+    cJSON *item;
+
+    item = (params && cJSON_IsArray(params)) ? cJSON_GetArrayItem(params, 0) : NULL;
+    if ((item == NULL) || !cJSON_IsString(item) || (item->valuestring == NULL) ||
+        (item->valuestring[0] == '\0')) {
+        LOG(LOG_LVL_ERROR, "[onenet] ota inform: bad params\r\n");
+        return;
+    }
+
+    LOG(LOG_LVL_WARN, "[onenet] ota inform: %s\r\n", item->valuestring);
+
+    /* 回复 inform_reply(ota 前缀不带 /thing)。 */
+    snprintf(topic, sizeof(topic), "%s/inform_reply", s_ota_prefix);
+    send_reply_to(topic, id_str, 200, NULL);
+
+    socket_ota_start(item->valuestring);
+}
+
 /* mqtt_client 收到消息回调。 */
 static void onenet_incoming_cb(char *topic, uint16_t topic_len,
                                char *msg, uint16_t msg_len)
@@ -536,6 +575,8 @@ static void onenet_incoming_cb(char *topic, uint16_t topic_len,
         onenet_handle_property_get(params, id_str);
     } else if (strstr(tbuf, "/service/") && strstr(tbuf, "/invoke")) {
         onenet_handle_service(tbuf, params, id_str);
+    } else if (topic_ends_with(tbuf, "/ota/inform")) {
+        onenet_handle_ota_inform(params, id_str);
     } else {
         /* property/post/reply 等平台 ACK，按需在此扩展。 */
     }
@@ -548,8 +589,14 @@ static void onenet_incoming_cb(char *topic, uint16_t topic_len,
 
 static void onenet_connected_cb(void)
 {
+    char topic[ONENET_TOPIC_MAX];
+
     LOG(LOG_LVL_INFO, "[onenet] mqtt connected, subscribe %s\r\n", s_sub_topic);
     __mqtt_cli_subscribe(s_sub_topic, 0);
+
+    /* OTA 升级通知(独立于 thing 前缀，需单独订阅)。 */
+    snprintf(topic, sizeof(topic), "%s/inform", s_ota_prefix);
+    __mqtt_cli_subscribe(topic, 0);
 }
 
 static void onenet_disconnected_cb(void)
@@ -591,6 +638,8 @@ int onenet_start(const onenet_devinfo_t *info)
     snprintf(s_topic_prefix, sizeof(s_topic_prefix), "$sys/%s/%s/thing",
              info->product_id, info->device_name);
     snprintf(s_sub_topic, sizeof(s_sub_topic), "%s/#", s_topic_prefix);
+    snprintf(s_ota_prefix, sizeof(s_ota_prefix), "$sys/%s/%s/ota",
+             info->product_id, info->device_name);
 
     /* 填充并启动 mqtt_client(端口 8883 -> mbedTLS)。 */
     memset(&s_cfg, 0, sizeof(s_cfg));

@@ -21,6 +21,7 @@ set(PROJ_ALL_SRC
     app/component/socket_proto.c
     app/component/socket_net_cfg.c
     app/component/socket_factory.c
+    app/component/socket_ota.c
     bsp/serial_hw.c
     bsp/drv_adc_measure.c
     startup/startup_${CHIP_SERIAL}_gcc.c
@@ -62,7 +63,11 @@ target_include_directories(${pro_executable_target}
     bsp
     cfg
     mqtt_client
-
+    # socket_ota.c：httpsclient 下载 + ota_agent 镜像校验(实现在 mqtt_components 库)
+    ${LN_SDK_ROOT}/components/net/httpsclient/inc
+    ${LN_SDK_ROOT}/components/net/mbedtls/include
+    ${LN_SDK_ROOT}/components/fota/ota_agent
+    ${LN_SDK_ROOT}/components/fs/partition_mgr
 )
 
 include(gcc/gcc-custom-build-stage.cmake)

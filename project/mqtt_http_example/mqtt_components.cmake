@@ -20,10 +20,13 @@ set(MBEDTLS_DIR     ${LN_SDK_ROOT}/components/net/mbedtls)
 set(HTTPSCLI_DIR    ${LN_SDK_ROOT}/components/net/httpsclient)
 set(FASTPBKDF2_DIR  ${LN_SDK_ROOT}/components/utils/fastpbkdf2)
 set(CJSON_DIR       ${LN_SDK_ROOT}/components/utils/cJSON)
+set(FOTA_DIR        ${LN_SDK_ROOT}/components/fota/ota_agent)
+set(PARTMGR_DIR     ${LN_SDK_ROOT}/components/fs/partition_mgr)
 
 #------------------------------  头文件路径  ----------------------------------
 set(MQTT_COMP_INC
     ${MQTT_CLI_DIR}                                             # core_mqtt_config.h / mqtt_client.h / onenet.h / onenet_token.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/app/component                   # socket_ota.h(onenet.c 的 OTA 下发入口)
     ${CJSON_DIR}                                                # cJSON.h(OneJSON 解析)
     ${AWS_SDK_DIR}/libraries/standard/coreMQTT/source/include    # core_mqtt.h / core_mqtt_state.h
     ${AWS_SDK_DIR}/libraries/standard/coreMQTT/source/interface  # transport_interface.h
@@ -35,6 +38,8 @@ set(MQTT_COMP_INC
     ${MBEDTLS_DIR}/port_ln/include                              # mbedtls_config.h / timing_alt.h / threading_alt.h
     ${HTTPSCLI_DIR}/inc
     ${FASTPBKDF2_DIR}
+    ${FOTA_DIR}                                                 # ota_image.h / ota_port.h(OTA 镜像校验)
+    ${PARTMGR_DIR}                                              # flash_partition_mgr.h(ota_image.h 依赖)
 )
 
 #------------------------------  源文件  --------------------------------------
@@ -78,6 +83,9 @@ set(MQTT_COMP_SRC
     ${HTTPSCLI_DIR}/src/httpsclient.c
     ${HTTPSCLI_DIR}/src/ca_cert_def.c
     ${FASTPBKDF2_DIR}/fastpbkdf2.c
+    ${FOTA_DIR}/ota_image.c            # OTA 镜像头/整包校验(socket_ota 依赖)
+    ${FOTA_DIR}/ota_port.c             # OTA flash/nvds 端口回调(ota_image 依赖)
+    ${PARTMGR_DIR}/flash_partition_mgr.c  # 分区表查询(image_header_read 依赖)
 )
 
 add_library(mqtt_components STATIC ${MQTT_COMP_SRC})
