@@ -16,6 +16,7 @@
 #include "socket_app_config.h"  /* SOCK_DEV_WIFI_SSID/PWD 开发期回退 */
 #include "socket_proto.h"      /* socket_proto_send_response */
 #include "socket_store.h"
+#include "socket_factory.h"    /* 产测模式驻留：拒绝配网指令 */
 
 #include "osal/osal.h"
 #include "utils/debug/log.h"
@@ -308,6 +309,12 @@ static void netcfg_ap_send_one(uint32_t now_ms)
 void socket_net_cfg_on_ble_cmd(uint8_t cmd, const uint8_t *payload, uint8_t len)
 {
     uint8_t resp[8];
+
+    /* 产测模式驻留：不配网不联网，配网指令一律拒绝(复位后才恢复)。 */
+    if (socket_factory_mode_active()) {
+        LOG(LOG_LVL_WARN, "[netcfg] ble cmd 0x%02X rejected: factory mode\r\n", (unsigned)cmd);
+        return;
+    }
 
     switch (cmd) {
     case NETCFG_CMD_GET_DEVICE_IP: {

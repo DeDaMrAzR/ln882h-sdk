@@ -226,6 +226,16 @@ void hal_led_set_net(bool online)
     }
 }
 
+/** 直接强控 LED 输出(产测等特殊灯效用)；同步内部状态，交还 hal_led_tick 后不跳变。 */
+void hal_led_force(bool on)
+{
+#if SOCK_LED_NET_EN
+    sock_gpio_output_write(SOCK_LED_NET_PIN,
+                           on ? SOCK_LED_NET_LEVEL : (uint8_t)!SOCK_LED_NET_LEVEL);
+#endif
+    s_led_last_output = on;
+}
+
 void hal_led_tick(uint32_t now_ms, bool any_relay_on, uint8_t light_mode)
 {
     bool target;

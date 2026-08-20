@@ -674,6 +674,11 @@
               <FileType>1</FileType>
               <FilePath>..\app\component\socket_net_cfg.c</FilePath>
             </File>
+            <File>
+              <FileName>socket_factory.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\app\component\socket_factory.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>

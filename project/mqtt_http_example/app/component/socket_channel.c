@@ -6,6 +6,7 @@
 #include "socket_hal.h"
 #include "socket_param.h"
 #include "socket_proto.h"        /* BLE 通知 */
+#include "socket_factory.h"      /* 产测：短按转发 + LED 优先级 */
 #include "usr_onenet_tm_user.h"  /* tm_prop_*_notify (MQTT 上报) */
 
 #include "osal/osal.h"
@@ -307,14 +308,25 @@ void socket_channel_ui_tick(uint32_t now_ms)
         }
     }
 
-    /* 按键事件 → 功能码(来自配置) → 执行 */
+    /* 按键事件 → 功能码(来自配置) → 执行。
+     * 防呆：计量使能且未校准时按键功能锁定(socket_factory_key_blocked)。 */
     hal_key_evt_t evt = hal_key_poll(now_ms);
+    bool key_block = socket_factory_key_blocked();
     switch (evt) {
-    case HAL_KEY_EVT_SHORT_PRESS: exec_key_func(SOCK_KEY0_FUNC_SHORT); break;
-    case HAL_KEY_EVT_MULTI_PRESS: exec_key_func(SOCK_KEY0_FUNC_MULTI); break;
-    case HAL_KEY_EVT_LONG_PRESS:  exec_key_func(SOCK_KEY0_FUNC_LONG);  break;
+    case HAL_KEY_EVT_SHORT_PRESS:
+        if (!key_block) { exec_key_func(SOCK_KEY0_FUNC_SHORT); }
+        break;
+    case HAL_KEY_EVT_MULTI_PRESS:
+        if (!key_block) { exec_key_func(SOCK_KEY0_FUNC_MULTI); }
+        break;
+    case HAL_KEY_EVT_LONG_PRESS:
+        if (!key_block) { exec_key_func(SOCK_KEY0_FUNC_LONG); }
+        break;
     default: break;
     }
 
-    hal_led_tick(now_ms, socket_channel_get_switch(), socket_channel_get_light_mode());
+    /* 产测灯效(快闪/常亮/常灭)优先；无产测灯效时走正常指示。 */
+    if (!socket_factory_led_tick(now_ms)) {
+        hal_led_tick(now_ms, socket_channel_get_switch(), socket_channel_get_light_mode());
+    }
 }

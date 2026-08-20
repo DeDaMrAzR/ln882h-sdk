@@ -20,6 +20,7 @@ set(PROJ_ALL_SRC
     app/component/socket_timer.c
     app/component/socket_proto.c
     app/component/socket_net_cfg.c
+    app/component/socket_factory.c
     bsp/serial_hw.c
     bsp/drv_adc_measure.c
     startup/startup_${CHIP_SERIAL}_gcc.c

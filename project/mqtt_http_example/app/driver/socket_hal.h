@@ -38,6 +38,8 @@ bool sock_io_lookup(uint8_t io, uint32_t *base, gpio_pin_t *pin);
 void hal_led_set_net(bool online);         /* 联网状态变化时调用(配网/在线/离线) */
 /** 周期驱动指示灯：依据 联网状态 + 继电器 + light_mode 计算输出。约 50ms 调用一次。 */
 void hal_led_tick(uint32_t now_ms, bool any_relay_on, uint8_t light_mode);
+/** 直接强控 LED(产测等特殊灯效)，绕过 hal_led_tick 的正常计算。 */
+void hal_led_force(bool on);
 
 /* ---- 按键 ---- */
 void hal_key_init(void);

@@ -48,7 +48,7 @@ extern "C" {
 /*    上限 8(BLE protocol_gen 已定义到 ch8)。默认 2(云端物模型 ch1/ch2)。         */
 /* ======================================================================== */
 #ifndef SOCK_CH_MAX
-#define SOCK_CH_MAX                2u       /* 1..8 */
+#define SOCK_CH_MAX                1u       /* 1..8 */
 #endif
 
 /* 继电器类型 */
@@ -62,7 +62,7 @@ extern "C" {
 #define SOCK_CH1_RELAY_TYPE        SOCK_RELAY_TYPE_ELEC
 #endif
 #ifndef SOCK_CH1_RELAY_PIN
-#define SOCK_CH1_RELAY_PIN         7u       /* PA7，参考涂鸦 ln882h 插头板 */
+#define SOCK_CH1_RELAY_PIN         19u       /* PB3，参考涂鸦 ln882h 插头板 */
 #endif
 #ifndef SOCK_CH1_RELAY_LEVEL
 #define SOCK_CH1_RELAY_LEVEL       1u       /* 1=高电平合闸 0=低电平合闸 */
@@ -144,7 +144,7 @@ extern "C" {
 
 /* 按键 0 */
 #ifndef SOCK_KEY0_PIN
-#define SOCK_KEY0_PIN              6u       /* PA6，参考涂鸦板 */
+#define SOCK_KEY0_PIN              7u       /* PA7，参考涂鸦板 */
 #endif
 #ifndef SOCK_KEY0_ACTIVE_LEVEL
 #define SOCK_KEY0_ACTIVE_LEVEL     0        /* 0=低有效(下拉/接地按下) */
@@ -194,10 +194,10 @@ extern "C" {
 #define SOCK_LED_NET_EN             1
 #endif
 #ifndef SOCK_LED_NET_PIN
-#define SOCK_LED_NET_PIN            5u       /* PA5，参考涂鸦板 */
+#define SOCK_LED_NET_PIN            6u       /* PA6，参考涂鸦板 */
 #endif
 #ifndef SOCK_LED_NET_LEVEL
-#define SOCK_LED_NET_LEVEL          1u
+#define SOCK_LED_NET_LEVEL          0u
 #endif
 /* 网络灯与电源指示灯复用(单 LED 同时表达联网/继电器) */
 #ifndef SOCK_LED_NET_MUX_POWER
@@ -215,7 +215,7 @@ extern "C" {
 /* 5. 计量                                                                    */
 /* ======================================================================== */
 #ifndef SOCK_METER_ENABLE
-#define SOCK_METER_ENABLE           0       /* 计量总开关；=0 时所有 hal_meter_*.c 均为空，socket_meter 会出现链接错误 */
+#define SOCK_METER_ENABLE           1       /* 计量总开关；=0 时所有 hal_meter_*.c 均为空，socket_meter 会出现链接错误 */
 #endif
 
 /* 计量芯片选择(多选一)。对应 hal_meter_<chip>.c，由 CMake 按此选编。 */
@@ -231,7 +231,7 @@ extern "C" {
 #endif
 /* BL0937 脉冲测频用的硬件定时器：TIMER0/1/2 可选(TIMER3 已被 ln_pm 电源管理占用)。 */
 #ifndef SOCK_METER_BL0937_TIMER_ID
-#define SOCK_METER_BL0937_TIMER_ID  2u
+#define SOCK_METER_BL0937_TIMER_ID  0u
 #endif
 /* BL0942 片选地址(0~3，由芯片 A1/A2_NCS 管脚上/下拉决定，默认悬空=0)。 */
 #ifndef SOCK_METER_BL0942_ADDR
@@ -241,16 +241,16 @@ extern "C" {
 /* BL0937/HLW8012(CF/CF1 脉冲计量)管脚 —— 对应涂鸦参考板接线。
  * 管脚号同为 GPIO 顺序编号，换算在 socket_hal.c。 */
 #ifndef SOCK_METER_BL0937_SEL_PIN
-#define SOCK_METER_BL0937_SEL_PIN   20u      /* PB4：SEL=1 选电压 / 0 选电流(CF1 复用) */
+#define SOCK_METER_BL0937_SEL_PIN   22u      /* PB6：SEL=1 选电压 / 0 选电流(CF1 复用) */
 #endif
 #ifndef SOCK_METER_BL0937_SEL_LEVEL
 #define SOCK_METER_BL0937_SEL_LEVEL 1u
 #endif
 #ifndef SOCK_METER_BL0937_CF1_PIN
-#define SOCK_METER_BL0937_CF1_PIN   12u      /* PA12：电压/电流脉冲(由 SEL 选择) */
+#define SOCK_METER_BL0937_CF1_PIN   21u      /* PB5：电压/电流脉冲(由 SEL 选择) */
 #endif
 #ifndef SOCK_METER_BL0937_CF_PIN
-#define SOCK_METER_BL0937_CF_PIN    19u      /* PB3：有功功率脉冲 */
+#define SOCK_METER_BL0937_CF_PIN    20u      /* PB4：有功功率脉冲 */
 #endif
 /* 产测校准基准(×10 定点；产测写入 KV 后可覆盖) */
 #ifndef SOCK_METER_CAL_VOLTAGE
@@ -261,6 +261,29 @@ extern "C" {
 #endif
 #ifndef SOCK_METER_CAL_POWER
 #define SOCK_METER_CAL_POWER        864u
+#endif
+
+/* ---- 成品产测(计量校准，参考涂鸦 ty_app_elec_factory/trigger_factory) ---- */
+/* 触发：上电扫描测试 AP(对照涂鸦 tuya_mdev_test1/2)，扫到且信号达标即进产测；
+ * 未扫到则进入正常工作模式。校准标准负载即上面的 SOCK_METER_CAL_*。 */
+#ifndef SOCK_FACTORY_EN
+#define SOCK_FACTORY_EN            0
+#endif
+#ifndef SOCK_FACTORY_WIFI_SSID
+#define SOCK_FACTORY_WIFI_SSID     "tuya_mdev_test1"   /* 产测上位机热点名 */
+#endif
+#ifndef SOCK_FACTORY_WIFI_RSSI_MIN
+#define SOCK_FACTORY_WIFI_RSSI_MIN (-60)     /* dBm；低于该值视为信号不足，不触发 */
+#endif
+#ifndef SOCK_FACTORY_SCAN_TIMEOUT_MS
+#define SOCK_FACTORY_SCAN_TIMEOUT_MS 8000u   /* 上电扫描等待上限 */
+#endif
+/* 防呆(参考涂鸦 ENABLE_CAL_FAILED_NOT_INIT_BUTTON)：使能计量且产测未通过(未校准)时，
+ * 按键功能不生效；产测触发手势本身仍放行(否则无法进入校准解锁)。
+ * 注意：STUB 模拟芯片产测恒失败 —— 开着本防呆 + STUB 芯片 = 按键永久锁定，
+ * 开发调试时请置 0 或改用真实计量芯片。 */
+#ifndef SOCK_FACTORY_KEY_GUARD_EN
+#define SOCK_FACTORY_KEY_GUARD_EN  1
 #endif
 
 /* 上报策略：周期 OR 变化量(取先到者)，变化量触发有最小间隔地板 */

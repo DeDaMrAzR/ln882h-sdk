@@ -29,6 +29,7 @@ extern "C" {
 #define STORE_KEY_RANDOM   "random"    /* 随机定时 */
 #define STORE_KEY_INCHING  "inch"      /* 点动 */
 #define STORE_KEY_METERCAL "mcal"      /* 计量产测校准系数(hal_meter_bl09x2.c) */
+#define STORE_KEY_MFSTAT   "mfstat"    /* 成品产测结果(socket_factory.c) */
 #define STORE_KEY_SSID      "wssid"    /* BLE 配网保存的 WiFi SSID(socket_net_cfg) */
 #define STORE_KEY_WPWD      "wpwd"     /* BLE 配网保存的 WiFi 密码(socket_net_cfg) */
 

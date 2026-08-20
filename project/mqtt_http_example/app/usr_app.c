@@ -23,6 +23,7 @@
 
 /* 蓝牙配网模块(凭据KV/回连判定/配网BLE指令) */
 #include "socket_net_cfg.h"
+#include "socket_factory.h"      /* 成品产测(计量校准) */
 
 static OS_Thread_t g_usr_app_thread;
 #define USR_APP_TASK_STACK_SIZE   8*256 //Byte
@@ -125,12 +126,29 @@ static void usr_app_task_entry(void *params)
     socket_meter_init();
     socket_timer_init();
 
-    /* 2. WiFi 联网：有保存的配网信息(KV)则回连；无则等 BLE 配网(0x11/0x12)。
-     *    开发期 KV 为空时也可回退到固定凭据(SOCK_DEV_WIFI_EN，见 socket_app_config.h)。 */
+    /* 2. WiFi 启动(mac/netdev/sta_start) */
     wifi_manager_init();
     wifi_init_sta();
-    socket_net_cfg_wifi_ready();   /* sta_start 完成，冲刷待连接 */
+    socket_net_cfg_wifi_ready();
 
+    /* 3. 产测判定：上电扫描测试 AP —— 扫到且信号达标进产测，否则正常模式。
+     *    须在 socket_net_cfg_init 之前(扫描回调会被 net_cfg 接管)。 */
+    socket_factory_init();
+    if (socket_factory_boot_check()) {
+        /* 产测模式驻留：不配网/不联网/不跑云端业务(OneNET/计量上报/定时器)，
+         * 只维持按键+指示灯(产测灯效/错峰补合)与 KV 防抖落盘，供产测任务使用；
+         * 产测结束也停在产测模式 —— 恢复正常模式须复位重启。 */
+        LOG(LOG_LVL_WARN, "[app] factory mode: app halted, reset to exit\r\n");
+        while (1) {
+            uint32_t t = (uint32_t)OS_GetTicks() * (uint32_t)portTICK_PERIOD_MS;
+            param_tick(t);             /* 校准系数/产测状态 KV 落盘 */
+            socket_channel_ui_tick(t); /* 按键 + 指示灯(含产测灯效/错峰合闸) */
+            OS_MsDelay(SOCK_APP_TICK_MS);
+        }
+    }
+
+    /* 4. WiFi 联网：有保存的配网信息(KV)则回连；无则等 BLE 配网(0x11/0x12)。
+     *    开发期 KV 为空时也可回退到固定凭据(SOCK_DEV_WIFI_EN，见 socket_app_config.h)。 */
     socket_net_cfg_init();
     if (socket_net_cfg_has_creds()) {
         LOG(LOG_LVL_INFO, "[app] provisioned, reconnecting...\r\n");
@@ -138,8 +156,14 @@ static void usr_app_task_entry(void *params)
     } else {
         LOG(LOG_LVL_INFO, "[app] no creds, waiting BLE provisioning...\r\n");
     }
+    /* 等网期间本地功能照常(按键/LED/定时)。 */
     while (!netdev_got_ip()) {
-        OS_MsDelay(1000);
+        uint32_t t = (uint32_t)OS_GetTicks() * (uint32_t)portTICK_PERIOD_MS;
+        param_tick(t);
+        socket_net_cfg_tick(t);      /* WiFi 重连/AP 上报 */
+        socket_channel_ui_tick(t);   /* 按键 + 指示灯(~50ms) */
+        socket_timer_tick(t);        /* 倒计时/循环/随机 */
+        OS_MsDelay(SOCK_APP_TICK_MS);
     }
 
     /* 3. NTP 墙钟(后台任务，供循环/随机定时) */

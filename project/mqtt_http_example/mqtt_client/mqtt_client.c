@@ -809,7 +809,7 @@ int __mqtt_cli_subscribe(const char* topic_filter, int qos)
     static mqtt_evt_t _evt = { 0 };
     int returnStatus = EXIT_SUCCESS;
 
-    if (mqtt_cli_cfg->is_connected == 0) {
+    if ((mqtt_cli_cfg == NULL) || (mqtt_cli_cfg->is_connected == 0)) {
         LOG(LOG_LVL_INFO, "mqtt client is not connected!! __mqtt_cli_subscribe() topic:[%s]\r\n", topic_filter);
         return -1;
     }
@@ -845,7 +845,7 @@ int __mqtt_cli_unsubscribe(const char* topic_filter)
     static mqtt_evt_t _evt = { 0 };
     int returnStatus = EXIT_SUCCESS;
 
-    if (mqtt_cli_cfg->is_connected == 0) {
+    if ((mqtt_cli_cfg == NULL) || (mqtt_cli_cfg->is_connected == 0)) {
         LOG(LOG_LVL_INFO, "mqtt client is not connected!! __mqtt_cli_unsubscribe() topic:[%s]\r\n", topic_filter);
         return -1;
     }
@@ -880,7 +880,9 @@ int __mqtt_cli_publish(const char* topic_filter, const char *data, int datalen, 
     static mqtt_evt_t _evt = { 0 };
     int returnStatus = EXIT_SUCCESS;
 
-    if (mqtt_cli_cfg->is_connected == 0) {
+    /* mqtt_cli_cfg==NULL: creat_mqtt_task 尚未调用(onenet_start 在拿到 IP 之后)。
+     * 注意 Cortex-M 上 NULL+offset 可读(向量表)，不能只依赖 is_connected 判空。 */
+    if ((mqtt_cli_cfg == NULL) || (mqtt_cli_cfg->is_connected == 0)) {
         LOG(LOG_LVL_INFO, "mqtt client is not connected!! __mqtt_cli_publish() topic:[%s]\r\n", topic_filter);
         return -1;
     }
@@ -972,6 +974,11 @@ void creat_mqtt_task(mqtt_client_cfg_t *mqtt_client_cfg)
     mqtt_cli_cfg = mqtt_client_cfg;
     print_mqtt_client_info(mqtt_cli_cfg);
 
+    /* 先建锁/队列再起线程：避免线程或其他任务先行调用 API 时 handle 为 0。 */
+    if (OS_OK != OS_MutexCreate(&g_mqtt_api_lock)) {
+        LOG(LOG_LVL_ERROR, " OS_MutexCreate g_mqtt_api_lock failed!!!\r\n");
+    }
+
     if(OS_OK != OS_QueueCreate(&mqtt_evt_queue, MQTT_EVT_MSG_QUEUE_SIZE, sizeof(mqtt_evt_t))) {
         LOG(LOG_LVL_ERROR, " QueueCreate mqtt_evt_queue failed!!!\r\n");
     }
@@ -982,9 +989,5 @@ void creat_mqtt_task(mqtt_client_cfg_t *mqtt_client_cfg)
 
     if(OS_OK != OS_ThreadCreate(&g_mqtt2_thread, "mqtt2_cli", _mqtt2_task_entry, NULL, OS_PRIORITY_BELOW_NORMAL, MQTT2_TASK_STACK_SIZE)) {
         LOG(LOG_LVL_ERROR, " OS_ThreadCreate g_mqtt_thread failed!!!\r\n");
-    }
-
-    if (OS_OK != OS_MutexCreate(&g_mqtt_api_lock)) {
-        LOG(LOG_LVL_ERROR, " OS_MutexCreate g_mqtt_api_lock failed!!!\r\n");
     }
 }
