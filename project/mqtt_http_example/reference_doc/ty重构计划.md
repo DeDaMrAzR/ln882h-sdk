@@ -38,7 +38,7 @@
 | 功能 `ENABLE_*` 编译期裁剪 | ✅ 采纳 | 童锁/过充/故障/各定时/计量均可关 |
 | `tdd_*`(驱动) / `tdl_*`(按名管理) 分层 | ⚠️ 简化 | 保留 `socket_hal` 单 facade + 按芯片选拆计量驱动；不做按名管理 |
 | trigger + event_loop 解耦 | ❌ 不做 | 我们 `socket_dev_set_*(src)` 已是单一入口，再加事件循环属过度设计 |
-| 通道属性按通道数编译期展开（`switch_ch1..chN`） | ✅ 采纳 | **OneNet 物模型云端可编辑**：每通道一个 bool 属性，镜像 ch1/ch2 的 JSON；设备侧用 X-macro 阶梯展开 rd/wr/notify + `tm_prop_list` 表项 |
+| 通道属性按通道数编译期展开（`switch_1..switch_N`） | ✅ 采纳 | **OneNet 物模型云端可编辑**：每通道一个 bool 属性，镜像 ch1/ch2 的 JSON；设备侧用 X-macro 阶梯展开 rd/wr/notify + `tm_prop_list` 表项 |
 | DPID 运行时动态映射 / OEM hashmap | ❌ 不做 | 不做运行时增删；通道属性走编译期展开（改 `SOCK_CH_MAX` + 云端补属性），其余属性名固定 |
 | 产测 `ty_app_mf_test` / Matter / OTA agent | ❌ 不做 | 另行单独任务，不并入本次重构 |
 
@@ -133,8 +133,8 @@
 /* ============ 9. 云端属性名(对应涂鸦 DPID) ============ */
 /* OneNet 物模型固定，这里集中便于改名/对齐 */
 #define SOCK_PROP_SWITCH         "Switch"
-#define SOCK_PROP_SWITCH_CH1     "switch_ch1"
-#define SOCK_PROP_SWITCH_CH2     "switch_ch2"
+#define SOCK_PROP_SWITCH_CH1     "switch_1"
+#define SOCK_PROP_SWITCH_CH2     "switch_2"
 #define SOCK_PROP_VOLTAGE        "Voltage"
 #define SOCK_PROP_CURRENT        "Current"
 #define SOCK_PROP_POWER          "Power"
@@ -144,30 +144,30 @@
 ```
 
 > **关键修正（采纳用户反馈）**：OneNet 物模型在云端控制台是**可编辑**的——除固定属性外，
-> **每通道一个 bool 属性 `switch_chN`**，其 JSON 描述可镜像 `switch_ch1/ch2` 自由新增到 `switch_ch8`。
-> 因此通道数是**端到端可配**的：设备侧 `SOCK_CH_MAX` ↔ 云端补 `switch_chN` 属性 ↔ BLE 已支持 0x21–0x28。
+> **每通道一个 bool 属性 `switch_N`**，其 JSON 描述可镜像 `switch_1/ch2` 自由新增到 `switch_8`。
+> 因此通道数是**端到端可配**的：设备侧 `SOCK_CH_MAX` ↔ 云端补 `switch_N` 属性 ↔ BLE 已支持 0x21–0x28。
 > 其余属性（计量/定时/童锁…）由物模型定义，走配置做对齐/裁剪，不做运行时增删。
 
 ### 3.1 通道属性的编译期展开机制（核心技巧）
 
 OneNet 属性注册三件套：`tm_prop_<name>_rd_cb` / `_wr_cb` / `_notify` + `tm_prop_list[]` 中的
-`TM_PROPERTY_RW(<name>)` 表项。`switch_ch1/ch2` 现为手写两份；扩展到 N 通道用**宏阶梯展开**（同涂鸦
+`TM_PROPERTY_RW(<name>)` 表项。`switch_1/ch2` 现为手写两份；扩展到 N 通道用**宏阶梯展开**（同涂鸦
 `#if ELEC_CHANNEL_NUM >= N` 套路），一份模板出全部通道：
 
 ```c
 /* usr_onenet_tm_user.c —— 单通道属性三件套模板（N=通道号字面量） */
 #define DEFINE_SWITCH_CH(n)                                          \
-static int32_t tm_prop_switch_ch##n##_rd_cb(void *data) {            \
-    return tm_data_set_bool(data, "switch_ch"#n, socket_dev_get_channel(n), 0); \
+static int32_t tm_prop_switch_##n##_rd_cb(void *data) {            \
+    return tm_data_set_bool(data, "switch_"#n, socket_dev_get_channel(n), 0); \
 }                                                                    \
-static int32_t tm_prop_switch_ch##n##_wr_cb(void *data) {            \
+static int32_t tm_prop_switch_##n##_wr_cb(void *data) {            \
     boolean v = 0; tm_data_get_bool(data, &v);                       \
     socket_dev_set_channel(n, v, SOCK_SRC_MQTT);                     \
     return 0;                                                        \
 }                                                                    \
-int32_t tm_prop_switch_ch##n##_notify(void *data, boolean val, uint64_t ts, uint32_t to) { \
+int32_t tm_prop_switch_##n##_notify(void *data, boolean val, uint64_t ts, uint32_t to) { \
     void *r = (data) ? data : tm_data_create();                      \
-    tm_data_set_bool(r, "switch_ch"#n, val, ts);                     \
+    tm_data_set_bool(r, "switch_"#n, val, ts);                     \
     return (data) ? 0 : tm_post_property(r, to);                     \
 }
 
@@ -183,17 +183,17 @@ DEFINE_SWITCH_CH(2)
 struct tm_prop_tbl_t tm_prop_list[] = {
     /* … 固定属性 … */
 #if SOCK_CH_MAX >= 1
-    TM_PROPERTY_RW(switch_ch1),
+    TM_PROPERTY_RW(switch_1),
 #endif
 #if SOCK_CH_MAX >= 2
-    TM_PROPERTY_RW(switch_ch2),
+    TM_PROPERTY_RW(switch_2),
 #endif
     /* … */
 };
 ```
 
-- `"switch_ch"#n` 利用相邻字符串字面量拼接 → `"switch_ch3"`；通道号同时作为 `socket_dev_get/set_channel(n)` 实参。
-- 改 `SOCK_CH_MAX` → 设备自动注册对应通道属性；**云端需在控制台镜像新增同等数量的 `switch_chN`**（JSON 复制 ch1/ch2 改名）。
+- `"switch_"#n` 利用相邻字符串字面量拼接 → `"switch_3"`；通道号同时作为 `socket_dev_get/set_channel(n)` 实参。
+- 改 `SOCK_CH_MAX` → 设备自动注册对应通道属性；**云端需在控制台镜像新增同等数量的 `switch_N`**（JSON 复制 ch1/ch2 改名）。
 - `socket_dev` 的 `s.ch[]`、`notify_control_change`、apply/ledger 全部按 `SOCK_CH_MAX` 循环，不再写死 ch1/ch2。
 
 ---
@@ -207,7 +207,7 @@ struct tm_prop_tbl_t tm_prop_list[] = {
 | **拆分** `app/hal_meter_stub.c` / `hal_meter_bl0942.c` / `hal_meter_bl0937.c` | 按 `SOCK_METER_CHIP` 选编其一，统一实现 `hal_meter_read`(+校准)；`socket_hal` 不再内含模拟计量 | §5 |
 | `app/socket_dev.c/.h` | `s.ch[]` 维度改 `SOCK_CH_MAX`；set/get/notify/apply 全部循环化；各功能模块按 `ENABLE_*` 门控；阈值/防浪涌/上报策略取自配置 | §2 §5 §6 §7 §8 |
 | `app/socket_proto.c/.h` | 通道通知/GET 循环化（BLE 0x21-0x28 已支持到 ch8）；notify 按门控裁剪 | §2 §7 §8 |
-| `app/usr_onenet_tm_user.c` | **通道属性 `switch_chN` 用 `DEFINE_SWITCH_CH(n)` 阶梯展开到 `SOCK_CH_MAX`**（§3.1）；其余 cb 按 `ENABLE_*` 门控注册 | §3.1 §5 §6 §7 §8 |
+| `app/usr_onenet_tm_user.c` | **通道属性 `switch_N` 用 `DEFINE_SWITCH_CH(n)` 阶梯展开到 `SOCK_CH_MAX`**（§3.1）；其余 cb 按 `ENABLE_*` 门控注册 | §3.1 §5 §6 §7 §8 |
 | `app/socket_param.c` / `socket_store.h` | 定时/童锁/过充等 KV 键按门控裁剪 | §7 §8 |
 | `project/mqtt_http_example/CMakeLists.txt` | `PROJ_ALL_SRC` 中计量驱动按 `SOCK_METER_CHIP` 条件加入；各功能 .c 可按门控条件加入 | §5 §6 §7 |
 | `project/mqtt_http_example/mqtt_components.cmake` | 无需大改（protocol_gen/cJSON/onenet 不变） | — |
@@ -224,8 +224,8 @@ struct tm_prop_tbl_t tm_prop_list[] = {
 ### 阶段 1：HAL 配置驱动 + 通道数端到端可变
 - `socket_hal`：继电器数组维度 `HAL_RELAY_CH_MAX` → `SOCK_CH_MAX`；`hal_relay_set/get`、`apply_relay_locked`、LED 跟随逻辑循环化。
 - `socket_dev`：`s.ch[SOCK_CH_MAX]`、`Switch`=全通道 OR、`set_switch` 防浪涌按通道数错峰、`notify_control_change` 循环化（不再写死 ch1/ch2）。
-- `usr_onenet_tm_user.c`：`switch_chN` 用 §3.1 的 `DEFINE_SWITCH_CH(n)` 阶梯展开到 `SOCK_CH_MAX`；`socket_proto` 通道通知/GET 循环化（BLE 0x21–0x28 已支持）。
-- **云端配套（手工）**：在 OneNet 控制台镜像 `switch_ch1/ch2` 新增 `switch_ch3..chN` 属性（JSON 复制改名），与设备 `SOCK_CH_MAX` 对齐。
+- `usr_onenet_tm_user.c`：`switch_N` 用 §3.1 的 `DEFINE_SWITCH_CH(n)` 阶梯展开到 `SOCK_CH_MAX`；`socket_proto` 通道通知/GET 循环化（BLE 0x21–0x28 已支持）。
+- **云端配套（手工）**：在 OneNet 控制台镜像 `switch_1/ch2` 新增 `switch_3..chN` 属性（JSON 复制改名），与设备 `SOCK_CH_MAX` 对齐。
 - 按键：`hal_key_poll` 的时长阈值取配置；新增 click→功能 查表（`SOCK_KEY0_FUNC_*`），`socket_dev_ui_tick` 改为"按键事件→功能码→执行"，不再写死 short=开关/multi=童锁。
 - **验证**：`SOCK_CH_MAX=1` 与 `=2`（乃至 `=4`）各编一遍；setters/getters/属性上报对正确通道生效。
 
@@ -285,7 +285,7 @@ struct tm_prop_tbl_t tm_prop_list[] = {
 
 | 风险 | 说明 | 对策 |
 |---|---|---|
-| 通道数可变引发越界 | `s.ch[SOCK_CH_MAX]`、BLE 通道号 1..8、云端 `switch_chN` | 统一以 `SOCK_CH_MAX` 为上限循环；通道号越界直接拒绝；设备 `SOCK_CH_MAX` 与云端新增属性数必须一致 |
+| 通道数可变引发越界 | `s.ch[SOCK_CH_MAX]`、BLE 通道号 1..8、云端 `switch_N` | 统一以 `SOCK_CH_MAX` 为上限循环；通道号越界直接拒绝；设备 `SOCK_CH_MAX` 与云端新增属性数必须一致 |
 | 门控误删导致属性空洞 | 关闭计量后物模型仍有 V/I/P/E 点 | 关闭即不上报、不注册 cb；云端该属性保持上次值（可接受） |
 | 计量芯片切换未实测 | BL0942/BL0937 驱动无硬件验证 | 先保证编译通过 + 接口一致；真机调试单独排期 |
 | 重构面广 | 触及 hal/dev/proto/tm_user/store/CMake | 分阶段提交，每阶段独立编译验证、行为可回退 |

@@ -251,7 +251,7 @@
       "required": false
     },
     {
-      "identifier": "switch_ch1",
+      "identifier": "switch_1",
       "name": "通道1开关",
       "functionType": "u",
       "accessMode": "rw",
@@ -267,7 +267,7 @@
       "required": false
     },
     {
-      "identifier": "switch_ch2",
+      "identifier": "switch_2",
       "name": "通道2开关",
       "functionType": "u",
       "accessMode": "rw",

@@ -51,21 +51,21 @@ static uint8_t hex2bin(const char *hex, uint8_t *bin, uint8_t bin_max)
 
 /*===========================================================================*/
 /* 通道开关属性(按 SOCK_CH_MAX 编译期展开,1..8)                                */
-/* OneNet 物模型：每通道一个 bool 属性 switch_chN，云端镜像 switch_ch1/ch2 新增。*/
+/* OneNet 物模型：每通道一个 bool 属性 switch_N(SOCK_PROP_SWITCH_CH)，云端镜像 switch_1/switch_2 新增。*/
 /* 借鉴涂鸦 #if ELEC_CHANNEL_NUM>=N 阶梯展开套路，一份模板出全部通道。         */
 /*===========================================================================*/
 #define DEFINE_SWITCH_CH(n)                                                       \
-static int32_t tm_prop_switch_ch##n##_rd_cb(void *data) {                         \
-    return tm_data_set_bool(data, "switch_ch"#n, socket_channel_get_channel(n), 0);   \
+static int32_t tm_prop_switch_##n##_rd_cb(void *data) {                         \
+    return tm_data_set_bool(data, "switch_"#n, socket_channel_get_channel(n), 0);   \
 }                                                                                 \
-static int32_t tm_prop_switch_ch##n##_wr_cb(void *data) {                         \
+static int32_t tm_prop_switch_##n##_wr_cb(void *data) {                         \
     boolean v = 0; tm_data_get_bool(data, &v);                                    \
     socket_channel_set_channel(n, v, SOCK_SRC_MQTT);                                  \
     return 0;                                                                     \
 }                                                                                 \
-static int32_t tm_prop_switch_ch##n##_notify(void *data, boolean val, uint64_t ts, uint32_t to) { \
+static int32_t tm_prop_switch_##n##_notify(void *data, boolean val, uint64_t ts, uint32_t to) { \
     void *r = (data != NULL) ? data : tm_data_create();                           \
-    tm_data_set_bool(r, "switch_ch"#n, val, ts);                                  \
+    tm_data_set_bool(r, "switch_"#n, val, ts);                                  \
     return (data != NULL) ? 0 : tm_post_property(r, to);                          \
 }
 
@@ -95,7 +95,7 @@ DEFINE_SWITCH_CH(8)
 #endif
 
 /* 通道主动上报分发：socket_dev 按通道号调用，转派到对应通道的 notify。 */
-#define CH_NOTIFY_CASE(n) case n: tm_prop_switch_ch##n##_notify(NULL, (boolean)(on ? 1 : 0), 0, 3000); break;
+#define CH_NOTIFY_CASE(n) case n: tm_prop_switch_##n##_notify(NULL, (boolean)(on ? 1 : 0), 0, 3000); break;
 void tm_prop_switch_ch_notify(uint8_t ch, bool on)
 {
     switch (ch) {
@@ -153,7 +153,7 @@ static int32_t tm_prop_overcharge_enable_rd_cb(void *data) { return tm_data_set_
 static int32_t tm_prop_random_timer_rd_cb(void *data)      { return tm_data_set_string(data, "random_timer", socket_proto_random_to_hex(), 0); }
 static int32_t tm_prop_relay_status_rd_cb(void *data)      { return tm_data_set_enum(data, "relay_status", socket_channel_get_relay_status(), 0); }
 static int32_t tm_prop_remote_enable_rd_cb(void *data)     { return tm_data_set_bool(data, "remote_enable", socket_channel_get_remote(), 0); }
-/* switch_chN 的读回调由 DEFINE_SWITCH_CH(n) 按 SOCK_CH_MAX 展开 */
+/* switch_N 的读回调由 DEFINE_SWITCH_CH(n) 按 SOCK_CH_MAX 展开 */
 static int32_t tm_prop_switch_inching_rd_cb(void *data)    { return tm_data_set_string(data, "switch_inching", socket_proto_inching_to_hex(), 0); }
 
 /*===========================================================================*/
@@ -231,7 +231,7 @@ static int32_t tm_prop_remote_enable_wr_cb(void *data)
     socket_channel_set_remote(val, SOCK_SRC_MQTT);
     return 0;
 }
-/* switch_chN 的写回调由 DEFINE_SWITCH_CH(n) 按 SOCK_CH_MAX 展开 */
+/* switch_N 的写回调由 DEFINE_SWITCH_CH(n) 按 SOCK_CH_MAX 展开 */
 static int32_t tm_prop_switch_inching_wr_cb(void *data)
 {
     char *hex = NULL;
@@ -365,7 +365,7 @@ int32_t tm_prop_remote_enable_notify(void *data, boolean val, uint64_t ts, uint3
     if (data == NULL) { ret = tm_post_property(resource, to); }
     return ret;
 }
-/* switch_chN 的 notify 由 DEFINE_SWITCH_CH(n) 按 SOCK_CH_MAX 展开 */
+/* switch_N 的 notify 由 DEFINE_SWITCH_CH(n) 按 SOCK_CH_MAX 展开 */
 int32_t tm_prop_switch_inching_notify(void *data, const char *val, uint64_t ts, uint32_t to)
 {
     void *resource = (data != NULL) ? data : tm_data_create();
@@ -395,27 +395,27 @@ struct tm_prop_tbl_t tm_prop_list[] = {
     TM_PROPERTY_RW(random_timer),
     TM_PROPERTY_RW(relay_status),
     TM_PROPERTY_RW(remote_enable),
-    TM_PROPERTY_RW(switch_ch1),
+    TM_PROPERTY_RW(switch_1),
 #if SOCK_CH_MAX >= 2
-    TM_PROPERTY_RW(switch_ch2),
+    TM_PROPERTY_RW(switch_2),
 #endif
 #if SOCK_CH_MAX >= 3
-    TM_PROPERTY_RW(switch_ch3),
+    TM_PROPERTY_RW(switch_3),
 #endif
 #if SOCK_CH_MAX >= 4
-    TM_PROPERTY_RW(switch_ch4),
+    TM_PROPERTY_RW(switch_4),
 #endif
 #if SOCK_CH_MAX >= 5
-    TM_PROPERTY_RW(switch_ch5),
+    TM_PROPERTY_RW(switch_5),
 #endif
 #if SOCK_CH_MAX >= 6
-    TM_PROPERTY_RW(switch_ch6),
+    TM_PROPERTY_RW(switch_6),
 #endif
 #if SOCK_CH_MAX >= 7
-    TM_PROPERTY_RW(switch_ch7),
+    TM_PROPERTY_RW(switch_7),
 #endif
 #if SOCK_CH_MAX >= 8
-    TM_PROPERTY_RW(switch_ch8),
+    TM_PROPERTY_RW(switch_8),
 #endif
     TM_PROPERTY_RW(switch_inching),
 };

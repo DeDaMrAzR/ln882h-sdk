@@ -44,8 +44,8 @@ extern "C" {
 
 /* ======================================================================== */
 /* 2. 通道(继电器)                                                            */
-/*    通道数端到端可配：设备 SOCK_CH_MAX ↔ OneNet 云端 switch_ch1..chN ↔ BLE 0x21..0x(20+N) */
-/*    上限 8(BLE protocol_gen 已定义到 ch8)。默认 2(云端物模型 ch1/ch2)。         */
+/*    通道数端到端可配：设备 SOCK_CH_MAX ↔ OneNet 云端 switch_1..switch_N ↔ BLE 0x21..0x(20+N) */
+/*    上限 8(BLE protocol_gen 已定义到 ch8)。默认 2(云端物模型 switch_1/switch_2)。 */
 /* ======================================================================== */
 #ifndef SOCK_CH_MAX
 #define SOCK_CH_MAX                1u       /* 1..8 */
@@ -215,7 +215,7 @@ extern "C" {
 /* 5. 计量                                                                    */
 /* ======================================================================== */
 #ifndef SOCK_METER_ENABLE
-#define SOCK_METER_ENABLE           1       /* 计量总开关；=0 时所有 hal_meter_*.c 均为空，socket_meter 会出现链接错误 */
+#define SOCK_METER_ENABLE           0       /* 计量总开关；=0 时所有 hal_meter_*.c 均为空，socket_meter 会出现链接错误 */
 #endif
 
 /* 计量芯片选择(多选一)。对应 hal_meter_<chip>.c，由 CMake 按此选编。 */
@@ -370,10 +370,10 @@ extern "C" {
 
 /* ======================================================================== */
 /* 9. 云端属性名(对应涂鸦 DPID；OneNet 物模型标识符)                          */
-/*    除 switch_chN 随通道数展开外，其余由物模型定义、固定。                   */
+/*    除 switch_N 随通道数展开外，其余由物模型定义、固定。                   */
 /* ======================================================================== */
 #define SOCK_PROP_SWITCH           "Switch"
-#define SOCK_PROP_SWITCH_CH(n)     "switch_"#n   /* 相邻字符串拼接 → "switch_ch3" */
+#define SOCK_PROP_SWITCH_CH(n)     "switch_"#n   /* 相邻字符串拼接 → "switch_3" */
 #define SOCK_PROP_VOLTAGE          "Voltage"
 #define SOCK_PROP_CURRENT          "Current"
 #define SOCK_PROP_POWER            "Power"

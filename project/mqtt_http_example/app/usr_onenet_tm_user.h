@@ -4,7 +4,7 @@
  *
  * 属性清单(17 个)：
  *   $OneNET_OneOS_VERSION(struct/RW)、Current/Power/PowerConsumption/Voltage(float/RO)、
- *   Switch/child_lock/overcharge_enable/remote_enable/switch_ch1/switch_ch2(bool/RW)、
+ *   Switch/child_lock/overcharge_enable/remote_enable/switch_1/switch_2(bool/RW)、
  *   fault/light_mode/relay_status(enum/RW[部分RO])、
  *   cycle_timer/random_timer/switch_inching(string/RW)。
  */
@@ -45,7 +45,7 @@ int32_t tm_prop_overcharge_enable_notify(void *data, boolean val, uint64_t ts, u
 int32_t tm_prop_random_timer_notify(void *data, const char *val, uint64_t ts, uint32_t to);
 int32_t tm_prop_relay_status_notify(void *data, int32_t val, uint64_t ts, uint32_t to);
 int32_t tm_prop_remote_enable_notify(void *data, boolean val, uint64_t ts, uint32_t to);
-/* 通道开关主动上报分发(通道号 1..SOCK_CH_MAX)；具体 switch_chN 由配置展开。 */
+/* 通道开关主动上报分发(通道号 1..SOCK_CH_MAX)；具体 switch_N 由配置展开。 */
 void tm_prop_switch_ch_notify(uint8_t ch, bool on);
 int32_t tm_prop_switch_inching_notify(void *data, const char *val, uint64_t ts, uint32_t to);
 

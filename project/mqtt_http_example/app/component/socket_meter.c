@@ -183,8 +183,7 @@ void socket_meter_tick(uint32_t now_ms)
     if (fault_trigger) {
         LOG(LOG_LVL_ERROR, "[meter] fault %u: cut power (latched)\r\n", (unsigned)fault_code);
         socket_channel_set_switch(false, SOCK_SRC_LOCAL);              /* 保护性断电 */
-        socket_proto_notify_fault(fault_code);                         /* BLE 告警 */
-        tm_prop_fault_notify(NULL, (int32_t)fault_code, 0, 3000);      /* MQTT 告警 */
+        socket_proto_notify_fault(fault_code);                         /* BLE 告警(fault 不走 MQTT 主动上报，云端可 property/get 读) */
     }
 #endif /* SOCK_FAULT_EN */
 }

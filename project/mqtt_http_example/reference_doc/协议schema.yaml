@@ -121,7 +121,7 @@ commands:
     name: 通道1 开/关
     direction: down
     handshake: required
-    mqtt: { identifier: switch_ch1, type: bool, value_field: on_off }
+    mqtt: { identifier: switch_1, type: bool, value_field: on_off }
     payload:
       - { name: on_off, type: on_off, json: on_off }
 
@@ -130,7 +130,7 @@ commands:
     name: 通道2 开/关
     direction: down
     handshake: required
-    mqtt: { identifier: switch_ch2, type: bool, value_field: on_off }
+    mqtt: { identifier: switch_2, type: bool, value_field: on_off }
     payload:
       - { name: on_off, type: on_off, json: on_off }
   # 0x23~0x28 通道3~8：BLE 有，物模型未定义（仅 ch1/ch2）

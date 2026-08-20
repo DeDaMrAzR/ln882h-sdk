@@ -28,8 +28,8 @@
 | identifier | 名称 | 数据类型 | 读写 | 取值 / 说明 |
 |------------|------|----------|------|------------|
 | `Switch` | 总开关 | bool | rw | true=开 / false=关 |
-| `switch_ch1` | 通道1开关 | bool | rw | — |
-| `switch_ch2` | 通道2开关 | bool | rw | — |
+| `switch_1` | 通道1开关 | bool | rw | — |
+| `switch_2` | 通道2开关 | bool | rw | — |
 | `Current` | 当前电流 | float | r | 0~30000，步距 0.01，单位 A |
 | `Voltage` | 当前电压 | float | r | 0~5000，步距 0.01，单位 V |
 | `Power` | 当前功率 | float | r | 0~50000，步距 0.01，单位 W |
@@ -72,7 +72,7 @@ OneNET 物模型的属性上报 / 设置，`params` 内以 **identifier** 为 ke
   "version": "1.0",
   "params": {
     "Switch":     { "value": true },
-    "switch_ch1": { "value": true }
+    "switch_1": { "value": true }
   }
 }
 ```
@@ -88,8 +88,8 @@ OneNET 物模型的属性上报 / 设置，`params` 内以 **identifier** 为 ke
 | 功能 | BLE CMD | BLE 指令 | OneNET 属性 identifier | MQTT 类型 | 方向 |
 |------|---------|----------|------------------------|-----------|------|
 | 总开关 | 0x20 | SET_ALL_SW | `Switch` | bool | rw |
-| 通道1开关 | 0x21 | SET_CH1_SW | `switch_ch1` | bool | rw |
-| 通道2开关 | 0x22 | SET_CH2_SW | `switch_ch2` | bool | rw |
+| 通道1开关 | 0x21 | SET_CH1_SW | `switch_1` | bool | rw |
+| 通道2开关 | 0x22 | SET_CH2_SW | `switch_2` | bool | rw |
 | 通道3~8开关 | 0x23~0x28 | SET_CH3~8_SW | ⚠️ 物模型未定义（仅 ch1/ch2） | — | rw |
 | 实时电流 | 0x40 | NOTIFY_CURR | `Current` | float | r（设备上报） |
 | 实时电压 | 0x41 | NOTIFY_VOL | `Voltage` | float | r |

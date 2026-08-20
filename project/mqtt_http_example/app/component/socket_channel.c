@@ -73,7 +73,8 @@ static void notify_control_change(sock_src_t src, bool sw_changed, uint8_t ch_ch
         }
     }
     if (src != SOCK_SRC_MQTT) {
-        if (sw_changed) { tm_prop_Switch_notify(NULL, sw, 0, 3000); }
+        /* 总控 Switch 不主动上报(云端开关状态只认 switch_N)；
+         * Switch 仍可被云端 set / property/get 读写。 */
         for (i = 0; i < SOCK_CH_MAX; i++) {
             if (ch_changed_mask & (uint8_t)(1u << i)) {
                 tm_prop_switch_ch_notify((uint8_t)(i + 1u), ch_on[i]);
