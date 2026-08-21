@@ -60,6 +60,8 @@ typedef struct
     uint8_t adv_actv_idx;
     ble_adv_state_t state;
     adv_param_t adv_param;
+    /*! advertising was stopped by user, used to suppress auto adv restart */
+    bool user_stopped;
 } ln_ble_adv_manager_t;
 
 extern ln_ble_adv_manager_t ble_adv_mgr;
@@ -117,6 +119,15 @@ void ln_ble_adv_start(void);
  ****************************************************************************************
  */
 void ln_ble_adv_stop(void);
+
+/**
+ ****************************************************************************************
+ * @brief mark advertising stopped by user, suppress auto adv restart
+ *        (see BLE_CONFIG_USER_STOP_ADV)
+ ****************************************************************************************
+ */
+void ln_ble_adv_user_stopped_set(bool stopped);
+bool ln_ble_adv_user_stopped_get(void);
 
 int ln_ble_adv_mgr_init(void);
     

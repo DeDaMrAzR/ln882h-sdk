@@ -1161,6 +1161,22 @@ static ln_at_err_t ln_at_set_adv_enable(uint8_t para_num, const char *param)
         return LN_AT_ERR_PARAM;
     }
 
+#if (BLE_CONFIG_USER_STOP_ADV)
+    if(!(le_role & BLE_ROLE_PERIPHERAL))
+    {
+        return LN_AT_ERR_PARAM;
+    }
+
+    if(g_para_int)
+        ln_ble_adv_start();
+    else
+    {
+        ln_ble_adv_stop();
+        ln_ble_adv_user_stopped_set(true);
+    }
+
+    ln_at_printf(LN_AT_RET_OK_STR);
+#else
     if(le_role & BLE_ROLE_CENTRAL)
     {
         if(g_para_int)
@@ -1170,6 +1186,7 @@ static ln_at_err_t ln_at_set_adv_enable(uint8_t para_num, const char *param)
 
         ln_at_printf(LN_AT_RET_OK_STR);
     }
+#endif
 
     return LN_AT_ERR_NONE;
 }

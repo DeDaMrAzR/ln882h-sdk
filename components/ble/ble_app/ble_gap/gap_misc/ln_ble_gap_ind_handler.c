@@ -241,7 +241,8 @@ static int ln_gap_activity_stopped_ind_handler(ke_msg_id_t const msgid,
     if(p_param->actv_type == GAPM_ACTV_TYPE_ADV)
     {
         le_adv_state_set(LE_ADV_STATE_STOPED);
-        if(BLE_CONFIG_AUTO_ADV && le_conn_mgr_info_get()->conn_num < BLE_CONN_DEV_NUM_MAX)
+        if(BLE_CONFIG_AUTO_ADV && !ln_ble_adv_user_stopped_get()
+            && le_conn_mgr_info_get()->conn_num < BLE_CONN_DEV_NUM_MAX)
             ln_ble_adv_start();
     }
     if(p_param->actv_type == GAPM_ACTV_TYPE_SCAN)

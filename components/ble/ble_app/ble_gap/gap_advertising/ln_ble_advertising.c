@@ -126,6 +126,7 @@ void ln_ble_adv_start(void)
     ln_ke_msg_send(p_cmd);
 
     ble_adv_mgr.state = LE_ADV_STATE_STARTING;
+    ble_adv_mgr.user_stopped = false;
 }
 
 void ln_ble_adv_stop(void)
@@ -158,4 +159,14 @@ int ln_ble_adv_mgr_init(void)
     ble_adv_mgr.adv_param.adv_intv_max  = APP_ADV_INT_MAX;
 
     return BLE_ERR_NONE;
+}
+
+void ln_ble_adv_user_stopped_set(bool stopped)
+{
+    ble_adv_mgr.user_stopped = stopped;
+}
+
+bool ln_ble_adv_user_stopped_get(void)
+{
+    return ble_adv_mgr.user_stopped;
 }

@@ -74,6 +74,11 @@ typedef enum
 #define BLE_CONFIG_AUTO_SCAN            (0)
 #endif
 
+/* support user stop advertising by AT command (suppress auto adv restart) */
+#if !defined BLE_CONFIG_USER_STOP_ADV
+#define BLE_CONFIG_USER_STOP_ADV        (0)
+#endif
+
 /* enable ble data encrypt */
 #if !defined BLE_CONFIG_SECURITY
 #define BLE_CONFIG_SECURITY            (0)

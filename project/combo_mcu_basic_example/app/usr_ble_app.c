@@ -462,7 +462,8 @@ static void ln_ble_disconnect_cb(void *arg)
     LOG(LOG_LVL_TRACE, "ln_ble_disconnect conn_id=%d\r\n", evt_disconn->conn_idx);
 
     if((ble_role & BLE_ROLE_PERIPHERAL)) {
-        if(BLE_CONFIG_AUTO_ADV && LE_ADV_STATE_STOPED == le_adv_state_get())
+        if(BLE_CONFIG_AUTO_ADV && LE_ADV_STATE_STOPED == le_adv_state_get()
+            && !ln_ble_adv_user_stopped_get())
         {
             ln_ble_adv_start();
         }

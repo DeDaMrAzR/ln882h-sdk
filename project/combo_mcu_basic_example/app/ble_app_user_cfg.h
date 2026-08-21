@@ -13,6 +13,9 @@
 #define BLE_CONFIG_AUTO_ADV             (1)
 #define BLE_CONFIG_AUTO_SCAN            (0)
 
+/* support user stop advertising by AT command */
+#define BLE_CONFIG_USER_STOP_ADV        (1)
+
 /* enable ble data encrypt */
 #define BLE_CONFIG_SECURITY             (0)
 
