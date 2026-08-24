@@ -378,13 +378,13 @@ void serial_print_frame(const serial_frame_t *frame) {
         for (uint8_t j = 0; j < frame->attrs[i].param_len; j++) {
             LOG(LOG_LVL_INFO, "%02X ", frame->attrs[i].param[j]);
         }
-        Log_i("\n");
+        Log_i("\r\n");
     }
     
     Log_i("Checksum: 0x%02X\n", frame->checksum);
     Log_i("Frame Data: ");
     for (uint8_t i = 0; i < frame->frame_len; i++) {
-        Log_i("%02X ", frame->frame_data[i]);
+        LOG(LOG_LVL_INFO, "%02X ", frame->frame_data[i]);
     }
     Log_i("\n");
 }

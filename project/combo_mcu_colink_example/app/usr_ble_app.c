@@ -496,7 +496,6 @@ static void ln_ble_scan_report_cb(void *arg)
     }*/
     //hexdump(LOG_LVL_INFO, "adv data: ", (void *)p_scan_rpt->data, p_scan_rpt->length);
     //LOG(LOG_LVL_TRACE, "\r\n\r\n");
-    //限制最大堆积待处理广播数据的数量
     if(colink_remote_get_info()->scam_data_count < COLINK_REMOTE_SCAN_DATA_QUE) {
         colink_remote_get_info()->scam_data_count++;
         //LOG(LOG_LVL_INFO, "scan count %d\r\n\r\n", colink_remote_get_info()->scam_data_count);

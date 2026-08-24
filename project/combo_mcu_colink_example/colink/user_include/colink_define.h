@@ -26,7 +26,7 @@ typedef enum
 //#define COLINK_BLE_CTRL_EN              (1)
 
 
-#define COLINK_FW_VERSION               "1.0.0"
+#define COLINK_FW_VERSION               "1.0.1"
 #define COLINK_HW_VERSION               "1.0.0"
 #define COLINK_DEVELOP_MODE             (1)
 
@@ -34,13 +34,15 @@ typedef enum
 //#define COLINK_TEST_PID                 "100243eaf6"
 //#define COLINK_TEST_APIKEY              "749a8aca-85f7-4f67-a069-a88e4696b9d7"
 //#define COLINK_TEST_CHIPID              "03f20d845a8754fe"
-#define COLINK_TEST_MODEL               "CK-BL602-W102LG09HS-01"
-#define COLINK_TEST_UIID                (221)
+//#define COLINK_TEST_MODEL               "CK-BL602-W102LG09HS-01"
+//#define COLINK_TEST_UIID                (221)
 
 //1#
 #define COLINK_TEST_PID                 "1002c1736f"
 #define COLINK_TEST_APIKEY              "af6a7fea-80c0-4544-a5a2-207a3e655512"
 #define COLINK_TEST_CHIPID              "11f21d845a9756fe"
+#define COLINK_TEST_MODEL               "CK-BL602-W102LG09HS-01"
+#define COLINK_TEST_UIID                (221)
 
 
 #define SDK_VERSION		"git-a26d881cb35261b001ed86b1fec75731796e6933"

@@ -982,15 +982,25 @@ uint32_t json_compare_status(const device_status_t *old_sta, const device_status
     /* 灯光 */
     if (old_sta->light.l_switch != new_sta->light.l_switch)
         changes |= COLINK_CHG_LIGHT_TOTAL_SW;
+    switch(new_sta->light.l_type) {
+        case L_TYPE_WHITE: 
+            changes |= COLINK_CHG_WHITE_LIGHT_SW; break;
+        case L_TYPE_COLOR: 
+            changes |= COLINK_CHG_COLOR_LIGHT_SW; break;
+        case L_TYPE_SCENE: 
+        case L_TYPE_WHITE_COLOR: 
+            changes |= COLINK_CHG_COLOR_LIGHT_SW | COLINK_CHG_WHITE_LIGHT_SW; break;
+        default: break;
+    }
     if (old_sta->light.l_type != new_sta->light.l_type)
-        changes |= COLINK_CHG_LIGHT_MODE;
+        changes |= COLINK_CHG_LIGHT_MODE | COLINK_CHG_LIGHT_TOTAL_SW;
     if (old_sta->light.lw_switch != new_sta->light.lw_switch)
-        changes |= COLINK_CHG_WHITE_LIGHT_SW;
+        changes |= COLINK_CHG_WHITE_LIGHT_SW | COLINK_CHG_LIGHT_TOTAL_SW;
     if (old_sta->light.lc_switch != new_sta->light.lc_switch)
-        changes |= COLINK_CHG_COLOR_LIGHT_SW;
+        changes |= COLINK_CHG_COLOR_LIGHT_SW | COLINK_CHG_LIGHT_TOTAL_SW;
     if (old_sta->light.white_br != new_sta->light.white_br ||
         old_sta->light.white_ct != new_sta->light.white_ct)
-        changes |= COLINK_CHG_WHITE_LIGHT_CFG;
+        changes |= COLINK_CHG_WHITE_LIGHT_CFG | COLINK_CHG_LIGHT_TOTAL_SW;
     if (memcmp(&old_sta->light.color, &new_sta->light.color, sizeof(rgb_color_t)) != 0 ||
         old_sta->light.color_br != new_sta->light.color_br)
         changes |= COLINK_CHG_COLOR_LIGHT_CFG;

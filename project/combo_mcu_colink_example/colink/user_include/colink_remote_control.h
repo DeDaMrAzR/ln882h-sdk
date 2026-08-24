@@ -2,9 +2,9 @@
  * @file colink_remote_control.h
  * @brief 风扇灯BLE遥控器控制
  *
- * 遥控器BLE广播 -> 静态库解析 -> 本模块转换为设备状态变更:
- *   - 变化属性经UART下发MCU (数据源标记 COLINK_CMD_SRC_REM_CTL)
- *   - 变化JSON上报云端同步APP
+ * 遥控器BLE广播 -> 静态库解析 -> 本模块转换为控制属性:
+ *   - 属性经UART下发MCU (数据源标记 COLINK_CMD_SRC_REM_CTL), 不改本地状态
+ *   - MCU执行后IND_REQ回显状态, 由串口接收路径同步云端APP
  */
 
 #ifndef COLINK_REMOTE_CONTROL_H
@@ -14,7 +14,7 @@
 #include <stdint.h>
 
 #define COLINK_REMOTE_SCAN_DATA_QUE     32  /* 扫描数据背压计数上限 */
-#define COLINK_REMOTE_DEV_MAX           8   /* 最多绑定的遥控器个数 */
+#define COLINK_REMOTE_DEV_MAX           5   /* 最多绑定的遥控器个数, 超出则覆盖最早绑定的 */
 
 enum {
     COLINK_REMOTE_MSG_STUDY = 0,    /* 进入学习模式 */

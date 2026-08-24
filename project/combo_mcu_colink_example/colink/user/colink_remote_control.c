@@ -5,18 +5,19 @@
  * 数据链路:
  *   BLE扫描回调(usr_ble_app.c) -> COLINK_REMOTE_MSG_SCAN_RPT消息
  *   -> coolkitLightSmartCmdParse(静态库) -> colink_remote_cmd_parse_cbk(ColinkRemote任务)
- *   -> 更新 g_device_sta -> 1.变化属性经UART下发MCU(数据源=遥控器)
- *                        -> 2.变化JSON上报云端同步APP(colinkSendUpdate)
+ *   -> 遥控指令转为属性经UART下发MCU(数据源=遥控器, 不改本地状态/不上报云端)
+ *   -> MCU执行后 IND_REQ 回显最新状态
+ *   -> colink_uart_attrs_to_cloud(串口接收路径) 更新本地状态并上报云端同步APP
  *
  * 学习/绑定: 按 addr+group 记录遥控器, 持久化到KV
+ * 配对窗口: 上电自动进入配对模式(10s), 期间收到任意有效遥控数据即绑定;
+ *           正常学习模式(遥控0x13/消息触发)窗口30s
  */
 
 #include "coolkit_light_smart.h"
 #include "colink_remote_control.h"
 #include "colink_net_proto.h"
 #include "colink_uart_driver.h"
-#include "colink_network.h"
-#include "colink_profile.h"
 #include "colink_mcu_driver_port.h"
 #include "colink_define.h"
 
@@ -77,7 +78,8 @@
 #define REMOTE_SPEED_STEP_ADD   0x80
 #define REMOTE_SPEED_STEP_SUB   0x81
 
-#define REMOTE_STUDY_TIMEOUT_MS     (30*1000)  /* 学习模式超时 */
+#define REMOTE_STUDY_TIMEOUT_MS      (30*1000)  /* 学习模式超时 */
+#define REMOTE_STUDY_BOOT_TIMEOUT_MS (10*1000)  /* 上电自动配对窗口超时 */
 #define REMOTE_DIM_STEP_DEFAULT     10         /* 步进缺省量(Byte4=0x00时) */
 #define REMOTE_COUNTDOWN_MAX_MIN    1440       /* 倒计时上限(分钟) */
 
@@ -92,6 +94,7 @@ typedef struct
 COLINK_REMOTE_DRIVER_ADAPTER s_colinkRemoteDrvAdapter = {0};
 
 static void colink_remote_light_ind(uint8_t en);
+static void colink_remote_study_enter(uint32_t timeout_ms);
 
 
 COLINK_REMOTE_DRIVER_ADAPTER *colink_remote_get_info(void)
@@ -136,7 +139,8 @@ static void colink_remote_bind(uint32_t addr, uint8_t group)
         p->remote[p->remote_dev_num].addr  = addr;
         p->remote_dev_num++;
     } else {
-        /* 满则淘汰最旧的绑定 */
+        /* 已满(最多5个): 新遥控器覆盖最早绑定的(index 0), 其余依次前移 */
+        Log_i("remote list full, replace oldest 0x%08x", p->remote[0].addr);
         memmove(&p->remote[0], &p->remote[1], sizeof(remote_dev_t) * (COLINK_REMOTE_DEV_MAX - 1));
         p->remote[COLINK_REMOTE_DEV_MAX-1].en    = 1;
         p->remote[COLINK_REMOTE_DEV_MAX-1].group = group;
@@ -145,6 +149,14 @@ static void colink_remote_bind(uint32_t addr, uint8_t group)
     Log_i("bind remote addr 0x%08x group %d, total %d", addr, group, p->remote_dev_num);
 
     colink_remote_kv_save();
+
+    /* 配对成功: 发送ATTR_SERIAL_FRAME(0x05无参标记)通知MCU, MCU可蜂鸣/闪灯提示 */
+    {
+        serial_attribute_t attrs[1];
+        attrs[0].attr_id = ATTR_SERIAL_FRAME;
+        attrs[0].param_len = 0;
+        colink_uart_send_set_attrs(attrs, 1, COLINK_CMD_SRC_REM_CTL);
+    }
 }
 
 static void colink_remote_unbind(uint32_t addr)
@@ -177,136 +189,105 @@ static void colink_remote_clear_all(void)
     colink_remote_kv_save();
 }
 
-/* ========== 状态同步: 遥控器变更 -> MCU + 云端(APP) ========== */
+/* ========== 属性下发: 遥控器变更 -> MCU ========== */
 
 /**
- * @brief 将 g_device_sta 相对 old_sta 的变化下发MCU并上报云端
+ * @brief 遥控器控制仅下发属性到MCU(数据源=遥控器)
  *
- * 流程与 colink_apply_timer_action 一致:
- *   1. 派生设备总开关
- *   2. json_compare_status 提取变化位掩码
- *   3. json_build_changed_attrs -> UART SET_REQ (数据源=遥控器)
- *   4. json_generate_changed_status -> colinkSendUpdate 同步APP
+ * 不修改本地状态、不直接上报云端; MCU执行后通过 IND_REQ 回显最新状态,
+ * 由串口接收路径 colink_uart_attrs_to_cloud 完成本地状态更新与云端同步
  */
-static void colink_remote_sync_status(device_status_t *old_sta)
+static void colink_remote_send_attrs(const serial_attribute_t *attrs, uint8_t attr_count)
 {
-    g_device_sta.total_switch = g_device_sta.light.l_switch || g_device_sta.fan.f_switch;
-
-    uint32_t changes = json_compare_status(old_sta, &g_device_sta);
-    if (changes == 0) {
-        Log_i("[Remote] no state change, skip sync");
+    if (attrs == NULL || attr_count == 0)
         return;
-    }
-
-    /* 1) 变化属性下发MCU, 标记数据源为遥控器 */
-    serial_attribute_t attrs[SERIAL_MAX_ATTRIBUTES];
-    uint8_t attr_count = 0;
-    if (json_build_changed_attrs(changes, &g_device_sta, attrs, &attr_count) == 0) {
-        Log_i("[Remote] send %d changed attrs via UART", attr_count);
-        colink_uart_send_set_attrs(attrs, attr_count, COLINK_CMD_SRC_REM_CTL);
-    }
-
-    /* 2) 变化JSON上报云端同步APP */
-    if (DEVICE_ONLINE == colinkGetNetStatus()) {
-        char *json = NULL;
-        if (json_generate_changed_status(changes, &g_device_sta, &json) == 0 && json) {
-            Log_i("[Remote] report to cloud: %s", json);
-            colinkSendUpdate(json);
-            cJSON_free(json);
-        }
-    }
+    Log_i("[Remote] send %d attrs via UART", attr_count);
+    colink_uart_send_set_attrs(attrs, attr_count, COLINK_CMD_SRC_REM_CTL);
 }
 
-/* ========== 目标开关设置(不触发同步) ========== */
+static void colink_remote_u32_be(uint32_t val, uint8_t *bytes)
+{
+    bytes[0] = (val >> 24) & 0xFF;
+    bytes[1] = (val >> 16) & 0xFF;
+    bytes[2] = (val >> 8) & 0xFF;
+    bytes[3] = val & 0xFF;
+}
 
-static void colink_remote_set_light_sw(uint8_t act)
+/* 目标选择 */
+static uint8_t colink_remote_hit_light(uint8_t target)
+{
+    return (REMOTE_TARGET_LIGHT == target || REMOTE_TARGET_FAN_LIGHT == target);
+}
+
+static uint8_t colink_remote_hit_fan(uint8_t target)
+{
+    return (REMOTE_TARGET_FAN == target || REMOTE_TARGET_FAN_LIGHT == target);
+}
+
+/* 按动作计算目标值: 开1/关0/翻转(基于MCU最近回显的当前值取反) */
+static uint8_t colink_remote_calc_act(uint8_t act, uint8_t cur)
 {
     switch (act) {
-        case REMOTE_ACT_ON:     g_device_sta.light.l_switch = true;   break;
-        case REMOTE_ACT_OFF:    g_device_sta.light.l_switch = false;  break;
-        case REMOTE_ACT_TOGGLE: g_device_sta.light.l_switch = !g_device_sta.light.l_switch; break;
-        default: break;
+        case REMOTE_ACT_ON:     return 1;
+        case REMOTE_ACT_OFF:    return 0;
+        case REMOTE_ACT_TOGGLE: return !cur;
+        default:                return cur;
     }
 }
 
-static void colink_remote_set_fan_sw(uint8_t act)
+/* 开关动作(灯/风扇/蜂鸣器)转属性, 返回属性个数 */
+static uint8_t colink_remote_build_switch_attrs(uint8_t act, uint8_t target, serial_attribute_t *attrs)
 {
-    switch (act) {
-        case REMOTE_ACT_ON:     g_device_sta.fan.f_switch = true;   break;
-        case REMOTE_ACT_OFF:    g_device_sta.fan.f_switch = false;  break;
-        case REMOTE_ACT_TOGGLE: g_device_sta.fan.f_switch = !g_device_sta.fan.f_switch; break;
-        default: break;
+    uint8_t count = 0;
+
+    if (colink_remote_hit_light(target)) {
+        attrs[count].attr_id = ATTR_LIGHT_TOTAL_SW;
+        attrs[count].param_len = 1;
+        attrs[count].param[0] = colink_remote_calc_act(act, g_device_sta.light.l_switch ? 1 : 0);
+        count++;
     }
+    if (colink_remote_hit_fan(target)) {
+        attrs[count].attr_id = ATTR_FAN_SW;
+        attrs[count].param_len = 1;
+        attrs[count].param[0] = colink_remote_calc_act(act, g_device_sta.fan.f_switch ? 1 : 0);
+        count++;
+    }
+    if (REMOTE_TARGET_BUZZER == target) {
+        /* 蜂鸣器开 = 静音关 */
+        attrs[count].attr_id = ATTR_MUTE;
+        attrs[count].param_len = 1;
+        attrs[count].param[0] = !colink_remote_calc_act(act, g_device_sta.mute ? 0 : 1);
+        count++;
+    }
+    return count;
 }
 
-/* 蜂鸣器: 开=关闭静音, 关=打开静音 */
-static void colink_remote_set_buzzer(uint8_t act)
+/* 延时关闭转倒计时属性(0x9D/0x9F使能 + 0x9E/0xA0时长大端分钟), 返回属性个数 */
+static uint8_t colink_remote_build_countdown_attrs(uint8_t target, uint16_t minutes, serial_attribute_t *attrs)
 {
-    switch (act) {
-        case REMOTE_ACT_ON:     g_device_sta.mute = false; break;
-        case REMOTE_ACT_OFF:    g_device_sta.mute = true;  break;
-        case REMOTE_ACT_TOGGLE: g_device_sta.mute = !g_device_sta.mute; break;
-        default: break;
+    uint8_t count = 0;
+
+    if (colink_remote_hit_light(target)) {
+        attrs[count].attr_id = ATTR_LIGHT_COUNTDOWN_EN;
+        attrs[count].param_len = 1;
+        attrs[count].param[0] = 1;
+        count++;
+        attrs[count].attr_id = ATTR_LIGHT_COUNTDOWN;
+        attrs[count].param_len = 4;
+        colink_remote_u32_be(minutes, attrs[count].param);
+        count++;
     }
-}
-
-/* ========== 延时动作 ========== */
-
-/**
- * @brief 延时动作处理
- *
- * 延时关闭 -> 设置灯/风扇倒计时属性, 由MCU执行到期关闭, APP可见倒计时;
- * 延时开/翻转 -> 无对应倒计时语义, 由本地软件定时器到期后执行。
- */
-static void colink_remote_delay_action(uint8_t act, uint8_t target, uint32_t delay_s)
-{
-    COLINK_REMOTE_DRIVER_ADAPTER *p = colink_remote_get_info();
-    uint16_t minutes = (uint16_t)((delay_s + 59) / 60);
-
-    if (minutes < 1)   minutes = 1;
-    if (minutes > REMOTE_COUNTDOWN_MAX_MIN) minutes = REMOTE_COUNTDOWN_MAX_MIN;
-
-    if (act == REMOTE_ACT_OFF) {
-        /* l_countdown_time 与MCU回显路径(serial_attrs_map_to_dev_status)保持一致: 倒计时秒数 */
-        if (REMOTE_TARGET_LIGHT == target || REMOTE_TARGET_FAN_LIGHT == target) {
-            g_device_sta.light.l_countdown_enable = true;
-            g_device_sta.light.l_countdown_select = minutes;
-            g_device_sta.light.l_countdown_time   = delay_s;
-        }
-        if (REMOTE_TARGET_FAN == target || REMOTE_TARGET_FAN_LIGHT == target) {
-            g_device_sta.fan.f_countdown_enable = true;
-            g_device_sta.fan.f_countdown_select = minutes;
-            g_device_sta.fan.f_countdown_time   = delay_s;
-        }
-        Log_i("[Remote] delay off target %d after %d min", target, minutes);
-    } else {
-        p->delay_cfg.en     = 1;
-        p->delay_cfg.act    = act;
-        p->delay_cfg.target = target;
-        OS_TimerStop(&p->delay_timer);
-        OS_TimerChangePeriod(&p->delay_timer, delay_s * 1000);
-        Log_i("[Remote] delay act %d target %d after %d s", act, target, delay_s);
+    if (colink_remote_hit_fan(target)) {
+        attrs[count].attr_id = ATTR_FAN_COUNTDOWN_EN;
+        attrs[count].param_len = 1;
+        attrs[count].param[0] = 1;
+        count++;
+        attrs[count].attr_id = ATTR_FAN_COUNTDOWN;
+        attrs[count].param_len = 4;
+        colink_remote_u32_be(minutes, attrs[count].param);
+        count++;
     }
-}
-
-static void colink_remote_cancel_delay(uint8_t target)
-{
-    COLINK_REMOTE_DRIVER_ADAPTER *p = colink_remote_get_info();
-
-    OS_TimerStop(&p->delay_timer);
-    p->delay_cfg.en = 0;
-
-    if (REMOTE_TARGET_LIGHT == target || REMOTE_TARGET_FAN_LIGHT == target) {
-        g_device_sta.light.l_countdown_enable = false;
-        g_device_sta.light.l_countdown_select = 0;
-        g_device_sta.light.l_countdown_time   = 0;
-    }
-    if (REMOTE_TARGET_FAN == target || REMOTE_TARGET_FAN_LIGHT == target) {
-        g_device_sta.fan.f_countdown_enable = false;
-        g_device_sta.fan.f_countdown_select = 0;
-        g_device_sta.fan.f_countdown_time   = 0;
-    }
-    Log_i("[Remote] cancel delay, target %d", target);
+    return count;
 }
 
 /* ========== 各命令处理 ========== */
@@ -316,25 +297,60 @@ static void colink_remote_handle_switch(uint8_t *param)
     uint8_t act    = param[0];  /* Byte5 动作 */
     uint8_t target = param[1];  /* Byte4 目标 */
     uint32_t delay_s = (uint32_t)param[2] * 5 * 60 + param[3];
-    device_status_t old_sta = g_device_sta;
+    serial_attribute_t attrs[4];
+    uint8_t attr_count = 0;
 
     if (target > REMOTE_TARGET_BUZZER)
         return;
 
     if (REMOTE_ACT_CANCEL_DELAY == act) {
-        colink_remote_cancel_delay(target);
-    } else if (delay_s) {
-        colink_remote_delay_action(act, target, delay_s);
-    } else {
-        if (REMOTE_TARGET_LIGHT == target || REMOTE_TARGET_FAN_LIGHT == target)
-            colink_remote_set_light_sw(act);
-        if (REMOTE_TARGET_FAN == target || REMOTE_TARGET_FAN_LIGHT == target)
-            colink_remote_set_fan_sw(act);
-        if (REMOTE_TARGET_BUZZER == target)
-            colink_remote_set_buzzer(act);
+        /* 取消延时: 关闭对应倒计时并取消本地延时开/翻转动作 */
+        COLINK_REMOTE_DRIVER_ADAPTER *p = colink_remote_get_info();
+
+        OS_TimerStop(&p->delay_timer);
+        p->delay_cfg.en = 0;
+
+        if (colink_remote_hit_light(target)) {
+            attrs[attr_count].attr_id = ATTR_LIGHT_COUNTDOWN_EN;
+            attrs[attr_count].param_len = 1;
+            attrs[attr_count].param[0] = 0;
+            attr_count++;
+        }
+        if (colink_remote_hit_fan(target)) {
+            attrs[attr_count].attr_id = ATTR_FAN_COUNTDOWN_EN;
+            attrs[attr_count].param_len = 1;
+            attrs[attr_count].param[0] = 0;
+            attr_count++;
+        }
+        colink_remote_send_attrs(attrs, attr_count);
+        return;
     }
 
-    colink_remote_sync_status(&old_sta);
+    if (delay_s) {
+        if (REMOTE_ACT_OFF == act) {
+            /* 延时关闭 -> MCU倒计时, 到期由MCU执行, APP可见 */
+            uint16_t minutes = (uint16_t)((delay_s + 59) / 60);
+
+            if (minutes < 1) minutes = 1;
+            if (minutes > REMOTE_COUNTDOWN_MAX_MIN) minutes = REMOTE_COUNTDOWN_MAX_MIN;
+
+            attr_count = colink_remote_build_countdown_attrs(target, minutes, attrs);
+            colink_remote_send_attrs(attrs, attr_count);
+        } else {
+            /* 延时开/翻转无倒计时语义, 本地定时器到期后按普通开关下发 */
+            COLINK_REMOTE_DRIVER_ADAPTER *p = colink_remote_get_info();
+
+            p->delay_cfg.en     = 1;
+            p->delay_cfg.act    = act;
+            p->delay_cfg.target = target;
+            OS_TimerStop(&p->delay_timer);
+            OS_TimerChangePeriod(&p->delay_timer, delay_s * 1000);
+            Log_i("[Remote] delay act %d target %d after %d s", act, target, delay_s);
+        }
+        return;
+    }
+
+    colink_remote_send_attrs(attrs, colink_remote_build_switch_attrs(act, target, attrs));
 }
 
 static uint8_t colink_remote_clamp(int val, uint8_t min, uint8_t max)
@@ -350,34 +366,37 @@ static void colink_remote_handle_dim(uint8_t *param)
     uint8_t br   = param[1];    /* Byte4 亮度/步进量 */
     uint8_t ct   = param[2];    /* Byte3 色温 */
     uint8_t step = (br >= 1 && br <= 100) ? br : REMOTE_DIM_STEP_DEFAULT;
-    device_status_t old_sta = g_device_sta;
+    uint8_t new_br = g_device_sta.light.white_br;
+    uint8_t new_ct = g_device_sta.light.white_ct;
+    serial_attribute_t attrs[4];
+    uint8_t count = 0;
 
     switch (type) {
         case REMOTE_DIM_BR:
-            g_device_sta.light.white_br = colink_remote_clamp(br, 1, 100);
+            new_br = colink_remote_clamp(br, 1, 100);
             break;
         case REMOTE_DIM_CT:
-            g_device_sta.light.white_ct = colink_remote_clamp(ct, 0, 100);
+            new_ct = colink_remote_clamp(ct, 0, 100);
             break;
         case REMOTE_DIM_BR_CT:
-            g_device_sta.light.white_br = colink_remote_clamp(br, 1, 100);
-            g_device_sta.light.white_ct = colink_remote_clamp(ct, 0, 100);
+            new_br = colink_remote_clamp(br, 1, 100);
+            new_ct = colink_remote_clamp(ct, 0, 100);
             break;
         case REMOTE_DIM_BR_STEP_ADD:
         case REMOTE_DIM_BR_LONG_ADD:
-            g_device_sta.light.white_br = colink_remote_clamp(g_device_sta.light.white_br + step, 1, 100);
+            new_br = colink_remote_clamp(new_br + step, 1, 100);
             break;
         case REMOTE_DIM_BR_STEP_SUB:
         case REMOTE_DIM_BR_LONG_SUB:
-            g_device_sta.light.white_br = colink_remote_clamp(g_device_sta.light.white_br - step, 1, 100);
+            new_br = colink_remote_clamp(new_br - step, 1, 100);
             break;
         case REMOTE_DIM_CT_STEP_ADD:
         case REMOTE_DIM_CT_LONG_ADD:
-            g_device_sta.light.white_ct = colink_remote_clamp(g_device_sta.light.white_ct + step, 0, 100);
+            new_ct = colink_remote_clamp(new_ct + step, 0, 100);
             break;
         case REMOTE_DIM_CT_STEP_SUB:
         case REMOTE_DIM_CT_LONG_SUB:
-            g_device_sta.light.white_ct = colink_remote_clamp(g_device_sta.light.white_ct - step, 0, 100);
+            new_ct = colink_remote_clamp(new_ct - step, 0, 100);
             break;
         default:
             /* 变化速度/循环步进/步进结束等: 不映射设备状态 */
@@ -385,111 +404,147 @@ static void colink_remote_handle_dim(uint8_t *param)
             return;
     }
 
-    /* 调光动作保证灯处于白光开启状态 */
+    /* 灯未开或非白光模式: 开灯并切白光 */
     if (!g_device_sta.light.l_switch || g_device_sta.light.l_type != L_TYPE_WHITE) {
-        g_device_sta.light.l_switch   = true;
-        g_device_sta.light.lw_switch  = true;
-        g_device_sta.light.l_type     = L_TYPE_WHITE;
+        attrs[count].attr_id = ATTR_LIGHT_MODE;
+        attrs[count].param_len = 1;
+        attrs[count].param[0] = (uint8_t)L_TYPE_WHITE;
+        count++;
+        attrs[count].attr_id = ATTR_LIGHT_TOTAL_SW;
+        attrs[count].param_len = 1;
+        attrs[count].param[0] = 1;
+        count++;
+        attrs[count].attr_id = ATTR_WHITE_LIGHT_SW;
+        attrs[count].param_len = 1;
+        attrs[count].param[0] = 1;
+        count++;
     }
+    attrs[count].attr_id = ATTR_WHITE_LIGHT_CFG;
+    attrs[count].param_len = 2;
+    attrs[count].param[0] = new_br;
+    attrs[count].param[1] = new_ct;
+    count++;
 
-    colink_remote_sync_status(&old_sta);
+    colink_remote_send_attrs(attrs, count);
 }
 
 static void colink_remote_handle_fan_speed(uint8_t *param)
 {
     uint8_t gear = param[0];
     uint8_t speed_max = g_dev_cap.fan.speed_max ? g_dev_cap.fan.speed_max : 6;
-    device_status_t old_sta = g_device_sta;
+    uint8_t speed;
+    serial_attribute_t attrs[3];
+    uint8_t count = 0;
 
     if (gear >= 1 && gear <= 6) {
-        /* 关闭状态下需打开并调节到对应档位 */
-        g_device_sta.fan.f_switch = true;
-        g_device_sta.fan.f_mode   = FAN_MODE_MANUAL;
-        g_device_sta.fan.f_speed  = colink_remote_clamp(gear, 1, speed_max);
+        speed = colink_remote_clamp(gear, 1, speed_max);
     } else if (REMOTE_SPEED_STEP_ADD == gear) {
         uint8_t cur = g_device_sta.fan.f_switch ? g_device_sta.fan.f_speed : 0;
-        g_device_sta.fan.f_switch = true;
-        g_device_sta.fan.f_mode   = FAN_MODE_MANUAL;
-        g_device_sta.fan.f_speed  = colink_remote_clamp(cur + 1, 1, speed_max);
+        speed = colink_remote_clamp(cur + 1, 1, speed_max);
     } else if (REMOTE_SPEED_STEP_SUB == gear) {
         if (!g_device_sta.fan.f_switch)
             return;     /* 关闭状态下减档无意义 */
-        g_device_sta.fan.f_mode  = FAN_MODE_MANUAL;
-        g_device_sta.fan.f_speed = colink_remote_clamp(g_device_sta.fan.f_speed - 1, 1, speed_max);
+        speed = colink_remote_clamp(g_device_sta.fan.f_speed - 1, 1, speed_max);
     } else {
         return;
     }
 
-    colink_remote_sync_status(&old_sta);
+    /* 关闭状态下档位/加档需先开机 */
+    if (!g_device_sta.fan.f_switch) {
+        attrs[count].attr_id = ATTR_FAN_SW;
+        attrs[count].param_len = 1;
+        attrs[count].param[0] = 1;
+        count++;
+    }
+    attrs[count].attr_id = ATTR_FAN_MODE;
+    attrs[count].param_len = 1;
+    attrs[count].param[0] = (uint8_t)FAN_MODE_MANUAL;
+    count++;
+    attrs[count].attr_id = ATTR_FAN_SPEED;
+    attrs[count].param_len = 1;
+    attrs[count].param[0] = speed;
+    count++;
+
+    colink_remote_send_attrs(attrs, count);
 }
 
 static void colink_remote_handle_fan_mode(uint8_t *param)
 {
     uint8_t act  = param[0];    /* Byte5: 开(0x01)/关(0x00) */
     uint8_t mode = param[1];    /* Byte4: 自然风/舒适风/睡眠风 */
-    device_status_t old_sta = g_device_sta;
+    serial_attribute_t attrs[1];
 
     if (REMOTE_ACT_ON != act && REMOTE_ACT_OFF != act)
         return;
 
     if (REMOTE_ACT_OFF == act) {
         /* 关闭风模式回到手动档位风 */
-        g_device_sta.fan.f_mode = FAN_MODE_MANUAL;
+        attrs[0].param[0] = (uint8_t)FAN_MODE_MANUAL;
     } else {
         switch (mode) {
-            case 0x00: g_device_sta.fan.f_mode = FAN_MODE_NATURE;  break;
-            case 0x01: g_device_sta.fan.f_mode = FAN_MODE_COMFORT; break;
-            case 0x02: g_device_sta.fan.f_mode = FAN_MODE_SLEEP;   break;
+            case 0x00: attrs[0].param[0] = (uint8_t)FAN_MODE_NATURE;  break;
+            case 0x01: attrs[0].param[0] = (uint8_t)FAN_MODE_COMFORT; break;
+            case 0x02: attrs[0].param[0] = (uint8_t)FAN_MODE_SLEEP;   break;
             default: return;
         }
     }
+    attrs[0].attr_id = ATTR_FAN_MODE;
+    attrs[0].param_len = 1;
 
-    colink_remote_sync_status(&old_sta);
+    colink_remote_send_attrs(attrs, 1);
 }
 
 static void colink_remote_handle_fan_dir(uint8_t *param)
 {
     uint8_t dir = param[0];
-    device_status_t old_sta = g_device_sta;
+    uint8_t val;
+    serial_attribute_t attrs[1];
 
     switch (dir) {
         case 0x00:  /* 正转 */
-            g_device_sta.fan.f_direction = FAN_DIR_FORWARD;
+            val = (uint8_t)FAN_DIR_FORWARD;
             break;
         case 0x01:  /* 反转 */
-            g_device_sta.fan.f_direction = FAN_DIR_REVERSE;
+            val = (uint8_t)FAN_DIR_REVERSE;
             break;
         case 0x02:  /* 翻转 */
-            g_device_sta.fan.f_direction = (FAN_DIR_FORWARD == g_device_sta.fan.f_direction)
-                                            ? FAN_DIR_REVERSE : FAN_DIR_FORWARD;
+            val = (FAN_DIR_FORWARD == g_device_sta.fan.f_direction)
+                  ? (uint8_t)FAN_DIR_REVERSE : (uint8_t)FAN_DIR_FORWARD;
             break;
         default:
             return;
     }
+    attrs[0].attr_id = ATTR_FAN_DIR;
+    attrs[0].param_len = 1;
+    attrs[0].param[0] = val;
 
-    colink_remote_sync_status(&old_sta);
+    colink_remote_send_attrs(attrs, 1);
 }
 
 static void colink_remote_handle_fan_rock(uint8_t *param)
 {
     uint8_t rock = param[0];
-    device_status_t old_sta = g_device_sta;
+    uint8_t val;
+    serial_attribute_t attrs[1];
 
     switch (rock) {
         case 0x00:  /* 开启摇头 */
-            g_device_sta.fan.f_rock = true;
+            val = 1;
             break;
         case 0x01:  /* 关闭摇头 */
-            g_device_sta.fan.f_rock = false;
+            val = 0;
             break;
         case 0x02:  /* 翻转 */
-            g_device_sta.fan.f_rock = !g_device_sta.fan.f_rock;
+            val = g_device_sta.fan.f_rock ? 0 : 1;
             break;
         default:
             return;
     }
+    attrs[0].attr_id = ATTR_FAN_ROCK;
+    attrs[0].param_len = 1;
+    attrs[0].param[0] = val;
 
-    colink_remote_sync_status(&old_sta);
+    colink_remote_send_attrs(attrs, 1);
 }
 
 static void colink_remote_handle_study(uint8_t *param, FrameContent *cmd)
@@ -505,11 +560,7 @@ static void colink_remote_handle_study(uint8_t *param, FrameContent *cmd)
             break;
 
         case REMOTE_STUDY_ENTER:
-            p->study_en = 1;
-            colink_remote_light_ind(1);
-            OS_TimerStop(&p->timer);
-            OS_TimerStart(&p->timer);
-            Log_i("[Remote] enter study mode");
+            colink_remote_study_enter(REMOTE_STUDY_TIMEOUT_MS);
             break;
 
         case REMOTE_STUDY_CLEAR_ALL:
@@ -611,6 +662,21 @@ static void colink_remote_light_ind(uint8_t en)
     LN_UNUSED(en);
 }
 
+/**
+ * @brief 进入学习/配对模式
+ *
+ * ChangePeriod对未运行的定时器会自动启动, 已运行则以新周期重新计时的语义
+ */
+static void colink_remote_study_enter(uint32_t timeout_ms)
+{
+    COLINK_REMOTE_DRIVER_ADAPTER *p = colink_remote_get_info();
+
+    p->study_en = 1;
+    colink_remote_light_ind(1);
+    OS_TimerChangePeriod(&p->timer, timeout_ms);
+    Log_i("[Remote] enter study mode, timeout %d ms", timeout_ms);
+}
+
 static void colink_remote_pair_timer_cbk(void *arg)
 {
     LN_UNUSED(arg);
@@ -643,10 +709,7 @@ static void colink_remote_ctl_task_entry(void *params)
                 case COLINK_REMOTE_MSG_STUDY:
                 {
                     Log_i("COLINK_REMOTE_MSG_STUDY");
-                    p_remote_drv->study_en = 1;
-                    colink_remote_light_ind(1);
-                    OS_TimerStop(&p_remote_drv->timer);
-                    OS_TimerStart(&p_remote_drv->timer);
+                    colink_remote_study_enter(REMOTE_STUDY_TIMEOUT_MS);
                 }
                     break;
 
@@ -662,19 +725,14 @@ static void colink_remote_ctl_task_entry(void *params)
                 case COLINK_REMOTE_MSG_DELAY_ACT:
                 {
                     remote_delay_cfg_t *cfg = &p_remote_drv->delay_cfg;
-                    device_status_t old_sta = g_device_sta;
+                    serial_attribute_t attrs[4];
 
                     if (!cfg->en)
                         break;
                     cfg->en = 0;
 
                     Log_i("COLINK_REMOTE_MSG_DELAY_ACT act %d target %d", cfg->act, cfg->target);
-                    if (REMOTE_TARGET_LIGHT == cfg->target || REMOTE_TARGET_FAN_LIGHT == cfg->target)
-                        colink_remote_set_light_sw(cfg->act);
-                    if (REMOTE_TARGET_FAN == cfg->target || REMOTE_TARGET_FAN_LIGHT == cfg->target)
-                        colink_remote_set_fan_sw(cfg->act);
-
-                    colink_remote_sync_status(&old_sta);
+                    colink_remote_send_attrs(attrs, colink_remote_build_switch_attrs(cfg->act, cfg->target, attrs));
                 }
                     break;
 
@@ -731,7 +789,7 @@ void colink_remote_control_init(void)
         LN_ASSERT(1);
     }
 
-    if(OS_OK != OS_ThreadCreate(&s_colinkRemoteDrvAdapter.thread, "ColinkRemote", colink_remote_ctl_task_entry, NULL, OS_PRIORITY_BELOW_NORMAL, 2 * 1024))
+    if(OS_OK != OS_ThreadCreate(&s_colinkRemoteDrvAdapter.thread, "ColinkRemote", colink_remote_ctl_task_entry, NULL, OS_PRIORITY_BELOW_NORMAL, 4 * 1024))
     {
         LN_ASSERT(1);
     }
@@ -747,4 +805,7 @@ void colink_remote_control_init(void)
     {
         LN_ASSERT(1);
     }
+
+    /* 上电自动进入遥控器配对模式, 10s内收到任意有效遥控数据即绑定, 超时退出 */
+    colink_remote_study_enter(REMOTE_STUDY_BOOT_TIMEOUT_MS);
 }
