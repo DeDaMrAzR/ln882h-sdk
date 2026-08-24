@@ -123,14 +123,15 @@ static void usr_app_task_entry(void *params)
 
     /* 1. 设备状态/持久化/HAL 初始化(在上电即恢复继电器位置) */
     socket_channel_init();
-    socket_meter_init();
     socket_timer_init();
 
     /* 2. WiFi 启动(mac/netdev/sta_start) */
     wifi_manager_init();
     wifi_init_sta();
-    socket_net_cfg_wifi_ready();
 
+    OS_MsDelay(200);
+    socket_meter_init();
+    socket_net_cfg_wifi_ready();
     /* 3. 产测判定：上电扫描测试 AP —— 扫到且信号达标进产测，否则正常模式。
      *    须在 socket_net_cfg_init 之前(扫描回调会被 net_cfg 接管)。 */
     socket_factory_init();

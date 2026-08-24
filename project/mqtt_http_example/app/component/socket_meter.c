@@ -25,6 +25,7 @@ typedef struct {
     uint8_t  fault;             /* 当前/最近告警码 0..3 */
     bool     fault_latched;     /* 锁定告警(上升沿只报一次，重启前不清) */
     uint32_t last_notify_ms;
+    uint32_t last_dbg_ms;       /* 5s 计量日志节流 */
     float    last_reported_power;
     uint32_t last_pulse_wh;     /* 上次读到的驱动脉冲电量(BL0937) */
     uint32_t low_power_since_ms;
@@ -44,10 +45,13 @@ static void post_meter_mqtt(float v, float i, float p, float e)
     if (res == NULL) {
         return;
     }
+    /* 电量只保留两位小数(kWh)，避免 float→double 的长尾噪声。 */
+    float e2 = (float)(int32_t)(e * 100.0f + 0.5f) / 100.0f;
+
     tm_data_set_float(res, "Voltage", v, 0);
     tm_data_set_float(res, "Current", i, 0);
     tm_data_set_float(res, "Power", p, 0);
-    tm_data_set_float(res, "PowerConsumption", e, 0);
+    tm_data_set_float(res, "PowerConsumption", e2, 0);
     tm_post_property(res, 3000);   /* res 在内部释放 */
 }
 
@@ -95,6 +99,20 @@ void socket_meter_tick(uint32_t now_ms)
 #endif
 
     hal_meter_read(&v, &i, &p);
+
+    /* 每 5s 打印一次计量数据(定点格式，不依赖浮点 printf)。 */
+    if ((now_ms - s.last_dbg_ms) >= 5000u) {
+        int32_t vx = (int32_t)(v * 10.0f + 0.5f);
+        int32_t ix = (int32_t)(i * 1000.0f + 0.5f);
+        int32_t px = (int32_t)(p * 10.0f + 0.5f);
+        int32_t ex = (int32_t)(socket_meter_get_energy() * 100.0f + 0.5f);
+        s.last_dbg_ms = now_ms;
+        LOG(LOG_LVL_INFO, "[meter] v=%d.%dV i=%d.%03dA p=%d.%dW e=%d.%02dkWh\r\n",
+            (int)(vx / 10), (int)(vx % 10),
+            (int)(ix / 1000), (int)(ix % 1000),
+            (int)(px / 10), (int)(px % 10),
+            (int)(ex / 100), (int)(ex % 100));
+    }
 
     OS_MutexLock(&s_lock, OS_WAIT_FOREVER);
     {

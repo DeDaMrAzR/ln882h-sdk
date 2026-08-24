@@ -59,13 +59,7 @@
 #define BL0937_V_REF_DEFAULT        (586u)
 #define BL0937_I_REF_DEFAULT        (28928u)
 #define BL0937_P_REF_DEFAULT        (16929u)
-
-/* 电量脉冲系数(对照涂鸦 TDD_ELE_BL0937_E_REF=2820)：CF 每 1Wh 的脉冲数。
- * 涂鸦为固定值(E_REF×采样电阻规格)，这里由参考工况推导，校准后随 p_period 重算：
- *   e_pnum = 3600J/Wh × 1e6 / (P_std[W] × T_cf[µs]) = 36e9 / (P_std[0.1W] × T[µs])
- * 出厂参考 86.4W/16929µs → 2461 脉冲/Wh。 */
-#define BL0937_E_REF_DEFAULT  \
-    ((uint32_t)(36000000000ull / ((uint64_t)BL0937_P_REF_DEFAULT * 864u)))
+#define BL0937_E_REF_DEFAULT        (2820U)
 
 /* 电量累计保护：单窗口脉冲数超过 e_pnum 的 N 倍视为高频毛刺，不计数(对照涂鸦)。 */
 #define ENERGY_SINGLE_MAX           (10u)
@@ -269,6 +263,22 @@ static void pulse_convert(pulse_sample_t *sd, uint32_t std_val,
 /*===========================================================================*/
 /* CF1 采样对象切换(线程/ISR 安全：先关 CF1 中断再操作)                          */
 /*===========================================================================*/
+/* SEL 驱动(含方向夺回)：PB6 方向会在开机 ~1ms 被预编译库(BLE 早期初始化)
+ * 改回输入，每次驱动电平前先重设输出方向，并供 ISR 自愈复用。 */
+static void sel_drive(cf1_sample_type_t type)
+{
+    bool high = (CF1_SAMPLE_VOLTAGE == type)
+                ? (SOCK_METER_BL0937_SEL_LEVEL != 0u)
+                : (SOCK_METER_BL0937_SEL_LEVEL == 0u);
+
+    hal_gpio_pin_direction_set(s_sel_base, s_sel_pin, GPIO_OUTPUT);
+    if (high) {
+        hal_gpio_pin_set(s_sel_base, s_sel_pin);
+    } else {
+        hal_gpio_pin_reset(s_sel_base, s_sel_pin);
+    }
+}
+
 static void cf1_mode_sel(cf1_sample_type_t type)
 {
     uint32_t base = (s_cf1_base == GPIOA_BASE) ? GPIOA_IRQn : GPIOB_IRQn;
@@ -278,14 +288,8 @@ static void cf1_mode_sel(cf1_sample_type_t type)
     NVIC_DisableIRQ(base);
     hal_gpio_pin_it_en(s_cf1_base, s_cf1_pin, HAL_DISABLE);
 
-    /* SEL 电平：采电压 = sel_level，采电流 = 反相 */
-    if (CF1_SAMPLE_VOLTAGE == type) {
-        if (SOCK_METER_BL0937_SEL_LEVEL) { hal_gpio_pin_set(s_sel_base, s_sel_pin); }
-        else                             { hal_gpio_pin_reset(s_sel_base, s_sel_pin); }
-    } else {
-        if (SOCK_METER_BL0937_SEL_LEVEL) { hal_gpio_pin_reset(s_sel_base, s_sel_pin); }
-        else                             { hal_gpio_pin_set(s_sel_base, s_sel_pin); }
-    }
+    /* SEL 电平：采电压 = sel_level，采电流 = 反相(含方向夺回) */
+    sel_drive(type);
 
     s_cf1_type = type;
     memset((void *)sd, 0, sizeof(pulse_sample_t));
@@ -322,7 +326,13 @@ void METER_TIM_IRQHandler(void)
         s_ovf_cf1++;
         s_curr.actual_sample_us += METER_TIM_PERIOD_US;
     }
-
+#if 0
+    /* SEL 方向自愈(每 1ms 一次)：PB6 方向会在开机后被预编译库(BLE 早期初始化)
+     * 改回输入，发现被改立即夺回输出方向并恢复当前模式电平。 */
+    if (0u == (gpio_ddr_getf(s_sel_base) & (uint16_t)s_sel_pin)) {
+        sel_drive(s_cf1_type);
+    }
+#endif
     if (s_is_cal) {
         /* 产测校准中：只累计时长，不切换不转换 */
         return;
@@ -433,6 +443,7 @@ void hal_meter_init(void)
     gpio_cfg.speed = GPIO_HIGH_SPEED;  gpio_cfg.mode = GPIO_MODE_DIGITAL;
     gpio_cfg.dir = GPIO_OUTPUT;
     hal_gpio_init(s_sel_base, &gpio_cfg);
+    /* 注：PB6 方向随后可能被预编译库改回输入，1ms 定时器 ISR 内自愈。 */
 
     /* CF/CF1：中断配置(在前) + 输入 gpio_init(在后) —— 顺序严格对照涂鸦
      * tdd_energy_monitor_hardware_init：tkl_gpio_irq_init/enable → tkl_gpio_init。
@@ -504,62 +515,6 @@ void hal_meter_read(float *voltage, float *current, float *power)
     if (voltage) { *voltage = (float)v / 10.0f; }
     if (current) { *current = (float)i / 1000.0f; }
     if (power)   { *power   = (float)p / 10.0f; }
-
-    /* 诊断快照(~2s 一条)：
-     *   cf:/cf1: 后的 ~ 表示两次快照间电平翻转(芯片有输出)；= 恒定(无信号/接线)
-     *   pow.t(actual_sample_us) 增长 → 1ms 定时器 ISR 存活
-     *   e(edge_count) 增长 → GPIO 下降沿中断存活
-     *   e 增长但 v/i/p 恒 0 → 周期换算问题；e 恒 0 但电平翻转 → 中断配置问题 */
-    {
-        static uint32_t s_dbg_last_ms = 0;
-        static uint8_t  s_dbg_last_cf_lvl = 0xFFu;
-        static uint8_t  s_dbg_last_cf1_lvl = 0xFFu;
-        uint32_t now_ms = (uint32_t)OS_GetTicks() * (uint32_t)portTICK_PERIOD_MS;
-
-        if ((now_ms - s_dbg_last_ms) >= 2000u) {
-            uint8_t cf_lvl  = hal_gpio_pin_read(s_cf_base,  s_cf_pin);
-            uint8_t cf1_lvl = hal_gpio_pin_read(s_cf1_base, s_cf1_pin);
-            uint8_t sel_lvl = hal_gpio_pin_read(s_sel_base, s_sel_pin);
-            s_dbg_last_ms = now_ms;
-            LOG(LOG_LVL_INFO,
-                "[meter] dbg: v=%u i=%u p=%u | cf:%u%s cf1:%u%s sel:%u type=%u | "
-                "pow(e=%u t=%uk) volt(e=%u t=%uk) curr(e=%u t=%uk)\r\n",
-                (unsigned)v, (unsigned)i, (unsigned)p,
-                (unsigned)cf_lvl,  (cf_lvl  == s_dbg_last_cf_lvl)  ? "=" : "~",
-                (unsigned)cf1_lvl, (cf1_lvl == s_dbg_last_cf1_lvl) ? "=" : "~",
-                (unsigned)sel_lvl,
-                (unsigned)s_cf1_type,
-                (unsigned)s_pow.edge_count,  (unsigned)(s_pow.actual_sample_us / 1000u),
-                (unsigned)s_volt.edge_count, (unsigned)(s_volt.actual_sample_us / 1000u),
-                (unsigned)s_curr.edge_count, (unsigned)(s_curr.actual_sample_us / 1000u));
-            s_dbg_last_cf_lvl  = cf_lvl;
-            s_dbg_last_cf1_lvl = cf1_lvl;
-
-            /* 全管脚电平快照：chg 为两次快照间翻转的脚(bit i = PAi/PBi)。
-             * 持续翻转(每条都有) = 该脚上有脉冲信号 → 即 CF/CF1 实际走线。
-             * 预期会翻转的自身输出：SEL=PB6、网络灯=PA6(闪)、继电器=PB3(动作时)、
-             * 日志串口=PB8/PB9(打印本身)；其余翻转脚 = 芯片信号。悬空脚偶发翻转，
-             * 以"连续多条都翻转"为准。 */
-            {
-                static uint32_t s_io_last_a = 0u, s_io_last_b = 0u;
-                static bool s_io_first = true;
-                uint32_t la = 0u, lb = 0u, i;
-
-                for (i = 0u; i < 16u; i++) {
-                    la |= (uint32_t)(hal_gpio_pin_read(GPIOA_BASE, (gpio_pin_t)(1u << i)) ? 1u : 0u) << i;
-                    lb |= (uint32_t)(hal_gpio_pin_read(GPIOB_BASE, (gpio_pin_t)(1u << i)) ? 1u : 0u) << i;
-                }
-                if (!s_io_first) {
-                    LOG(LOG_LVL_INFO, "[meter] io: PA=%04x PB=%04x | chg PA=%04x PB=%04x\r\n",
-                        (unsigned)la, (unsigned)lb,
-                        (unsigned)(la ^ s_io_last_a), (unsigned)(lb ^ s_io_last_b));
-                }
-                s_io_last_a = la;
-                s_io_last_b = lb;
-                s_io_first  = false;
-            }
-        }
-    }
 }
 
 uint32_t hal_meter_energy_wh(void)

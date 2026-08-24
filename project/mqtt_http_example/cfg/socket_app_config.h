@@ -231,7 +231,7 @@ extern "C" {
 #endif
 /* BL0937 脉冲测频用的硬件定时器：TIMER0/1/2 可选(TIMER3 已被 ln_pm 电源管理占用)。 */
 #ifndef SOCK_METER_BL0937_TIMER_ID
-#define SOCK_METER_BL0937_TIMER_ID  0u
+#define SOCK_METER_BL0937_TIMER_ID  1u
 #endif
 /* BL0942 片选地址(0~3，由芯片 A1/A2_NCS 管脚上/下拉决定，默认悬空=0)。 */
 #ifndef SOCK_METER_BL0942_ADDR
@@ -255,7 +255,7 @@ extern "C" {
 /* CF/CF1 输入上下拉：0=下拉(涂鸦板有外部上拉时的参考配置)
  * 1=上拉(板卡 CF/CF1 为开漏输出且无外部上拉时用，否则管脚恒低无脉冲)。 */
 #ifndef SOCK_METER_BL0937_INPUT_PULLUP
-#define SOCK_METER_BL0937_INPUT_PULLUP 0
+#define SOCK_METER_BL0937_INPUT_PULLUP 1
 #endif
 /* 产测校准基准(×10 定点；产测写入 KV 后可覆盖) */
 #ifndef SOCK_METER_CAL_VOLTAGE
@@ -272,7 +272,7 @@ extern "C" {
 /* 触发：上电扫描测试 AP(对照涂鸦 tuya_mdev_test1/2)，扫到且信号达标即进产测；
  * 未扫到则进入正常工作模式。校准标准负载即上面的 SOCK_METER_CAL_*。 */
 #ifndef SOCK_FACTORY_EN
-#define SOCK_FACTORY_EN            0
+#define SOCK_FACTORY_EN            1
 #endif
 #ifndef SOCK_FACTORY_WIFI_SSID
 #define SOCK_FACTORY_WIFI_SSID     "tuya_mdev_test1"   /* 产测上位机热点名 */
@@ -286,7 +286,7 @@ extern "C" {
 /* 防呆(参考涂鸦 ENABLE_CAL_FAILED_NOT_INIT_BUTTON)：使能计量且产测未通过(未校准)时，
  * 按键功能不生效；产测触发手势本身仍放行(否则无法进入校准解锁)。*/
 #ifndef SOCK_FACTORY_KEY_GUARD_EN
-#define SOCK_FACTORY_KEY_GUARD_EN  0
+#define SOCK_FACTORY_KEY_GUARD_EN  1
 #endif
 
 /* 上报策略：周期 OR 变化量(取先到者)，变化量触发有最小间隔地板 */
