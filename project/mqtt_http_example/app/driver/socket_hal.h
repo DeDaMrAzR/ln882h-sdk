@@ -75,6 +75,13 @@ void hal_meter_read(float *voltage, float *current, float *power);
  */
 int hal_meter_calibrate(uint32_t v_x10, uint32_t i_ma, uint32_t p_x10);
 
+/**
+ * @brief 读取本次上电累计电量(Wh)。仅 BL0937 实现(CF 脉冲计数折算，
+ *        对照涂鸦 TDD_ELE_BL0937_E_REF)；其他芯片无此实现，socket_meter
+ *        仅在 BL0937 下调用，否则退回 energy_acc_power 功率积分。
+ */
+uint32_t hal_meter_energy_wh(void);
+
 /* ---- 系统 ---- */
 /** 重置配网：清除已存 WiFi STA 凭据并软重启(长按触发)。不返回。 */
 void hal_system_reset_pairing(void);

@@ -167,6 +167,12 @@ void energy_acc_power(float power_w, uint32_t now_ms)
     }
 }
 
+void energy_add_wh(uint32_t wh)
+{
+    /* 整数 Wh 直接入账(u32 上限 ~4.29e9 Wh，设备全寿命不可达)。 */
+    s_energy_wh += wh;
+}
+
 uint32_t energy_get_wh(void)
 {
     return s_energy_wh;

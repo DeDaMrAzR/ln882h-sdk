@@ -26,6 +26,7 @@ typedef struct {
     bool     fault_latched;     /* 锁定告警(上升沿只报一次，重启前不清) */
     uint32_t last_notify_ms;
     float    last_reported_power;
+    uint32_t last_pulse_wh;     /* 上次读到的驱动脉冲电量(BL0937) */
     uint32_t low_power_since_ms;
     uint32_t ov_curr_since_ms;
     uint32_t ov_vol_since_ms;
@@ -160,8 +161,20 @@ void socket_meter_tick(uint32_t now_ms)
     }
     OS_MutexUnlock(&s_lock);
 
-    /* 电量累计 + 存盘(append 日志，模块内部门控，不走 KV) */
+    /* 电量累计 + 存盘(append 日志，模块内部门控，不走 KV)。
+     * BL0937：用驱动 CF 脉冲计数的电量(对照涂鸦 pf_num)，取增量入账；
+     * 其他芯片退回按瞬时功率积分。 */
+#if (SOCK_METER_CHIP == SOCK_METER_CHIP_BL0937)
+    {
+        uint32_t pulse_wh = hal_meter_energy_wh();
+        if (pulse_wh != s.last_pulse_wh) {
+            energy_add_wh(pulse_wh - s.last_pulse_wh);
+            s.last_pulse_wh = pulse_wh;
+        }
+    }
+#else
     energy_acc_power(p, now_ms);
+#endif
     energy_flush_tick(now_ms);
 
     if (do_notify) {

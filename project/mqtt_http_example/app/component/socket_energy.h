@@ -27,6 +27,9 @@ void energy_init(void);
 /** 按瞬时功率累加(内部按 W·ms 积分进位为 Wh)。每次计量采样调用。 */
 void energy_acc_power(float power_w, uint32_t now_ms);
 
+/** 整数 Wh 累加(脉冲计量芯片的增量入账，BL0937 路径使用)。 */
+void energy_add_wh(uint32_t wh);
+
 /** 当前累计电量(Wh)。 */
 uint32_t energy_get_wh(void);
 

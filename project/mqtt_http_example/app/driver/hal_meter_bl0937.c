@@ -15,8 +15,9 @@
  * 三路脉冲周期，持久化到 KV(STORE_KEY_METERCAL)；上电加载，未命中用出厂
  * 参考系数(220V/0.392A/86.4W/1mΩ 采样电阻实测得到)。
  *
- * 电量(PowerConsumption)由上层 socket_energy 按 P 积分，本驱动不做电量。
- * 内部单位与涂鸦一致：电压 0.1V / 电流 mA / 功率 0.1W。
+ * 电量：CF 脉冲计数折算(对照涂鸦 TDD_ELE_BL0937_E_REF/pf_num)，每个功率窗口
+ * 累计 CF 边沿数，满 e_pnum 个脉冲进位 1Wh；累计值由上层 socket_energy 持久化。
+ * 内部单位与涂鸦一致：电压 0.1V / 电流 mA / 功率 0.1W / 电量 1Wh。
  */
 
 #include "socket_app_config.h"
@@ -59,6 +60,16 @@
 #define BL0937_I_REF_DEFAULT        (28928u)
 #define BL0937_P_REF_DEFAULT        (16929u)
 
+/* 电量脉冲系数(对照涂鸦 TDD_ELE_BL0937_E_REF=2820)：CF 每 1Wh 的脉冲数。
+ * 涂鸦为固定值(E_REF×采样电阻规格)，这里由参考工况推导，校准后随 p_period 重算：
+ *   e_pnum = 3600J/Wh × 1e6 / (P_std[W] × T_cf[µs]) = 36e9 / (P_std[0.1W] × T[µs])
+ * 出厂参考 86.4W/16929µs → 2461 脉冲/Wh。 */
+#define BL0937_E_REF_DEFAULT  \
+    ((uint32_t)(36000000000ull / ((uint64_t)BL0937_P_REF_DEFAULT * 864u)))
+
+/* 电量累计保护：单窗口脉冲数超过 e_pnum 的 N 倍视为高频毛刺，不计数(对照涂鸦)。 */
+#define ENERGY_SINGLE_MAX           (10u)
+
 /* CF1 采样对象 */
 typedef enum {
     CF1_SAMPLE_IDLE = 0,
@@ -68,10 +79,9 @@ typedef enum {
 
 /* 脉冲采样缓存(GPIO ISR 与定时器 ISR 共享，volatile) */
 typedef struct {
-    volatile uint32_t last_time;             /* 上一边沿的定时器 µs 读数 */
+    volatile uint32_t last_time;             /* 上一边沿的扩展 µs 时基(裸计数+ovf×1000) */
     volatile uint32_t period[SAMPLE_CACHE_NUMBER];
     volatile uint32_t edge_count;
-    volatile uint32_t period_overflow_cnt;   /* 两边沿间定时器回绕次数 */
     volatile uint32_t actual_sample_us;      /* 本窗口累计采样时长 */
     volatile uint32_t desired_sample_us;     /* 目标窗口时长 */
     volatile uint8_t  convert_flag;
@@ -85,9 +95,10 @@ typedef struct {
     uint32_t v_period;   /* 标准电压下的 CF1(电压) 脉冲周期 µs */
     uint32_t i_period;   /* 标准电流下的 CF1(电流) 脉冲周期 µs */
     uint32_t p_period;   /* 标准功率下的 CF 脉冲周期 µs */
+    uint32_t e_pnum;     /* CF 每 1Wh 脉冲数(由 p_period 推导) */
 } meter_cal_t;
 
-#define METER_CAL_MAGIC   0x4D434C31u   /* "MCL1" */
+#define METER_CAL_MAGIC   0x4D434C32u   /* "MCL2"(MCL1 无 e_pnum 字段) */
 
 /*===========================================================================*/
 /* 运行状态                                                                   */
@@ -103,11 +114,15 @@ static volatile uint32_t s_volt_x10 = 0;       /* 转换结果：0.1V */
 static volatile uint32_t s_curr_ma = 0;        /* mA */
 static volatile uint32_t s_pow_x10  = 0;       /* 0.1W */
 
+static volatile uint32_t s_pf_number = 0;      /* CF 脉冲累计(不足 1Wh 的余数) */
+static volatile uint32_t s_energy_wh = 0;      /* 本次上电累计电量(Wh，u32 对齐读原子) */
+
 static meter_cal_t s_cal = {
     .magic = METER_CAL_MAGIC,
     .v_period = BL0937_V_REF_DEFAULT,
     .i_period = BL0937_I_REF_DEFAULT,
     .p_period = BL0937_P_REF_DEFAULT,
+    .e_pnum   = BL0937_E_REF_DEFAULT,
 };
 
 static uint32_t s_std_v_x10 = 2200u;           /* 校准用的标准值(默认 220.0V/0.392A/86.4W) */
@@ -144,39 +159,31 @@ static inline uint32_t meter_time_now(uint32_t ovf_cnt)
     return hal_tim_get_current_cnt_value(METER_TIM_BASE) + ovf_cnt * METER_TIM_PERIOD_US;
 }
 
-/** GPIO ISR 公共路径：按当前 CF1 采样对象记录边沿时刻。 */
+/** GPIO ISR 公共路径：按当前 CF1 采样对象记录边沿时刻(扩展 µs 时基)。 */
 static void meter_pulse_isr(pulse_sample_t *sd, uint32_t ovf_cnt)
 {
     uint32_t cur = meter_time_now(ovf_cnt);
-    uint32_t period;
 
     if (0u == sd->edge_count) {
         /* 首个边沿：无上一时刻，无法算周期 */
         sd->edge_count = 1u;
         sd->last_time = cur;
-        sd->period_overflow_cnt = 0u;
         sd->actual_sample_us = 0u;
         return;
     }
     sd->edge_count++;
 
-    if ((cur > sd->last_time) && (0u == sd->period_overflow_cnt)) {
-        period = cur - sd->last_time;
-    } else if (sd->period_overflow_cnt > 0u) {
-        period = (METER_TIM_PERIOD_US - sd->last_time)
-               + ((sd->period_overflow_cnt - 1u) * METER_TIM_PERIOD_US)
-               + (cur % METER_TIM_PERIOD_US);
-        sd->period_overflow_cnt = 0u;
-    } else {
-        /* 回绕标志尚未更新(中断竞争)，放弃本边沿 */
-        sd->last_time = cur % METER_TIM_PERIOD_US;
-        sd->period_overflow_cnt = 0u;
+    /* 扩展时基单调递增，直接做差。cur<=last 仅出现在两种情况：
+     * 1) 定时器已回绕但 ovf 计数尚未更新的竞争窗口；2) ovf×1000 的 u32 回绕(~71min)。
+     * 均丢弃本边沿(对照涂鸦第三分支)，last_time 前移后自愈。 */
+    if (cur <= sd->last_time) {
+        sd->last_time = cur;
         return;
     }
 
-    sd->period[sd->index] = period;
+    sd->period[sd->index] = cur - sd->last_time;
     sd->index = (sd->index + 1u) % SAMPLE_CACHE_NUMBER;
-    sd->last_time = cur % METER_TIM_PERIOD_US;
+    sd->last_time = cur;
 }
 
 /* ovf 计数由定时器 ISR 维护；GPIO ISR 读取时需与定时器 ISR 同步(同优先级不会互相打断) */
@@ -383,6 +390,18 @@ void METER_TIM_IRQHandler(void)
     if (s_pow.convert_flag) {
         s_pow.convert_flag = 0u;
         pulse_convert(&s_pow, s_std_p_x10, s_cal.p_period, &s_pow_x10);
+
+        /* 电量累计(对照涂鸦 pf_number/pf_num)：带载时计 CF 脉冲，满 e_pnum 进位 1Wh。
+         * 单窗口脉冲数超 ENERGY_SINGLE_MAX×e_pnum 视为高频毛刺，不计数。 */
+        if ((s_pow_x10 > POWER_LOW_LIMIT_X10) &&
+            (s_pow.edge_count < (uint32_t)(ENERGY_SINGLE_MAX * s_cal.e_pnum))) {
+            s_pf_number += s_pow.edge_count - 1u;
+            if (s_pf_number >= s_cal.e_pnum) {
+                s_energy_wh += s_pf_number / s_cal.e_pnum;
+                s_pf_number %= s_cal.e_pnum;
+            }
+        }
+
         /* 功率窗口滑动清零 */
         s_pow.edge_count = 1u;
         s_pow.actual_sample_us = 0u;
@@ -415,12 +434,9 @@ void hal_meter_init(void)
     gpio_cfg.dir = GPIO_OUTPUT;
     hal_gpio_init(s_sel_base, &gpio_cfg);
 
-    /* CF/CF1：输入下拉 + 下降沿中断 */
-    gpio_cfg.pull = GPIO_PULL_DOWN;
-    gpio_cfg.dir  = GPIO_INPUT;
-    hal_gpio_init(s_cf_base,  &gpio_cfg);
-    hal_gpio_init(s_cf1_base, &gpio_cfg);
-
+    /* CF/CF1：中断配置(在前) + 输入 gpio_init(在后) —— 顺序严格对照涂鸦
+     * tdd_energy_monitor_hardware_init：tkl_gpio_irq_init/enable → tkl_gpio_init。
+     * 上下拉由 SOCK_METER_BL0937_INPUT_PULLUP 选，下降沿中断。 */
     hal_gpio_pin_it_cfg(s_cf_base,  s_cf_pin,  GPIO_INT_FALLING);
     hal_gpio_pin_it_cfg(s_cf1_base, s_cf1_pin, GPIO_INT_FALLING);
     hal_gpio_pin_it_en(s_cf_base,  s_cf_pin,  HAL_ENABLE);
@@ -428,16 +444,24 @@ void hal_meter_init(void)
     NVIC_EnableIRQ((s_cf_base  == GPIOA_BASE) ? GPIOA_IRQn : GPIOB_IRQn);
     NVIC_EnableIRQ((s_cf1_base == GPIOA_BASE) ? GPIOA_IRQn : GPIOB_IRQn);
 
+    gpio_cfg.pull = SOCK_METER_BL0937_INPUT_PULLUP ? GPIO_PULL_UP : GPIO_PULL_DOWN;
+    gpio_cfg.dir  = GPIO_INPUT;
+    hal_gpio_init(s_cf_base,  &gpio_cfg);
+    hal_gpio_init(s_cf1_base, &gpio_cfg);
+
     /* 加载校准系数(KV 优先，未命中用出厂参考) */
     if ((param_get_blob(STORE_KEY_METERCAL, &cal, sizeof(cal)) == (int)sizeof(cal)) &&
         (cal.magic == METER_CAL_MAGIC) &&
-        (cal.v_period > 0u) && (cal.i_period > 0u) && (cal.p_period > 0u)) {
+        (cal.v_period > 0u) && (cal.i_period > 0u) &&
+        (cal.p_period > 0u) && (cal.e_pnum > 0u)) {
         s_cal = cal;
-        LOG(LOG_LVL_INFO, "[meter] bl0937 cal from kv: v=%u i=%u p=%u\r\n",
-            (unsigned)s_cal.v_period, (unsigned)s_cal.i_period, (unsigned)s_cal.p_period);
+        LOG(LOG_LVL_INFO, "[meter] bl0937 cal from kv: v=%u i=%u p=%u e=%u\r\n",
+            (unsigned)s_cal.v_period, (unsigned)s_cal.i_period,
+            (unsigned)s_cal.p_period, (unsigned)s_cal.e_pnum);
     } else {
-        LOG(LOG_LVL_INFO, "[meter] bl0937 cal default(ref): v=%u i=%u p=%u\r\n",
-            (unsigned)s_cal.v_period, (unsigned)s_cal.i_period, (unsigned)s_cal.p_period);
+        LOG(LOG_LVL_INFO, "[meter] bl0937 cal default(ref): v=%u i=%u p=%u e=%u\r\n",
+            (unsigned)s_cal.v_period, (unsigned)s_cal.i_period,
+            (unsigned)s_cal.p_period, (unsigned)s_cal.e_pnum);
     }
 
     /* 1ms 硬件定时器：1µs/tick，TIM_USER_DEF_CNT_MODE 自动重载 */
@@ -480,6 +504,67 @@ void hal_meter_read(float *voltage, float *current, float *power)
     if (voltage) { *voltage = (float)v / 10.0f; }
     if (current) { *current = (float)i / 1000.0f; }
     if (power)   { *power   = (float)p / 10.0f; }
+
+    /* 诊断快照(~2s 一条)：
+     *   cf:/cf1: 后的 ~ 表示两次快照间电平翻转(芯片有输出)；= 恒定(无信号/接线)
+     *   pow.t(actual_sample_us) 增长 → 1ms 定时器 ISR 存活
+     *   e(edge_count) 增长 → GPIO 下降沿中断存活
+     *   e 增长但 v/i/p 恒 0 → 周期换算问题；e 恒 0 但电平翻转 → 中断配置问题 */
+    {
+        static uint32_t s_dbg_last_ms = 0;
+        static uint8_t  s_dbg_last_cf_lvl = 0xFFu;
+        static uint8_t  s_dbg_last_cf1_lvl = 0xFFu;
+        uint32_t now_ms = (uint32_t)OS_GetTicks() * (uint32_t)portTICK_PERIOD_MS;
+
+        if ((now_ms - s_dbg_last_ms) >= 2000u) {
+            uint8_t cf_lvl  = hal_gpio_pin_read(s_cf_base,  s_cf_pin);
+            uint8_t cf1_lvl = hal_gpio_pin_read(s_cf1_base, s_cf1_pin);
+            uint8_t sel_lvl = hal_gpio_pin_read(s_sel_base, s_sel_pin);
+            s_dbg_last_ms = now_ms;
+            LOG(LOG_LVL_INFO,
+                "[meter] dbg: v=%u i=%u p=%u | cf:%u%s cf1:%u%s sel:%u type=%u | "
+                "pow(e=%u t=%uk) volt(e=%u t=%uk) curr(e=%u t=%uk)\r\n",
+                (unsigned)v, (unsigned)i, (unsigned)p,
+                (unsigned)cf_lvl,  (cf_lvl  == s_dbg_last_cf_lvl)  ? "=" : "~",
+                (unsigned)cf1_lvl, (cf1_lvl == s_dbg_last_cf1_lvl) ? "=" : "~",
+                (unsigned)sel_lvl,
+                (unsigned)s_cf1_type,
+                (unsigned)s_pow.edge_count,  (unsigned)(s_pow.actual_sample_us / 1000u),
+                (unsigned)s_volt.edge_count, (unsigned)(s_volt.actual_sample_us / 1000u),
+                (unsigned)s_curr.edge_count, (unsigned)(s_curr.actual_sample_us / 1000u));
+            s_dbg_last_cf_lvl  = cf_lvl;
+            s_dbg_last_cf1_lvl = cf1_lvl;
+
+            /* 全管脚电平快照：chg 为两次快照间翻转的脚(bit i = PAi/PBi)。
+             * 持续翻转(每条都有) = 该脚上有脉冲信号 → 即 CF/CF1 实际走线。
+             * 预期会翻转的自身输出：SEL=PB6、网络灯=PA6(闪)、继电器=PB3(动作时)、
+             * 日志串口=PB8/PB9(打印本身)；其余翻转脚 = 芯片信号。悬空脚偶发翻转，
+             * 以"连续多条都翻转"为准。 */
+            {
+                static uint32_t s_io_last_a = 0u, s_io_last_b = 0u;
+                static bool s_io_first = true;
+                uint32_t la = 0u, lb = 0u, i;
+
+                for (i = 0u; i < 16u; i++) {
+                    la |= (uint32_t)(hal_gpio_pin_read(GPIOA_BASE, (gpio_pin_t)(1u << i)) ? 1u : 0u) << i;
+                    lb |= (uint32_t)(hal_gpio_pin_read(GPIOB_BASE, (gpio_pin_t)(1u << i)) ? 1u : 0u) << i;
+                }
+                if (!s_io_first) {
+                    LOG(LOG_LVL_INFO, "[meter] io: PA=%04x PB=%04x | chg PA=%04x PB=%04x\r\n",
+                        (unsigned)la, (unsigned)lb,
+                        (unsigned)(la ^ s_io_last_a), (unsigned)(lb ^ s_io_last_b));
+                }
+                s_io_last_a = la;
+                s_io_last_b = lb;
+                s_io_first  = false;
+            }
+        }
+    }
+}
+
+uint32_t hal_meter_energy_wh(void)
+{
+    return s_energy_wh;
 }
 
 /**
@@ -551,13 +636,20 @@ int hal_meter_calibrate(uint32_t v_x10, uint32_t i_ma, uint32_t p_x10)
         goto __FAIL;
     }
 
+    /* 电量系数随功率周期一并重算：e_pnum = 36e9 / (P_std[0.1W] × T_cf[µs])。 */
+    cal.e_pnum = (uint32_t)(36000000000ull / ((uint64_t)p_x10 * cal.p_period));
+    if (cal.e_pnum == 0u) {
+        goto __FAIL;
+    }
+
     if (param_set_blob(STORE_KEY_METERCAL, &cal, sizeof(cal)) != 0) {
         LOG(LOG_LVL_ERROR, "[meter] cal kv write fail\r\n");
         goto __FAIL;
     }
     s_cal = cal;
-    LOG(LOG_LVL_INFO, "[meter] cal ok: v=%u i=%u p=%u (std %u/%u/%u)\r\n",
+    LOG(LOG_LVL_INFO, "[meter] cal ok: v=%u i=%u p=%u e=%u (std %u/%u/%u)\r\n",
         (unsigned)cal.v_period, (unsigned)cal.i_period, (unsigned)cal.p_period,
+        (unsigned)cal.e_pnum,
         (unsigned)v_x10, (unsigned)i_ma, (unsigned)p_x10);
 
     /* 恢复正常运行 */
