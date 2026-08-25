@@ -235,16 +235,95 @@ static uint8_t colink_remote_calc_act(uint8_t act, uint8_t cur)
     }
 }
 
+/**
+ * @brief 总开关指令按设备类型附加子灯开关属性
+ *
+ * 四类设备场景(依据能力集 model/relations):
+ * 1.仅支持白光灯:              附加白光灯开关
+ * 2.仅支持彩光灯:              附加彩光灯开关
+ * 3.白彩互斥:                  开->按当前灯光类型择一打开; 关->白光彩光全关
+ * 4.白彩可同时打开(relations含bit8): 开->白光彩光同时打开; 关->白光彩光全关
+ */
+static uint8_t colink_remote_build_sub_light_sw(uint8_t on, serial_attribute_t *attrs)
+{
+    device_capabilities_t *cap = &g_dev_cap;
+    uint8_t has_white = (cap->light.model & LIGHT_CAP_WHITE) ? 1 : 0;
+    uint8_t has_color = (cap->light.model & LIGHT_CAP_COLOR) ? 1 : 0;
+    uint8_t coexist   = (cap->light.light_relations & LIGHT_CAP_WHITE_COLOR) ? 1 : 0;
+    uint8_t count = 0;
+
+    if (has_white && !has_color) {
+        /* 仅白光灯设备 */
+        attrs[count].attr_id = ATTR_WHITE_LIGHT_SW;
+        attrs[count].param_len = 1;
+        attrs[count].param[0] = on;
+        count++;
+    } else if (!has_white && has_color) {
+        /* 仅彩光灯设备 */
+        attrs[count].attr_id = ATTR_COLOR_LIGHT_SW;
+        attrs[count].param_len = 1;
+        attrs[count].param[0] = on;
+        count++;
+    } else if (has_white && has_color) {
+        if (on) {
+            if (coexist) {
+                /* 白光彩光能同时打开: 同时打开 */
+                attrs[count].attr_id = ATTR_WHITE_LIGHT_SW;
+                attrs[count].param_len = 1;
+                attrs[count].param[0] = 1;
+                count++;
+                attrs[count].attr_id = ATTR_COLOR_LIGHT_SW;
+                attrs[count].param_len = 1;
+                attrs[count].param[0] = 1;
+                count++;
+            } else {
+                /* 白光彩光互斥: 按当前灯光类型择一打开, 默认白光 */
+                if (L_TYPE_COLOR == g_device_sta.light.l_type) {
+                    attrs[count].attr_id = ATTR_COLOR_LIGHT_SW;
+                    attrs[count].param_len = 1;
+                    attrs[count].param[0] = 1;
+                    count++;
+                } else {
+                    attrs[count].attr_id = ATTR_WHITE_LIGHT_SW;
+                    attrs[count].param_len = 1;
+                    attrs[count].param[0] = 1;
+                    count++;
+                }
+            }
+        } else {
+            /* 关: 白光彩光全关 */
+            attrs[count].attr_id = ATTR_WHITE_LIGHT_SW;
+            attrs[count].param_len = 1;
+            attrs[count].param[0] = 0;
+            count++;
+            attrs[count].attr_id = ATTR_COLOR_LIGHT_SW;
+            attrs[count].param_len = 1;
+            attrs[count].param[0] = 0;
+            count++;
+        }
+    }
+    /* 能力集无白光/彩光: 仅下发总开关 */
+
+    return count;
+}
+
 /* 开关动作(灯/风扇/蜂鸣器)转属性, 返回属性个数 */
 static uint8_t colink_remote_build_switch_attrs(uint8_t act, uint8_t target, serial_attribute_t *attrs)
 {
     uint8_t count = 0;
 
     if (colink_remote_hit_light(target)) {
+        /* 总开关当前状态按协议逻辑关系推导: 白光灯/彩光灯任一为开即为开 */
+        uint8_t on = colink_remote_calc_act(act,
+                (g_device_sta.light.lw_switch || g_device_sta.light.lc_switch) ? 1 : 0);
+
         attrs[count].attr_id = ATTR_LIGHT_TOTAL_SW;
         attrs[count].param_len = 1;
-        attrs[count].param[0] = colink_remote_calc_act(act, g_device_sta.light.l_switch ? 1 : 0);
+        attrs[count].param[0] = on;
         count++;
+
+        /* 按设备能力场景附加子灯开关属性 */
+        count += colink_remote_build_sub_light_sw(on, attrs + count);
     }
     if (colink_remote_hit_fan(target)) {
         attrs[count].attr_id = ATTR_FAN_SW;
@@ -278,6 +357,11 @@ static uint8_t colink_remote_build_countdown_attrs(uint8_t target, uint16_t minu
         count++;
     }
     if (colink_remote_hit_fan(target)) {
+        /* 设置风扇倒计时时附带风扇开关字段(延时关闭期间风扇保持开启) */
+        attrs[count].attr_id = ATTR_FAN_SW;
+        attrs[count].param_len = 1;
+        attrs[count].param[0] = 1;
+        count++;
         attrs[count].attr_id = ATTR_FAN_COUNTDOWN_EN;
         attrs[count].param_len = 1;
         attrs[count].param[0] = 1;
@@ -297,7 +381,7 @@ static void colink_remote_handle_switch(uint8_t *param)
     uint8_t act    = param[0];  /* Byte5 动作 */
     uint8_t target = param[1];  /* Byte4 目标 */
     uint32_t delay_s = (uint32_t)param[2] * 5 * 60 + param[3];
-    serial_attribute_t attrs[4];
+    serial_attribute_t attrs[5];
     uint8_t attr_count = 0;
 
     if (target > REMOTE_TARGET_BUZZER)
@@ -472,26 +556,34 @@ static void colink_remote_handle_fan_mode(uint8_t *param)
 {
     uint8_t act  = param[0];    /* Byte5: 开(0x01)/关(0x00) */
     uint8_t mode = param[1];    /* Byte4: 自然风/舒适风/睡眠风 */
-    serial_attribute_t attrs[1];
+    serial_attribute_t attrs[2];
+    uint8_t count = 0;
 
     if (REMOTE_ACT_ON != act && REMOTE_ACT_OFF != act)
         return;
 
-    if (REMOTE_ACT_OFF == act) {
-        /* 关闭风模式回到手动档位风 */
-        attrs[0].param[0] = (uint8_t)FAN_MODE_MANUAL;
-    } else {
+    if (REMOTE_ACT_ON == act) {
+        /* 开启风模式需附带风扇开关字段(关闭状态下需打开, 与档位调节语义一致) */
+        attrs[count].attr_id = ATTR_FAN_SW;
+        attrs[count].param_len = 1;
+        attrs[count].param[0] = 1;
+        count++;
+
         switch (mode) {
-            case 0x00: attrs[0].param[0] = (uint8_t)FAN_MODE_NATURE;  break;
-            case 0x01: attrs[0].param[0] = (uint8_t)FAN_MODE_COMFORT; break;
-            case 0x02: attrs[0].param[0] = (uint8_t)FAN_MODE_SLEEP;   break;
+            case 0x00: attrs[count].param[0] = (uint8_t)FAN_MODE_NATURE;  break;
+            case 0x01: attrs[count].param[0] = (uint8_t)FAN_MODE_COMFORT; break;
+            case 0x02: attrs[count].param[0] = (uint8_t)FAN_MODE_SLEEP;   break;
             default: return;
         }
+    } else {
+        /* 关闭风模式回到手动档位风, 不附带开关避免关机状态下误开机 */
+        attrs[count].param[0] = (uint8_t)FAN_MODE_MANUAL;
     }
-    attrs[0].attr_id = ATTR_FAN_MODE;
-    attrs[0].param_len = 1;
+    attrs[count].attr_id = ATTR_FAN_MODE;
+    attrs[count].param_len = 1;
+    count++;
 
-    colink_remote_send_attrs(attrs, 1);
+    colink_remote_send_attrs(attrs, count);
 }
 
 static void colink_remote_handle_fan_dir(uint8_t *param)
@@ -725,7 +817,7 @@ static void colink_remote_ctl_task_entry(void *params)
                 case COLINK_REMOTE_MSG_DELAY_ACT:
                 {
                     remote_delay_cfg_t *cfg = &p_remote_drv->delay_cfg;
-                    serial_attribute_t attrs[4];
+                    serial_attribute_t attrs[5];
 
                     if (!cfg->en)
                         break;

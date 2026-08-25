@@ -462,8 +462,18 @@ void colink_uart_handle_frame(serial_frame_t *frame)
 
         case OPCODE_SET_RSP:
             /* MCU -> WIFI: 设置应答 */
-            Log_i("[UART] RX SET_RSP, tseq=%d\n", frame->tseq);
-            /* MCU 确认了之前的设置命令，可选触发云同步确认回调 */
+            Log_i("[UART] RX SET_RSP, tseq=%d, attrs=%d\n",
+                   frame->tseq, frame->attr_count);
+
+            /*
+             * 应答帧可携带执行后的属性状态(如总开关指令展开后的白光灯/彩光灯状态):
+             * 更新串口层状态, 并经 colink_uart_attrs_to_cloud 同步JSON层与云端
+             * (内部有diff对比, 无变化不会重复上报; 云端源的应答按协议不携带状态属性)
+             */
+            if (frame->attr_count > 0) {
+                serial_parse_attrs_to_status(frame->attrs, frame->attr_count, &g_device_status);
+                colink_uart_attrs_to_cloud(frame->attrs, frame->attr_count);
+            }
             break;
 
         case OPCODE_IND_REQ:

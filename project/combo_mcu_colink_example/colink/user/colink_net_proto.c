@@ -2020,6 +2020,41 @@ int serial_attrs_map_to_dev_status(const serial_attribute_t *attrs, uint8_t attr
         }
     }
 
+    /*
+     * 按协议逻辑关系派生开关状态:
+     *   灯总开关 = 白光灯开 || 彩光灯开
+     *   设备总开关 = 灯总开关 || 风扇开
+     * 仅当本帧包含相应开关属性时才派生: MCU上报白光/彩光灯状态时总开关必须跟随;
+     * 若MCU仅上报总开关(未带子灯状态), 则信任其上报值不被未知子灯状态覆盖
+     */
+    {
+        bool has_light_sub_sw = false;
+        bool has_switch = false;
+
+        for (uint8_t i = 0; i < attr_count; i++) {
+            switch (attrs[i].attr_id) {
+                case ATTR_WHITE_LIGHT_SW:
+                case ATTR_COLOR_LIGHT_SW:
+                    has_light_sub_sw = true;
+                    has_switch = true;
+                    break;
+                case ATTR_LIGHT_TOTAL_SW:
+                case ATTR_FAN_SW:
+                    has_switch = true;
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        if (has_light_sub_sw) {
+            status->light.l_switch = status->light.lw_switch || status->light.lc_switch;
+        }
+        if (has_switch) {
+            status->total_switch = status->light.l_switch || status->fan.f_switch;
+        }
+    }
+
     return 0;
 }
 
