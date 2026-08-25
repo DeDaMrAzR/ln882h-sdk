@@ -93,11 +93,18 @@ static void usr_app_task_entry(void *params)
 
     get_colink_handle()->start();
 
+    /*
+     * 初始化全部完成,自删除释放2KB任务栈,为OTA(TLS握手需要大块连续堆内存)预留空间
+     */
+    OS_MsDelay(5000);
+    Log_i("usr_app init done, free heap: %d", OS_GetFreeHeapSize());
+    OS_ThreadDelete(NULL);
+#if 0
     while(1)
     {
         OS_MsDelay(5000);
-        Log_i("Free heap: %d",OS_GetFreeHeapSize());
     }
+#endif
 }
 
 static void temp_cal_app_task_entry(void *params)

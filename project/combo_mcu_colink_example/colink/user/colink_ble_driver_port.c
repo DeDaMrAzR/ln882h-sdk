@@ -630,7 +630,7 @@ static void ln_ble_adapter_init()
     {
         LN_ASSERT(1);
     }
-    if(OS_OK != OS_QueueCreate(&p->queue, 64, sizeof(colink_ble_msg_t)))
+    if(OS_OK != OS_QueueCreate(&p->queue, 16, sizeof(colink_ble_msg_t)))
     {
         LN_ASSERT(1);
     }

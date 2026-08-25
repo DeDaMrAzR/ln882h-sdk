@@ -26,9 +26,9 @@ typedef enum
 //#define COLINK_BLE_CTRL_EN              (1)
 
 
-#define COLINK_FW_VERSION               "1.0.1"
+#define COLINK_FW_VERSION               "1.0.2"
 #define COLINK_HW_VERSION               "1.0.0"
-#define COLINK_DEVELOP_MODE             (1)
+//#define COLINK_DEVELOP_MODE             (1)
 
 //my
 //#define COLINK_TEST_PID                 "100243eaf6"

@@ -28,11 +28,11 @@ extern "C" {
 /* ========== 串口配置 ========== */
 #define COLINK_UART_PORT              SER_PORT_UART1           /**< 使用 UART1 与 MCU 通讯（需先释放 AT 模块占用） */
 #define COLINK_UART_BAUDRATE          9600                     /**< 波特率 9600 */
-#define COLINK_UART_RX_BUF_SIZE       512                      /**< 接收缓冲区大小 */
+#define COLINK_UART_RX_BUF_SIZE       288                      /**< 接收缓冲区大小(协议单帧最大257字节) */
 #define COLINK_UART_TX_BUF_SIZE       512                      /**< 发送缓冲区大小 */
 
 /* ========== 接收处理任务配置 ========== */
-#define COLINK_UART_RX_RING_SIZE      1024                     /**< 硬件中断到任务的环形缓冲区大小 */
+#define COLINK_UART_RX_RING_SIZE      512                      /**< 硬件中断到任务的环形缓冲区大小(9600波特率约0.5s数据量) */
 #define COLINK_UART_TASK_STACK_SIZE   (4 * 1024)               /**< 接收处理任务栈大小 */
 
 /* ========== 接收状态机 ========== */

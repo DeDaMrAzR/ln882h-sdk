@@ -881,7 +881,7 @@ void colink_remote_control_init(void)
         LN_ASSERT(1);
     }
 
-    if(OS_OK != OS_ThreadCreate(&s_colinkRemoteDrvAdapter.thread, "ColinkRemote", colink_remote_ctl_task_entry, NULL, OS_PRIORITY_BELOW_NORMAL, 4 * 1024))
+    if(OS_OK != OS_ThreadCreate(&s_colinkRemoteDrvAdapter.thread, "ColinkRemote", colink_remote_ctl_task_entry, NULL, OS_PRIORITY_BELOW_NORMAL, 2 * 1024))
     {
         LN_ASSERT(1);
     }

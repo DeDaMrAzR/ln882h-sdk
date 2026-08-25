@@ -13,7 +13,7 @@
 #include "osal/osal.h"
 #include <stdint.h>
 
-#define COLINK_REMOTE_SCAN_DATA_QUE     32  /* 扫描数据背压计数上限 */
+#define COLINK_REMOTE_SCAN_DATA_QUE     16  /* 扫描数据背压计数上限 */
 #define COLINK_REMOTE_DEV_MAX           5   /* 最多绑定的遥控器个数, 超出则覆盖最早绑定的 */
 
 enum {
