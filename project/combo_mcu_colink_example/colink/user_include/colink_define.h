@@ -51,11 +51,11 @@ typedef enum
 //#define COLINK_TEST_UIID                (182)
 
 //ps 1 outlet //ota test en, ver < 2.0.9
-#define COLINK_TEST_PID                 "100281057e"
-#define COLINK_TEST_APIKEY              "bc73524b-9805-4846-b539-c604df3e55ac"
-#define COLINK_TEST_CHIPID              "03030d845a875401"
-#define COLINK_TEST_MODEL               "LN-882-PS"//Metered power strip
-#define COLINK_TEST_UIID                (138)
+#define COLINK_TEST_PID                 "1002ce161b"
+#define COLINK_TEST_APIKEY              "847dae63-af6b-47f1-91d7-3cc84285ede4"
+#define COLINK_TEST_CHIPID              "1002ce161b000001"
+#define COLINK_TEST_MODEL               "LN-2S-SW"//Metered power strip
+#define COLINK_TEST_UIID                (160)
 
 //ps 3 outlet
 //#define COLINK_TEST_PID                 "1002810588"

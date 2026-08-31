@@ -374,7 +374,7 @@ int colink_usr_cfg_init(void)
     end = strstr(cfg, "usr_cfg_end");
     if(end)
         end[0] = '\0';
-    LOG(LOG_LVL_INFO, "usr_hw_cfg:\r\n%s\r\n" , cfg);
+    LOG(LOG_LVL_DEBUG, "usr_hw_cfg:\r\n%s\r\n" , cfg);
 
     if(strlen(cfg))
     {
