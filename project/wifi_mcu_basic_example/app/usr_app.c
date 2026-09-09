@@ -675,7 +675,11 @@ static void usr_app_task_entry(void *params)
                 continue;
             }
             LOG(LOG_LVL_INFO, "APSTA: sta_status=%d\r\n", sta_status);
+#ifdef APSTA_BENCH_REGS_DUMP
+            /* Bench-only shared-register snapshot (FILTER/TSF/CE/counters). */
+            /* Define APSTA_BENCH_REGS_DUMP to bring back the 5 s dump.      */
             machw_apsta_dump_shared_regs();
+#endif
 
             if (WIFI_STA_STATUS_CONNECTED == sta_status) {
                 busy_ticks = 0;

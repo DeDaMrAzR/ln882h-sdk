@@ -69,22 +69,6 @@ static err_t low_level_output(struct netif *netif, struct pbuf *pkt)
     uint8_t * frame_buf  = NULL;
     uint16_t payload_offset = 0;
 
-    /* AP+STA debug probe: the last lwIP egress point before the FW.        */
-    /* Bench 2026-09-01 (open SoftAP): after the AP start, "sta tx cnt" (FW */
-    /* side) stops completely while "sta data rx cnt" keeps rising - the    */
-    /* frames never reach the FW. If these lines stop as well, lwIP itself  */
-    /* quit emitting on the STA netif (netif state / route / ARP table);    */
-    /* if they keep printing, the drop is between here and the FW queue.    */
-    {
-        static uint32_t lwip_out_sta = 0;
-        static uint32_t lwip_out_ap  = 0;
-        if (netif == netdev_get_netif(NETIF_IDX_AP)) {
-            ;//LOG(LOG_LVL_INFO, "APSTA: lwip out ap cnt=%d len=%d\r\n", ++lwip_out_ap, pkt->tot_len);
-        } else {
-            //LOG(LOG_LVL_INFO, "APSTA: lwip out sta cnt=%d len=%d\r\n", ++lwip_out_sta, pkt->tot_len);
-        }
-    }
-
     if(!netif_is_link_up(netif)) {
         LOG(LOG_LVL_INFO, "[%s, %d] netif is not link up.\r\n", __func__, __LINE__);
         ret = ERR_IF;
@@ -135,38 +119,6 @@ __STATIC_INLINE__ void low_level_input(netif_idx_t nif_idx, uint8_t *data, uint1
 /* AP+STA coexistence: per-role RX callbacks - the FW tags upstream frames  */
 /* with the vhost vif bit (DATAIN vs DATAIN_AP), which selects the netif.   */
 static void netif_sta_low_level_input_callback(uint8_t *data, uint16_t len) {
-    /* AP+STA debug probe: lwIP ingress gate. Compare with the FW-side      */
-    /* "sta data rx cnt" - if that keeps ticking while this one stops, the  */
-    /* frames die between msdu_indicate_sta and this callback; if both     */
-    /* keep ticking while "lwip out sta" stops, lwIP itself went silent.   */
-    /* Bench 14:35: total keeps rising past the SoftAP start while the ip  */
-    /* split freezes - suspect the frames arrive as undecrypted cipher-   */
-    /* text (random ethertype => silently dropped by etharp/ip4_input).   */
-    /* The hex dump below settles it: readable DA/SA + sane ethertype =   */
-    /* plaintext; garbage et/payload = CE decrypt broke at the AP start.  */
-    {
-        static uint32_t in_sta = 0, in_sta_ip = 0;
-        uint16_t et = 0;
-        if (len >= 14) {
-            et = (uint16_t)((data[12] << 8) | data[13]);
-            if (et == 0x0800) {
-                in_sta_ip++;
-            }
-        }
-        if ((++in_sta % 25) == 1) {
-            LOG(LOG_LVL_INFO, "APSTA: lwip in sta cnt=%d ip=%d\r\n", in_sta, in_sta_ip);
-            if ((et != 0x0800) && (et != 0x0806) && (len >= 22)) {
-                LOG(LOG_LVL_INFO,
-                    "APSTA: in sta odd et=0x%04x da=%02x:%02x:%02x:%02x:%02x:%02x "
-                    "sa=%02x:%02x:%02x:%02x:%02x:%02x pl=%02x %02x %02x %02x %02x %02x %02x %02x\r\n",
-                    et,
-                    data[0], data[1], data[2], data[3], data[4], data[5],
-                    data[6], data[7], data[8], data[9], data[10], data[11],
-                    data[14], data[15], data[16], data[17],
-                    data[18], data[19], data[20], data[21]);
-            }
-        }
-    }
     low_level_input(NETIF_IDX_STA, data, len);
 }
 
