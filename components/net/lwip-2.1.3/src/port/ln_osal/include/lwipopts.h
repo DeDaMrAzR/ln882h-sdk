@@ -256,5 +256,53 @@ a lot of data that needs to be copied, this should be set high. */
   #define CHECKSUM_GEN_ICMP               1
 #endif
 
+/* ---------- AP+STA coexistence hooks ---------- */
+/* Feature switch: let a phone on the SoftAP reach the internet through the */
+/* STA uplink (minimal NAPT, implementation in ethernetif.c). Default OFF - */
+/* with it off the hook below is not declared and the whole implementation  */
+/* is compiled out, restoring the pre-feature stack behaviour (cross-subnet */
+/* SoftAP frames die in ip4_input's "not for us" branch).                   */
+#ifndef APSTA_NAT_FORWARD
+#define APSTA_NAT_FORWARD              0
+#endif
+
+/* Route by source IP first: PCBs bound to a local address (e.g. the dhcpd   */
+/* socket bound to the SoftAP IP) must egress on their own netif instead of  */
+/* falling through to the route default (the STA netif in coexistence mode). */
+/* Implemented in ethernetif.c; struct-tag prototypes keep this header       */
+/* independent of the lwIP type inclusion order.                             */
+#ifdef __cplusplus
+extern "C" {
+#endif
+/* Forward-declare the tags at file scope: a tag first declared inside a   */
+/* prototype parameter list has prototype scope only (C90), which would    */
+/* make this declaration incompatible with the real definition.            */
+struct netif;
+struct ip4_addr;
+struct pbuf;
+struct netif *ethernetif_ip4_route_src(const struct ip4_addr *src,
+                                       const struct ip4_addr *dest);
+#if APSTA_NAT_FORWARD
+int apsta_nat_ip4_input(struct pbuf *p, struct netif *inp);
+#endif
+#ifdef __cplusplus
+}
+#endif
+#define LWIP_HOOK_IP4_ROUTE_SRC(src, dest) ethernetif_ip4_route_src(src, dest)
+
+/* AP+STA coexistence: turn lwIP into a tiny NAPT router so a phone on the  */
+/* SoftAP can reach the internet through the STA uplink. Bench 2026-09-05:  */
+/* the phone gets DHCP/ARP/ping-gateway but every foreign-destination frame */
+/* dies silently in ip4_input's "not for us" branch - IP_FORWARD was never  */
+/* enabled and no NAT module exists in this tree. The hook below (impl. in  */
+/* ethernetif.c, mode-gated on WIFI_MODE_AP_STATION) consumes cross-subnet  */
+/* traffic, rewrites src/dst + ports + checksums, and emits it on the other */
+/* netif. Pure STA / pure AP builds keep byte-identical behaviour.          */
+/* Compiled in only when APSTA_NAT_FORWARD=1 (default 0, see above).        */
+#if APSTA_NAT_FORWARD
+#define IP_FORWARD                       1
+#define LWIP_HOOK_IP4_INPUT(p, inp)      apsta_nat_ip4_input(p, inp)
+#endif
+
 #endif /* __LWIP_CFG_H__ */
 

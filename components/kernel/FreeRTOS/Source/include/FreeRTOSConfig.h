@@ -85,7 +85,7 @@
 
 /* Ensure stdint is only used by the compiler, and not the assembler. */
 #include "proj_config.h"
-
+//#include "utils/power_mgmt/ln_pm.h"
 #define TASK_RUN_MONITOR				0
 
 #define configUSE_PREEMPTION			1

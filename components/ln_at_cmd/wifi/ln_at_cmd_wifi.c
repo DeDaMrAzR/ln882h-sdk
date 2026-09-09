@@ -68,6 +68,13 @@ static ln_at_ctrl_t *g_ln_at_ctrl_p = &g_ln_at_ctrl;
 static void * sem_scan = NULL;
 static ln_at_store_mode_e g_at_store_mode = LN_AT_STORE_M_W_F;
 
+/* usr_app.c: single mode bring-up entry (power-on KV dispatch + AT+CWMODE  */
+/* switching) and the APSTA supervisor flags/hook shared with it.          */
+extern int  usr_app_wifi_mode_bringup(wifi_mode_t mode);
+extern void usr_app_apsta_sta_cfg_refresh(void);
+extern uint8_t g_apsta_ap_started;
+extern volatile uint8_t g_apsta_need_restart;
+
 //static void ln_at_cache_wifi_mode_set(wifi_mode_t mode);
 static ln_at_err_t ln_at_set_wifi_mode_def(uint8_t para_num, const char *name);
 
@@ -227,6 +234,10 @@ static ln_at_err_t _ln_at_get_wifi_mode(ln_at_cmd_type_e type, const char *name)
     {
         temp = 2;
     }
+    else if (mode == WIFI_MODE_AP_STATION)
+    {
+        temp = 3;
+    }
     else
     {
         ln_at_printf(LN_AT_RET_ERR_STR);
@@ -303,6 +314,10 @@ static ln_at_err_t _ln_at_wifi_mode_parse(uint8_t para_num, wifi_mode_t *out_dat
     {
         mode = WIFI_MODE_STATION;
     }
+    else if (temp == 3)
+    {
+        mode = WIFI_MODE_AP_STATION;
+    }
     else
     {
         LOG(LOG_LVL_ERROR, "Not Support AT+STA mode! And not support switch off rf!");
@@ -332,7 +347,7 @@ static ln_at_err_t ln_at_set_wifi_mode_current(uint8_t para_num, const char *nam
  *     0: No wifi, switch off wifi rf
  *     1: station mode
  *     2: ap mode
- *     3: ap+station mode, not support
+ *     3: ap+station mode (sta-first, softap deferred to the supervisor)
  * @param para_num
  * @param name
  * @return ln_at_err_t
@@ -344,23 +359,11 @@ static ln_at_err_t ln_at_set_wifi_mode_def(uint8_t para_num, const char *name)
     ln_at_err_t ret = LN_AT_ERR_NONE;
     wifi_mode_t mode = WIFI_MODE_STATION;
     wifi_mode_t curr_mode;
-    uint8_t mac_addr[MAC_ADDRESS_LEN] = {0};
-    sta_ps_mode_t ps_mode = WIFI_NO_POWERSAVE;
 
     if (LN_AT_ERR_NONE != (ret = _ln_at_wifi_mode_parse(para_num, &mode)))
     {
         ln_at_printf(LN_AT_RET_ERR_STR);
         return ret;
-    }
-
-    if (SYSPARAM_ERR_NONE != sysparam_sta_mac_get(mac_addr))
-    {
-        goto __exit;
-    }
-
-    if (SYSPARAM_ERR_NONE != sysparam_sta_powersave_get(&ps_mode))
-    {
-        goto __exit;
     }
 
     curr_mode = wifi_current_mode_get();
@@ -376,19 +379,24 @@ static ln_at_err_t ln_at_set_wifi_mode_def(uint8_t para_num, const char *name)
     {
         netdev_set_state(NETIF_IDX_STA, NETDEV_DOWN);
     }
+    else if (curr_mode == WIFI_MODE_AP_STATION)
+    {
+        /* both roles were up - tear both netdevs down */
+        netdev_set_state(NETIF_IDX_STA, NETDEV_DOWN);
+        netdev_set_state(NETIF_IDX_AP, NETDEV_DOWN);
+    }
     else
     {
         netdev_set_state(NETIF_IDX_AP, NETDEV_DOWN);
     }
 
-    if (mode == WIFI_MODE_STATION)
+    /* Single bring-up entry shared with the power-on dispatch (usr_app.c): */
+    /* station -> idle STA waiting for CWJAP; ap -> SoftAP from the stored  */
+    /* KV config; ap+sta -> STA-primary APSTA, SoftAP deferred to the       */
+    /* supervisor loop. MAC / powersave come from KV inside the bring-up.   */
+    if (0 != usr_app_wifi_mode_bringup(mode))
     {
-        netdev_set_mac_addr(NETIF_IDX_STA, mac_addr);
-        netdev_set_active(NETIF_IDX_STA);
-        wifi_sta_start(mac_addr, ps_mode);
-    }
-    else {
-
+        goto __exit;
     }
 
     g_ln_at_ctrl_p->mode = mode;
@@ -417,7 +425,7 @@ __exit:
  *     0: No wifi, switch off wifi rf
  *     1: station mode
  *     2: ap mode
- *     3: ap+station mode, not support
+ *     3: ap+station mode (sta-first, softap deferred to the supervisor)
  * @param name
  * @return ln_at_err_t
  */
@@ -495,7 +503,7 @@ static ln_at_err_t _ln_at_sta_get_link_ap_info(const char *name)
         mode = g_ln_at_ctrl_p->mode;
     }
 
-    if (mode != WIFI_MODE_STATION)
+    if ((mode != WIFI_MODE_STATION) && (mode != WIFI_MODE_AP_STATION))
     {
         ln_at_printf("No AP\r\n");
         ln_at_printf(LN_AT_RET_OK_STR);
@@ -610,7 +618,7 @@ static ln_at_err_t _ln_at_parse_cwjap(uint8_t para_num, const char *name)
         mode = g_ln_at_ctrl_p->mode;
     }
 
-    if (mode != WIFI_MODE_STATION)
+    if ((mode != WIFI_MODE_STATION) && (mode != WIFI_MODE_AP_STATION))
     {
         ln_at_printf(LN_AT_RET_ERR_STR);
         return LN_AT_ERR_NONE;     /* Future adaptation 8266 */
@@ -695,12 +703,20 @@ static ln_at_err_t _ln_at_parse_cwjap(uint8_t para_num, const char *name)
     }
 
     wifi_sta_disconnect();
-    wifi_stop();
-    netdev_set_state(NETIF_IDX_STA, NETDEV_DOWN);
+    if (mode != WIFI_MODE_AP_STATION)
+    {
+        /* Pure STA: rebuild the STA role from scratch. */
+        wifi_stop();
+        netdev_set_state(NETIF_IDX_STA, NETDEV_DOWN);
 
-    netdev_set_mac_addr(NETIF_IDX_STA, mac_addr);
-    netdev_set_active(NETIF_IDX_STA);
-    wifi_sta_start(mac_addr, ps_mode);
+        netdev_set_mac_addr(NETIF_IDX_STA, mac_addr);
+        netdev_set_active(NETIF_IDX_STA);
+        wifi_sta_start(mac_addr, ps_mode);
+    }
+    /* mode 3: the APSTA startup is already in place (the bring-up made    */
+    /* sure of it) - a stop/start here would tear the SoftAP BSS down for  */
+    /* nothing. The join reset still restarts the SoftAP via the           */
+    /* supervisor; the one restart right after a join is expected.         */
     wifi_manager_reg_event_callback(WIFI_MGR_EVENT_STA_CONNECT_FAILED, &wifi_connect_failed_cb);
 
     if (wifi_sta_connect_v2(&conn, &scan_cfg, 30) != 0)
@@ -717,6 +733,8 @@ static ln_at_err_t _ln_at_parse_cwjap(uint8_t para_num, const char *name)
         {
             goto __exit;
         }
+        /* mode 3: make the supervisor retry loop see the new credentials */
+        usr_app_apsta_sta_cfg_refresh();
     }
 
     ln_at_printf(LN_AT_RET_OK_STR);
@@ -1004,7 +1022,7 @@ static ln_at_err_t ln_at_exec_scan(const char *name)
         mode = g_ln_at_ctrl_p->mode;
     }
 
-    if (mode != WIFI_MODE_STATION)
+    if ((mode != WIFI_MODE_STATION) && (mode != WIFI_MODE_AP_STATION))
     {
         ln_at_printf(LN_AT_RET_ERR_STR);
         return LN_AT_ERR_COMMON;
@@ -1075,7 +1093,7 @@ static ln_at_err_t _ln_at_cwsap_get_parse(ln_at_cmd_type_e type, const char *nam
         mode = g_ln_at_ctrl_p->mode;
     }
 
-    if (mode != WIFI_MODE_AP)
+    if ((mode != WIFI_MODE_AP) && (mode != WIFI_MODE_AP_STATION))
     {
         ln_at_printf(LN_AT_RET_ERR_STR);
         return LN_AT_ERR_COMMON;
@@ -1181,7 +1199,7 @@ static ln_at_err_t _ln_at_cwsap_set_parse(ln_at_cmd_type_e type, uint8_t para_nu
         mode = g_ln_at_ctrl_p->mode;
     }
 
-    if (mode != WIFI_MODE_AP)
+    if ((mode != WIFI_MODE_AP) && (mode != WIFI_MODE_AP_STATION))
     {
         LOG(LOG_LVL_ERROR, "Not work in AP mode\r\n");
         goto __exit;
@@ -1294,6 +1312,25 @@ static ln_at_err_t _ln_at_cwsap_set_parse(ln_at_cmd_type_e type, uint8_t para_nu
     }
     ap_cfg.ext_cfg.ssid_hidden = is_hidden;
 
+    /* Mode-3 guard (task-4): the APSTA WPA authenticator chain is not     */
+    /* ported to this tree yet - a WPA/WPA2 SoftAP in AP+STA mode          */
+    /* dead-ends the client at the 4-way (M1 leaves through the STA        */
+    /* uplink toward the upstream router). Until it lands, mode 3 accepts  */
+    /* OPEN only; an omitted ecn (MAX) resolves to OPEN instead of the     */
+    /* stored authmode, so KV never revives a WPA config in mode 3.        */
+    if (mode == WIFI_MODE_AP_STATION)
+    {
+        if ((ecn != (int)LN_AT_ECN_MAX) && (ecn != (int)LN_AT_ECN_OPEN))
+        {
+            LOG(LOG_LVL_ERROR, "CWSAP: mode 3 supports OPEN ecn only (WPA pending)\r\n");
+            goto __exit;
+        }
+        if (ecn == (int)LN_AT_ECN_MAX)
+        {
+            ap_cfg.ext_cfg.authmode = WIFI_AUTH_OPEN;
+        }
+    }
+
     ap_cfg.ssid = ssid_p;
     ap_cfg.pwd = pwd_p;
     ap_cfg.bssid = bssid;
@@ -1303,6 +1340,34 @@ static ln_at_err_t _ln_at_cwsap_set_parse(ln_at_cmd_type_e type, uint8_t para_nu
         ap_cfg.ssid, ap_cfg.pwd, ap_cfg.ext_cfg.channel,
         ap_cfg.ext_cfg.authmode, max_conn, ap_cfg.ext_cfg.ssid_hidden,
         ap_cfg.ext_cfg.beacon_interval);
+
+    if (mode == WIFI_MODE_AP_STATION)
+    {
+        /* AP+STA: never stop/restart the FW from the AT task. Persist the  */
+        /* new config; if the SoftAP is already up, ask the supervisor for  */
+        /* a full reload (stop + bring-up reads this fresh KV); if it is    */
+        /* still deferred, nothing else to do - its start consumes the new  */
+        /* KV anyway.                                                       */
+        if (0 != sysparam_softap_ssidpwd_cfg_update(ap_cfg.ssid, ap_cfg.pwd))
+        {
+            goto __exit;
+        }
+        if (0 != sysparam_softap_ext_cfg_update(&ap_cfg.ext_cfg))
+        {
+            goto __exit;
+        }
+        if (g_apsta_ap_started != 0)
+        {
+            LOG(LOG_LVL_INFO, "CWSAP: SoftAP up in mode 3, request APSTA reload\r\n");
+            g_apsta_need_restart = 1;
+        }
+        else
+        {
+            LOG(LOG_LVL_INFO, "CWSAP: SoftAP deferred, kv updated for its start\r\n");
+        }
+        ln_at_printf(LN_AT_RET_OK_STR);
+        return LN_AT_ERR_NONE;
+    }
 
     wifi_stop();
     netdev_set_state(NETIF_IDX_AP, NETDEV_DOWN);
@@ -1642,7 +1707,7 @@ static ln_at_err_t ln_at_exec_ap_query_sta_list(const char *name)
     dhcpd_ip_item_t *ip_item;
     int i = 0;
     
-    if ( curr_mode == WIFI_MODE_AP && ip_pool!=NULL)
+    if ( (curr_mode == WIFI_MODE_AP || curr_mode == WIFI_MODE_AP_STATION) && ip_pool!=NULL)
     {
         ln_at_printf("%s:\r\n", name);
         
@@ -1801,7 +1866,7 @@ static ln_at_err_t _ln_at_get_dhcpd_cfg_parse(const char *name)
         mode = g_ln_at_ctrl_p->mode;
     }
 
-    if (mode != WIFI_MODE_AP)
+    if ((mode != WIFI_MODE_AP) && (mode != WIFI_MODE_AP_STATION))
     {
         goto __exit;
     }
@@ -1879,7 +1944,7 @@ static ln_at_err_t _ln_at_set_dhcpd_cfg_parse(uint8_t para_num, const char *name
         mode = g_ln_at_ctrl_p->mode;
     }
 
-    if (mode != WIFI_MODE_AP)
+    if ((mode != WIFI_MODE_AP) && (mode != WIFI_MODE_AP_STATION))
     {
         goto __exit;
     }
@@ -2014,7 +2079,7 @@ static ln_at_err_t ln_at_set_auto_conn(uint8_t para_num, const char *name)
         mode = g_ln_at_ctrl_p->mode;
     }
 
-    if (mode != WIFI_MODE_STATION)
+    if ((mode != WIFI_MODE_STATION) && (mode != WIFI_MODE_AP_STATION))
     {
         goto __exit;
     }

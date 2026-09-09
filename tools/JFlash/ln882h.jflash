@@ -2,7 +2,7 @@
   FileVersion = 2
 [GENERAL]
   ConnectMode = 0
-  CurrentFile = "flashimage.bin"
+  CurrentFile = ".\flashimage.bin"
   DataFileSAddr = 0x00000000
   GUIMode = 0
   HostName = ""

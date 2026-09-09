@@ -190,6 +190,14 @@ int     wifi_deinit(void);
 
 int     wifi_sta_start(uint8_t * mac_addr, sta_ps_mode_t ps_mode);
 int     wifi_softap_start(wifi_softap_cfg_t * ap_cfg);
+/* AP+STA coexistence: bring the firmware up with both roles (STA primary, */
+/* SoftAP deferred); then start the SoftAP once the STA side has settled.  */
+int     wifi_apsta_start(uint8_t * sta_mac_addr, sta_ps_mode_t ps_mode);
+int     wifi_apsta_softap_start(wifi_softap_cfg_t * ap_cfg);
+/* AP+STA coexistence: clear the host-side "AP started" bookkeeping so the */
+/* deferred SoftAP start can be issued again after a full MAC reset (e.g.  */
+/* triggered by a later STA join) tore the AP BSS down.                    */
+int     wifi_apsta_softap_rearm(void);
 int     wifi_stop(void);
 
 wifi_mode_t wifi_current_mode_get(void);
@@ -246,6 +254,8 @@ int     wifi_sta_reg_callback(sta_cb_t *sta_cb);
 int     wifi_softap_reg_callback(ap_cb_t *ap_cb);
 
 int     wifi_if_reg_recv_ethernet_pkt_callback(wifi_if_recv_cb_t recv_cb);
+int     wifi_if_reg_recv_ethernet_pkt_callback2(wifi_if_recv_cb_t sta_cb,
+                                                wifi_if_recv_cb_t ap_cb);
 void    wifi_if_send_ethernet_pkt(uint8_t *data, uint16_t len);
 
 
@@ -258,6 +268,8 @@ int     wifi_sta_get_sniffer_cfg(sniffer_cfg_t *cfg);
 int     wifi_send_80211_mgmt_raw_frame(uint8_t *data, int len);
 int     wifi_recv_ethernet_pkt_callback_reg(wifi_recv_ethernet_pkt_cb_t recv_cb);
 int     wifi_send_ethernet_pkt(uint8_t *data, int len, uint16_t retry_max, uint8_t retry_timeout);
+int     wifi_send_ethernet_pkt_ex(uint8_t *data, int len, uint16_t retry_max,
+                                  uint8_t retry_timeout, uint8_t is_ap);
 int     wifi_private_command(char *pvtcmd);
 
 void    wifi_disable_sw_duration_cfg(void);

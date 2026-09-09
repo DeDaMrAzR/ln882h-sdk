@@ -44,7 +44,7 @@
 #define SOFTAP_COUNTRY_CODE       (0)    /**<  reference wifi_country_code_t(wifi.h) */
 
 /**<  wifi(STA mode) cfg default parameters */ 
-#define TARGET_AP_SSID            ("TP-LINK_58E6")
+#define TARGET_AP_SSID            ("T")
 #define TARGET_AP_PWD             ("12345678")
 //#define TARGET_AP_BSSID           (0)
 #define STA_SCAN_CHANNEL          (0)

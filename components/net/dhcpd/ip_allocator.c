@@ -88,6 +88,22 @@ int dhcpd_ip_allocate(dhcpd_ip_item_t *ip_pool, char *mac, ip4_addr_t *ip_addr, 
 	return DHCPD_ERR_NONE;
 }
 
+uint8_t  dhcpd_clr(void)
+{
+    dhcpd_ip_item_t *ip_pool = dhcpd_get_ip_pool();
+    uint8_t dhcp_client_max = dhcpd_get_client_max();
+    int i; 
+    uint8_t sta_amount = 0;
+    for (i = 0; i < MIN(DHCPD_IP_POOL_SIZE, dhcp_client_max); i++) {
+        if (ip_pool[i].allocted == LN_TRUE) {
+            ip_pool[i].allocted = LN_FALSE;
+        }
+    }
+    LOG(1,"sta_amount = %d\r\n",sta_amount);
+    return sta_amount;
+}
+
+
 int dhcpd_ip_release(char *macaddr)
 {
     dhcpd_ip_item_t *ip_item = NULL;

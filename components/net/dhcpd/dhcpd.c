@@ -227,6 +227,12 @@ int dhcpd_start(void)
         return DHCPD_ERR_OS_SERVICE;
     }
 
+    /* INFO level: DHCPD_PRINTF is DEBUG and invisible in default logs. This  */
+    /* line is the only visible proof the DHCP server task was created.      */
+    LOG(LOG_LVL_INFO, "dhcpd task created, server=%d.%d.%d.%d\r\n",
+        ip4_addr1(&(server_config->server)), ip4_addr2(&(server_config->server)),
+        ip4_addr3(&(server_config->server)), ip4_addr4(&(server_config->server)));
+
     return DHCPD_ERR_NONE;
 }
 
@@ -299,6 +305,8 @@ void dhcpd_handle_msg(struct raw_msg *msg)
         if(send_len < 0) {
             DHCPD_ERR("Send data error!\r\n");
         } else {
+            /* Visible proof the reply left dhcpd and was handed to lwIP. */
+            LOG(LOG_LVL_INFO, "dhcpd: tx reply %d bytes\r\n", send_len);
             DHCPD_PRINTF("Total %d bytes send!\r\n", send_len);
         }
     } else {
@@ -325,6 +333,12 @@ static int dhcpd_dispatch(struct raw_msg *msg, uint16_t *send_pkt_len, uint16_t 
         DHCPD_ERR("No dhcp message type found in the packet!\r\n");
         return DHCPD_ERR_MSG;
     }
+
+    /* Visible trace (DHCPD_PRINTF is debug-hidden by default): the rx    */
+    /* message type decides every branch below - if this line never shows */
+    /* while a client is seen Discovering on air, the frame died before   */
+    /* dhcpd (RX filter / RX path), not in the server.                    */
+    LOG(LOG_LVL_INFO, "dhcpd: rx DHCP type=%d len=%d\r\n", *option.value, msg->recv_len);
 
     switch(*option.value) {
         case DHCP_DISCOVER:
