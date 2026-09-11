@@ -75,6 +75,9 @@ COLINK_BLE_DRIVER_ADAPTER* get_colink_ble_handle()
 
 static void ln_ble_start(void)
 {
+    if(!get_colink_ble_handle()->inited)
+        return;
+
     //fix bug, so need to start wifi
     get_colink_wifi_handle()->init_sta();
 
@@ -87,6 +90,9 @@ static void ln_ble_start(void)
 
 static void ln_ble_stop(void)
 {
+    if(!get_colink_ble_handle()->inited)
+        return;
+
     get_colink_ble_handle()->pair_en = 0;
 #ifdef COLINK_BLE_CTRL_EN
     colink_ble_adv_start();
@@ -590,6 +596,8 @@ static void ln_ble_adapter_init()
 {
     COLINK_BLE_DRIVER_ADAPTER* p = get_colink_ble_handle();
 
+    if(p->inited)
+        return;
     //init xcrypt
     p->pXcrypt = get_colink_xcrypt_handle();
 
@@ -604,14 +612,16 @@ static void ln_ble_adapter_init()
     memset(p->sendBuf.cmd, 0, sizeof(p->sendBuf));
     memset(p->recvBuf.cmd, 0, sizeof(p->recvBuf));
 
+    if(OS_OK != OS_QueueCreate(&p->queue, 16, sizeof(colink_ble_msg_t)))
+    {
+        LN_ASSERT(1);
+    }
     if(OS_OK != OS_ThreadCreate(&p->thread, "colinkBleDrv", colink_ble_drv_task, NULL, OS_PRIORITY_BELOW_NORMAL, 1024*4))
     {
         LN_ASSERT(1);
     }
-    if(OS_OK != OS_QueueCreate(&p->queue, 64, sizeof(colink_ble_msg_t)))
-    {
-        LN_ASSERT(1);
-    }
+    p->inited = true;
+
 }
 
 

@@ -71,6 +71,7 @@ typedef struct
     OS_Thread_t thread;
     OS_Queue_t queue;
 
+    uint8_t inited;
     uint8_t stat;                     //ble rx stat
     uint8_t *pKeyMd5;
     uint8_t *pAppSrcCode;

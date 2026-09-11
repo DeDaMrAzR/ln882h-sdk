@@ -173,7 +173,6 @@ static void colink_init(void *pDta)
 
 	init_log_lvl();
 	get_colink_xcrypt_handle()->init();
-	get_colink_ble_handle()->init();
 	get_colink_wifi_handle()->init();
 	get_colink_lan_handle()->init();
 	Log_i("Free heap: %d",OS_GetFreeHeapSize());
@@ -358,6 +357,7 @@ static void colink_softap_match(void *pDta)
 static void colink_ble_match(void *pDta)
 {
 	Log_i("start ble matching ... ");
+	get_colink_ble_handle()->init();
 	get_colink_ble_handle()->start();
 	
 	//ble match

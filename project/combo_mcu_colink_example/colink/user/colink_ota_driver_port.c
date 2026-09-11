@@ -219,6 +219,11 @@ static int ota_persistent_finish(void)
 static int http_get_callback(const char *recvbuf, int32_t recvbuf_len, int32_t total_bytes, int8_t is_recv_finished)
 {
     if (!is_recv_finished) {
+        if (!is_persistent_started) {
+            if (LN_TRUE != ota_persistent_start()) {
+                return -1;
+            }
+        }
         if (LN_TRUE != ota_persistent_write(recvbuf, recvbuf_len)) {
             return -1;
         }
@@ -314,17 +319,15 @@ static void http_ota_entry(void *params)
 
         url_str = g_http_uri_buff;
 
-        if (LN_TRUE == ota_persistent_start()) {
-            recv_total = http_get_with_callback(http_info, url_str, http_get_callback);
-        }
+        recv_total = http_get_with_callback(http_info, url_str, http_get_callback);
 
         if (recv_total > 0) {
             Log_e("total received %d bytes.\r\n", recv_total);
             ret_code = 0;
-        } 
+        }
         else if((recv_total < 0) && (is_precheck_ok != LN_TRUE)) {
             ret_code = -2;
-        } 
+        }
         else {
             ret_code = -1;
             Log_e("http_get error!!!\r\n");
@@ -336,6 +339,12 @@ flag_err:
         httpinfo_delete(http_info);
 
 flag_exit:
+        if (is_persistent_started) {
+            OS_Free(temp4K_buf);
+            temp4K_buf = NULL;
+            temp4k_offset = 0;
+            is_persistent_started = LN_FALSE;
+        }
 
         OS_SecDelay(5);
         if (ret_code != 0) {
