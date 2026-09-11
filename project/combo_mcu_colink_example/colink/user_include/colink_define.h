@@ -26,7 +26,7 @@ typedef enum
 //#define COLINK_BLE_CTRL_EN              (1)
 
 
-#define COLINK_FW_VERSION               "1.3.0"
+#define COLINK_FW_VERSION               "1.3.1"
 #define COLINK_HW_VERSION               "1.0.0"
 //#define COLINK_DEVELOP_MODE             (1)
 
@@ -38,9 +38,9 @@ typedef enum
 #define COLINK_TEST_UIID                (136)
 
 //1#
-#define COLINK_TEST_PID                 "1002467e6b"
-#define COLINK_TEST_APIKEY              "6aefad75-c980-4c98-a3a6-f17e287254ab"
-#define COLINK_TEST_CHIPID              "11f20d845a8754fe"
+//#define COLINK_TEST_PID                 "1002467e6b"
+//#define COLINK_TEST_APIKEY              "6aefad75-c980-4c98-a3a6-f17e287254ab"
+//#define COLINK_TEST_CHIPID              "11f20d845a8754fe"
 //2#
 //#define COLINK_TEST_PID                 "1002467e6c"
 //#define COLINK_TEST_APIKEY              "af083d38-f222-4b45-b0da-86283b51779e"
@@ -50,9 +50,9 @@ typedef enum
 //#define COLINK_TEST_APIKEY              "ce055f89-ecfe-4321-8ccd-e90352f28ba5"
 //#define COLINK_TEST_CHIPID              "33f20d845a8754fe"
 //4#
-//#define COLINK_TEST_PID                 "1002467e6e"
-//#define COLINK_TEST_APIKEY              "8be4b7a1-23bb-4717-af0a-19913f3c6be2"
-//#define COLINK_TEST_CHIPID              "44f20d845a8754fe"
+#define COLINK_TEST_PID                 "1002467e6e"
+#define COLINK_TEST_APIKEY              "8be4b7a1-23bb-4717-af0a-19913f3c6be2"
+#define COLINK_TEST_CHIPID              "44f20d845a8754fe"
 //5#
 //#define COLINK_TEST_PID                 "1002467e6f"
 //#define COLINK_TEST_APIKEY              "724c7b79-bb4e-4000-a2e8-a41702eb46f2"
