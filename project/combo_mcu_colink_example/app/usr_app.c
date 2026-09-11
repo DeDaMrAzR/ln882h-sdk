@@ -35,6 +35,7 @@
 #include "colink_light_timer.h"
 #include "colink_user_config.h"
 #include "colink_factory_test.h"
+#include "colink_mcu_driver_port.h"
 
 static OS_Thread_t g_usr_app_thread;
 #define USR_APP_TASK_STACK_SIZE   8*256 //Byte
@@ -62,6 +63,7 @@ static void usr_app_task_entry(void *params)
     cJSON_InitHooks(&hooks);
 
     colink_usr_cfg_init();
+    get_colink_mcu_handle()->check_reset();
 
     OS_MsDelay(50);//需要等wifi先初始化完
     colink_light_timer_init();

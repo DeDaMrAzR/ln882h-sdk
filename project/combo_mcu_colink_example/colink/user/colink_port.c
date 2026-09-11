@@ -174,7 +174,6 @@ static void colink_init(void *pDta)
 	init_log_lvl();
 	get_colink_xcrypt_handle()->init();
 	get_colink_ble_handle()->init();
-	get_colink_mcu_handle()->init();
 	get_colink_wifi_handle()->init();
 	get_colink_lan_handle()->init();
 	Log_i("Free heap: %d",OS_GetFreeHeapSize());

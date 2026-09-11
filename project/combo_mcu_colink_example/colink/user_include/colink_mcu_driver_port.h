@@ -50,7 +50,7 @@ typedef struct
 	void (*updat_timep)(char* _time);
 	uint32_t (*get_timep)(void);
 	
-	bool (*check_reset)(const uint8_t _time);
+	bool (*check_reset)(void);
  
 }COLINK_MCU_DRIVER_ADAPTER;
 

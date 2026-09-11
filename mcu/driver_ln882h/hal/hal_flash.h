@@ -10,6 +10,16 @@
 #include "hal/hal_cache.h"
 #include "hal/hal_qspi.h"
 
+
+/**************  flash ID Define(MID / memType / Capacity)  *******************/
+#define TH25Q16HB_ID  0xEB6015 //2MB //OTP area 1024*1 bytes, 1bit lock [erase unit: 1KB]
+#define TH25Q16UC_ID  0xCD7115 //2MB //OTP area 1024*3 bytes, 3bit lock [erase unit: 1KB]
+#define TH25Q32HA_ID  0xCD6016 //4MB //OTP area 1024*3 bytes, 3bit lock [erase unit: 1KB]
+#define GT25Q16B_ID   0xC4601F //2MB //OTP area 1024*1 bytes, 1bit lock [erase unit: 1KB]
+#define GT25Q40D_ID   0xC44013 //512 //OTP area 1024*1 bytes, 1bit lock [erase unit: 512Byte]
+#define ZB25VQ16E_ID  0x5E4015 //2MB //OTP area 1024*3 bytes, 3bit lock [erase unit: 1KB]
+
+
 /****************************  Data types and Macros  ************************/
 #define FLASH_QUAD_READ_DUMMY_CLOCKS    8
 
@@ -26,12 +36,12 @@
 typedef enum
 {
     FLASH_WRITE_NON_VOLATILE_SR = 0x01,
-    FLASH_WRITE_VOLATILE_SR     = 0x50,
     FLASH_READ_STATUS_REG_1   = 0x05,
     FLASH_READ_STATUS_REG_2   = 0x35,
                               
     FLASH_WRITE_DISABLE       = 0x04,
     FLASH_WRITE_ENABLE        = 0x06,
+    FLASH_WRITE_ENALBE_FOR_VOLATILE_SR = 0x50,
                               
     FLASH_STANDARD_READ       = 0x03,
     FLASH_DUAL_FAST_READ      = 0x3B,
@@ -82,13 +92,26 @@ typedef union
 {
   struct
   {
-      uint8_t Res1  : 1;// 
-      uint8_t QE    : 1;//Quad Enable
-      uint8_t LB    : 1;//One Time Program   
-      uint8_t Res2  : 3;// 
-      uint8_t CMP   : 1;// 
-      uint8_t Res3  : 1;
-  }bits;
+      uint8_t SPR1  : 1;
+      uint8_t QE    : 1;/* Quad Enable */
+      uint8_t LB    : 1;/* OTP Lock Bit */
+      uint8_t Res2  : 3;
+      uint8_t CMP   : 1;
+      uint8_t SUS   : 1;
+  }bits; /* TH25Q16HB, GT25Q16B, GT25Q40D */
+
+  struct
+  {
+      uint8_t SRP1  : 1;
+      uint8_t QE    : 1;/* Quad Enable */
+      uint8_t DC_SUS: 1;/* (DC:TH25Q16UC, TH25Q32HA Dummy Clk Cycle Control for Fast Read) */
+                        /* (SUS2: ZB25VQ16E 0:Program not suspended, 1:Program suspended) */
+      uint8_t LB1   : 1;/* Lock OTP1 */
+      uint8_t LB2   : 1;/* Lock OTP2 */
+      uint8_t LB3   : 1;/* Lock OTP3 */
+      uint8_t CMP   : 1;
+      uint8_t SUS   : 1;
+  }bits_3LB; /* TH25Q16UC, TH25Q32HA, ZB25VQ16E */
   uint8_t reg2_data;
 } flash_status_reg2_t;
 
@@ -111,16 +134,19 @@ uint8_t  hal_flash_program(uint32_t offset, uint32_t length, uint8_t *buffer);
 void     hal_flash_erase(uint32_t offset, uint32_t length);//@param: offset,length(Note:4K Aligned)
 void     hal_flash_chip_erase(void);
 uint32_t hal_flash_read_id(void);
+void     hal_flash_read_unique_id(uint8_t *unique_id);
+uint8_t  hal_flash_read_mid(void);
 uint16_t hal_flash_read_device_id(void);
 uint8_t  hal_flash_read_sr1(void);
 uint8_t  hal_flash_read_sr2(void);
 uint16_t hal_flash_read_status(void);
-void     hal_flash_read_unique_id(uint8_t *unique_id);
 void     hal_flash_program_erase_suspend(void);
 void     hal_flash_program_erase_resume(void);
 void     hal_flash_write_enable(void);
+void     hal_flash_write_enable_for_volatile_sr(void);
 void     hal_flash_write_disable(void);
-void     hal_flash_lock_otp(void);
+
+void     hal_flash_lock_otp(uint8_t otp_area_num);
 uint8_t  hal_flash_get_otp_state(void);
 void     hal_flash_quad_mode_enable(uint8_t enable);
 void     hal_flash_operation_wait(void);

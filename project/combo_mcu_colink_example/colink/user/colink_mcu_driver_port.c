@@ -41,7 +41,7 @@ static void ln_reset_factory(void);
 static void ln_reset(void);
 static void ln_update_timep(char* _time);
 static uint32_t ln_get_timep(void);
-static bool ln_is_poweron_reset_xtimes(const uint8_t _time);
+static bool ln_is_poweron_reset_xtimes(void);
 
 static COLINK_MCU_DRIVER_ADAPTER s_colinkMcuDrvAdapter = {
 	.timep = 0,
@@ -375,12 +375,19 @@ static void ln_start_poweron_switch_scan(void)
 	Log_i("start %s timer ... suc!", __func__);	
 }
 
-static bool ln_is_poweron_reset_xtimes(const uint8_t _time)
+static bool ln_is_poweron_reset_xtimes(void)
 {
 	size_t r_len = 0;
 	uint8_t poweronCnt = 0;
 	uint8_t poweronResetFlag = POWERON_SWITCH_ON;
-	
+    uint8_t _time;
+
+    if(get_colink_usr_cfg()->int_cfg[int_type_pair_onoff_count] > 0)
+        g_match_change_thed_times = get_colink_usr_cfg()->int_cfg[int_type_pair_onoff_count];
+    LOG(LOG_LVL_INFO, "pair_onoff_count %d\r\n", g_match_change_thed_times);
+
+    _time = g_match_change_thed_times-1;
+
 	//get poweronCnt
 	if (!ln_kv_has_key(DEVICE_POWERON_SWITCH_COUNT))
 	{
@@ -454,12 +461,14 @@ static bool ln_is_poweron_reset_xtimes(const uint8_t _time)
 	
 EXIT_FALSE:
 	ln_start_poweron_switch_scan();
+	s_colinkMcuDrvAdapter.check_reset_result = false;
 	return false;
 	
 EXIT_TRUE:
 	Log_i("del DEVICE_CONFIG_PARA");
 	//ln_kv_del(DEVICE_CONFIG_PARA);
 	ln_start_poweron_switch_scan();
+	s_colinkMcuDrvAdapter.check_reset_result = true;
 	return true;
 }
 
@@ -549,11 +558,6 @@ static void ln_mcu_init(void)
     ln_start_key_scan();
     ln_start_led_scan();
 #endif
-    if(get_colink_usr_cfg()->int_cfg[int_type_pair_onoff_count] > 0)
-        g_match_change_thed_times = get_colink_usr_cfg()->int_cfg[int_type_pair_onoff_count];
-    LOG(LOG_LVL_INFO, "pair_onoff_count %d\r\n", g_match_change_thed_times);
-
-    p_mcu_drv->check_reset_result = p_mcu_drv->check_reset(g_match_change_thed_times-1);
 
     //set colink mode
     coLinkSetDeviceMode(DEVICE_MODE_START);

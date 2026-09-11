@@ -210,11 +210,12 @@ static void sta_connected(void)
 {
     LOG(LOG_LVL_INFO, "STA connected to target AP!\r\n");
     netdev_set_state(NETIF_IDX_STA, NETDEV_UP);
+
     if (event_cb[WIFI_MGR_EVENT_STA_CONNECTED]) {
         event_cb[WIFI_MGR_EVENT_STA_CONNECTED](NULL);
     }
     // Cleanup scan results
-    wifi_manager_cleanup_scan_results();
+    //wifi_manager_cleanup_scan_results();
 }
 
 static void sta_disconnected(void)
