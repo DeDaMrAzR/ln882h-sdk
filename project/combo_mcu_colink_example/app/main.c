@@ -73,6 +73,7 @@ int main (int argc, char* argv[])
 
     //3.init log&AT
     log_init();
+    colink_usr_cfg_init();
     if (LN_AT_ERR_NONE != ln_at_init()) {
         LOG(LOG_LVL_ERROR, "ln at init fail.\r\n");
         return -1;

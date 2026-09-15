@@ -21,7 +21,8 @@ void lnPwmInit(void)
     // 初始化PWM,设置频率为10K,占空比为0%
     for(int i=0;i<DEVICE_CHANNEL_NUM_MAX;i++)
     {
-        pwm_init(usr_cfg->pwm_cfg[i].freq, 0, PWM_CHA_0+i, usr_cfg->pwm_cfg[i].pio.port, usr_cfg->pwm_cfg[i].pio.pin);
+        gpio_port_t port = (GPIOA_BASE == usr_cfg->pwm_cfg[i].pio.port) ? GPIO_A : GPIO_B;
+        pwm_init(usr_cfg->pwm_cfg[i].freq, 0, PWM_CHA_0+i, port, usr_cfg->pwm_cfg[i].pio.pin);
     }
 
     pwm_start(PWM_CHA_0);

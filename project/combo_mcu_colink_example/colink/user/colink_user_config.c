@@ -233,6 +233,9 @@ int colink_usr_cfg_init(void)
         return -1;
     }
 
+    cJSON_Hooks hooks = { pvPortMalloc, vPortFree };
+    cJSON_InitHooks(&hooks);
+
     memset(&g_colink_usr_cfg, 0, sizeof(g_colink_usr_cfg));
     memset(cfg, 0, COLINK_USR_CFG_LEN);
 
@@ -245,7 +248,8 @@ int colink_usr_cfg_init(void)
     //cfg[COLINK_USR_CFG_LEN-1] = '\0';
     //LOG(LOG_LVL_INFO, "light_hw_cfg:\r\n%s\r\n" , cfg);
     end = strstr(cfg, "usr_cfg_end");
-    end[0] = '\0';
+    if(end)
+        end[0] = '\0';
     //LOG(LOG_LVL_INFO, "usr_hw_cfg:\r\n%s\r\n" , cfg);
 
     if(strlen(cfg))
