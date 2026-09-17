@@ -54,7 +54,7 @@ static COLINK_FACTORY_TEST_DRIVER_ADAPTER s_colinkfactoryTestAdapter = {
 
     .ssid = g_fac_tst_ssid,
     .pwd = g_fac_tst_pwd,
-    .rssi_thd = -55,
+    .rssi_thd = -60,
     .get_id_info = 0,
     .enable = 0,
     .bl0937_verify = 0,
@@ -248,8 +248,10 @@ static void colink_factory_test_task(void *params)
     p_fact->ip_got = 0;
 
     p_fact->rssi = colink_factory_test_get_rssi(g_fac_tst_ssid);
-    if(0xff != p_fact->rssi)
+    if(0x7f != p_fact->rssi)
         p_fact->ip_got = 1;
+    else
+        p_fact->ip_got = 0;
 #if 0
     while(1)
     {
@@ -425,11 +427,11 @@ static int8_t colink_factory_test_get_rssi(char *ssid)
     COLINK_FACTORY_TEST_DRIVER_ADAPTER *p_fact = get_colink_factory_test_handle();
     wifi_mode_t mode = wifi_current_mode_get();
 
-    int8_t rssi  = 0xff;
+    int8_t rssi  = 0x7f;
 
     if (mode != WIFI_MODE_STATION)
     {
-        return 0;
+        return rssi;
     }
 
     get_colink_wifi_handle()->init_sta();
