@@ -23,8 +23,12 @@
 #include "ln_ble_smp.h"
 #include "usr_ble_app.h"
 #include "ln_ble_app_default_cfg.h"
+#include "socket_app_config.h"  /* SOCK_BLE_ADV_NAME/MFR_CODE/PID/CAT_CODE */
 #include "socket_proto.h"
 #include "socket_channel.h"
+#include "usr_app.h"            /* usr_app_wifi_mac_get(广播厂商数据) */
+
+#include <stdio.h>
 
 
 enum ble_usr_msg_type
@@ -170,30 +174,53 @@ void usr_ble_send(const uint8_t *data, uint16_t len)
 #ifdef BLE_USE_LEGACY_ADV
 static void app_set_adv_data(void)
 {
-    //adv data: adv length--adv type--adv string ASCII
+    /* 《BLE通讯协议-电工类产品-融合版》第六节：3 段 AD Structure。
+     *   1) Complete Local Name: "<NAME>_<MAC1>_<MAC0>"(BLE MAC 低 2 字节，如 WH_3456)
+     *   2) Manufacturer Specific Data: WiFi MAC(6B) + 厂商代码(0x68) + 产品ID(0xEA)
+     *   3) Complete List of 16-bit Service UUID: 0xC5{PID}(小端，仅扫描过滤用)
+     * 共 23B ≤ ADV_DATA_LEGACY_MAX(28)。 */
     uint8_t adv_data_len = 0;
     uint8_t adv_data[ADV_DATA_LEGACY_MAX] = {0};
     ln_adv_data_t adv_data_param;
+    char name[16];
+    int name_len;
 
-    uint16_t name_len = 0;
-    uint8_t *name = ln_kv_ble_dev_name_get(&name_len);
-
-    if(name_len)
+    /* 1) Complete Local Name */
     {
-        if(name_len > (ADV_DATA_LEGACY_MAX-2))
-            name_len = ADV_DATA_LEGACY_MAX-2;
-        /*add item ble_name*/
-        adv_data[0] = name_len + 1;
-        adv_data[1] = GAP_AD_TYPE_COMPLETE_NAME;  //adv type :local name
-        adv_data_len += 2;
-        memcpy(&adv_data[2], name, name_len);
-        adv_data_len += name_len;
+        ln_bd_addr_t *kv_addr = ln_kv_ble_pub_addr_get();
+        name_len = snprintf(name, sizeof(name), "%s_%02X%02X",
+                            SOCK_BLE_ADV_NAME, kv_addr->addr[1], kv_addr->addr[0]);
+        if ((name_len <= 0) || (name_len > 9)) {   /* 协议约束 name_len <= 9 */
+            name_len = snprintf(name, sizeof(name), "%s_0000", SOCK_BLE_ADV_NAME);
+        }
+        adv_data[adv_data_len++] = (uint8_t)(name_len + 1);
+        adv_data[adv_data_len++] = GAP_AD_TYPE_COMPLETE_NAME;
+        memcpy(&adv_data[adv_data_len], name, (size_t)name_len);
+        adv_data_len += (uint8_t)name_len;
     }
+
+    /* 2) Manufacturer Specific Data: Length 固定 9(1B Type + 8B 数据) */
+    {
+        uint8_t wmac[6];
+        adv_data[adv_data_len++] = 8u + 1u;
+        adv_data[adv_data_len++] = GAP_AD_TYPE_MANU_SPECIFIC_DATA;
+        usr_app_wifi_mac_get(wmac);
+        memcpy(&adv_data[adv_data_len], wmac, 6u);
+        adv_data_len += 6u;
+        adv_data[adv_data_len++] = (uint8_t)SOCK_BLE_MFR_CODE;
+        adv_data[adv_data_len++] = (uint8_t)SOCK_BLE_PID;
+    }
+
+    /* 3) Complete List of 16-bit Service UUID(小端：PID 字节在前) */
+    adv_data[adv_data_len++] = 2u + 1u;
+    adv_data[adv_data_len++] = GAP_AD_TYPE_COMPLETE_LIST_16_BIT_UUID;
+    adv_data[adv_data_len++] = (uint8_t)SOCK_BLE_PID;
+    adv_data[adv_data_len++] = (uint8_t)SOCK_BLE_CAT_CODE;
 
     adv_data_param.length = adv_data_len;
     adv_data_param.data = adv_data;
     ln_ble_adv_data_set(&adv_data_param);
-    
+
     hexdump(LOG_LVL_INFO, (const char *)"legacy_adv", adv_data, adv_data_len);
 }
 

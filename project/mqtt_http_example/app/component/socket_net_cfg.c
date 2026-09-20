@@ -57,6 +57,7 @@ typedef struct {
 typedef struct {
     int8_t   rssi;
     uint8_t  auth;               /* wifi_auth_mode_t 原始值(0=open 2=WPA 3=WPA2...) */
+    uint8_t  bssid[6];           /* AP 的 MAC(0x10 上报帧含 bssid) */
     char     ssid[NETCFG_SSID_MAX + 1u];
 } ap_cache_t;
 
@@ -106,7 +107,7 @@ static void netcfg_sta_connect(void)
 
     s_wifi_state = NETCFG_WIFI_CONNECTING;
     if (s_prov_state == NETCFG_STATE_IDLE) {
-        s_prov_state = NETCFG_STATE_CONFIGURING;
+        s_prov_state = NETCFG_STATE_WIFI_CONNECTING;
     }
     LOG(LOG_LVL_INFO, "[netcfg] connect ssid:\"%s\"(%u B pwd)\r\n",
         (const char *)s_creds.ssid, (unsigned)s_creds.pwd_len);
@@ -149,6 +150,7 @@ static void netcfg_scan_complete_cb(void *arg)
         s_ap_cache[n].ssid[sl] = '\0';
         s_ap_cache[n].rssi = pnode->info.rssi;
         s_ap_cache[n].auth = (uint8_t)pnode->info.authmode;
+        memcpy(s_ap_cache[n].bssid, pnode->info.bssid, 6u);
         n++;
     }
 
@@ -212,7 +214,7 @@ void socket_net_cfg_init(void)
     }
 
     s_wifi_state  = NETCFG_WIFI_IDLE;
-    s_prov_state  = s_creds.valid ? NETCFG_STATE_CONFIGURING : NETCFG_STATE_IDLE;
+    s_prov_state  = s_creds.valid ? NETCFG_STATE_WIFI_CONNECTING : NETCFG_STATE_IDLE;
     s_ap_send_idx = 0xFFu;
 
     wifi_manager_reg_event_callback(WIFI_MGR_EVENT_STA_SCAN_COMPLETE, netcfg_scan_complete_cb);
@@ -265,15 +267,21 @@ static void netcfg_cmd_update_ap_list(void)
     if (s_ap_send_idx != 0xFFu) {
         return;
     }
+    /* 融合版 10.6.1：先回 ACK(0x00=已开始扫描)，扫描完成后逐帧上报。 */
+    {
+        uint8_t ack = 0x00u;
+        socket_proto_send_response(NETCFG_CMD_UPDATE_AP_LIST, &ack, 1u);
+    }
     s_ap_total = 0u;
     wifi_sta_scan(&scan_cfg);
     LOG(LOG_LVL_INFO, "[netcfg] AP list scan triggered\r\n");
 }
 
-/* 一帧 AP 上报: [index][total][auth][rssi][ssid_len][ssid...]；结束帧 [0xFF][total]。 */
+/* 一帧 AP 上报(融合版 10.6.1): [ssid_len][ssid][rssi(补码)][bssid(6)][auth]；
+ * 扫描完成发空 Payload 帧(LEN=0)。 */
 static void netcfg_ap_send_one(uint32_t now_ms)
 {
-    uint8_t buf[6 + NETCFG_SSID_MAX];
+    uint8_t buf[1u + NETCFG_SSID_MAX + 1u + 6u + 1u];
     uint8_t n = 0u;
     uint8_t idx = s_ap_send_idx;
 
@@ -283,18 +291,12 @@ static void netcfg_ap_send_one(uint32_t now_ms)
     s_ap_last_send_ms = now_ms;
 
     if (idx >= s_ap_total) {
-        buf[n++] = 0xFFu;                 /* 结束帧 */
-        buf[n++] = s_ap_total;
-        socket_proto_send_response(NETCFG_CMD_UPDATE_AP_LIST, buf, n);
-        s_ap_send_idx = 0xFFu;            /* 上报完成 */
+        socket_proto_send_response(NETCFG_CMD_UPDATE_AP_LIST, NULL, 0u);   /* 完成帧 */
+        s_ap_send_idx = 0xFFu;
         LOG(LOG_LVL_INFO, "[netcfg] AP report done (%u)\r\n", (unsigned)s_ap_total);
         return;
     }
 
-    buf[n++] = idx;
-    buf[n++] = s_ap_total;
-    buf[n++] = s_ap_cache[idx].auth;
-    buf[n++] = (uint8_t)(int8_t)s_ap_cache[idx].rssi;   /* 补码 */
     {
         uint8_t sl = 0u;
         while ((sl < NETCFG_SSID_MAX) && (s_ap_cache[idx].ssid[sl] != '\0')) { sl++; }
@@ -302,6 +304,10 @@ static void netcfg_ap_send_one(uint32_t now_ms)
         memcpy(&buf[n], s_ap_cache[idx].ssid, sl);
         n = (uint8_t)(n + sl);
     }
+    buf[n++] = (uint8_t)(int8_t)s_ap_cache[idx].rssi;    /* 补码 */
+    memcpy(&buf[n], s_ap_cache[idx].bssid, 6u);
+    n = (uint8_t)(n + 6u);
+    buf[n++] = s_ap_cache[idx].auth;
     socket_proto_send_response(NETCFG_CMD_UPDATE_AP_LIST, buf, n);
     s_ap_send_idx = (uint8_t)(idx + 1u);
 }
@@ -387,7 +393,8 @@ void socket_net_cfg_on_ble_cmd(uint8_t cmd, const uint8_t *payload, uint8_t len)
         break;
 
     case NETCFG_CMD_GET_WIFI_CONNECT_STATE:
-        resp[0] = s_wifi_state;
+        /* 融合版 v3：0x14 必须返回布尔值 0x00/0x01(拿到 IP 即已连接)。 */
+        resp[0] = (s_wifi_state == NETCFG_WIFI_GOT_IP) ? 1u : 0u;
         socket_proto_send_response(NETCFG_CMD_GET_WIFI_CONNECT_STATE, resp, 1u);
         break;
 
@@ -415,8 +422,8 @@ void socket_net_cfg_on_ble_cmd(uint8_t cmd, const uint8_t *payload, uint8_t len)
         static const char *const keys[] = {
             STORE_KEY_SWITCH, STORE_KEY_RSTATUS, STORE_KEY_LMODE, STORE_KEY_CLOCK,
             STORE_KEY_OVRCHG, STORE_KEY_REMOTE, STORE_KEY_CYCLE, STORE_KEY_RANDOM,
-            STORE_KEY_INCHING, STORE_KEY_METERCAL, STORE_KEY_SSID, STORE_KEY_WPWD,
-            "sw_ch1", "sw_ch2", "sw_ch3", "sw_ch4",
+            STORE_KEY_INCHING, STORE_KEY_TM_TASK, STORE_KEY_METERCAL, STORE_KEY_SSID,
+            STORE_KEY_WPWD, "sw_ch1", "sw_ch2", "sw_ch3", "sw_ch4",
             "sw_ch5", "sw_ch6", "sw_ch7", "sw_ch8",
         };
         uint8_t i;
@@ -458,8 +465,8 @@ void socket_net_cfg_tick(uint32_t now_ms)
     } else if (s_wifi_state == NETCFG_WIFI_GOT_IP) {
         if (!netdev_got_ip()) {
             s_wifi_state = NETCFG_WIFI_CONNECTING;   /* 掉线重连中 */
-            if (s_prov_state > NETCFG_STATE_WIFI_OK) {
-                s_prov_state = NETCFG_STATE_WIFI_OK;
+            if (s_prov_state > NETCFG_STATE_WIFI_CONNECTING) {
+                s_prov_state = NETCFG_STATE_WIFI_CONNECTING;
             }
         }
     } else if (s_wifi_state == NETCFG_WIFI_FAIL) {
@@ -468,9 +475,9 @@ void socket_net_cfg_tick(uint32_t now_ms)
         }
     }
 
-    /* ---- 云端状态(仅在 WiFi OK 后有意义) ---- */
+    /* ---- 云端状态(仅在 WiFi OK 后有意义)：MQTT 连接中(3) / 配网完成(4) ---- */
     if (s_prov_state >= NETCFG_STATE_WIFI_OK) {
-        s_prov_state = onenet_is_connected() ? NETCFG_STATE_CLOUD_OK : NETCFG_STATE_WIFI_OK;
+        s_prov_state = onenet_is_connected() ? NETCFG_STATE_CLOUD_OK : NETCFG_STATE_MQTT_CONNECTING;
     }
 
     /* ---- AP 列表节流上报 ---- */

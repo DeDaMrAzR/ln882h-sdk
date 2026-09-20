@@ -5,10 +5,12 @@
 
 #include "socket_proto.h"
 #include "protocol_gen.h"
+#include "socket_app_config.h"
 #include "socket_channel.h"
 #include "socket_meter.h"
 #include "socket_timer.h"
 #include "socket_net_cfg.h"
+#include "usr_app.h"          /* usr_app_wifi_mac_get(0x0F) */
 
 #include "osal/osal.h"
 #include "utils/debug/log.h"
@@ -17,6 +19,10 @@
 #include <stdio.h>
 
 #define BLE_FRAME_BUF_MAX   64u
+
+/* 设备唯一标识查询(融合版协议 10.1，复用 0x0E~0x10 间空位)。 */
+#define CMD_GET_DEVICE_ID        0x0Fu
+#define DEVICE_ID_TYPE_MAC       0x01u   /* 1=MAC 2=SN 3=IMEI */
 
 static bool s_handshake_done = false;
 static uint8_t s_shake_xx = 0u;   /* 握手随机挑战(设备生成) */
@@ -46,6 +52,7 @@ static void ble_send_frame(uint8_t cmd, const uint8_t *payload, uint8_t payload_
     usr_ble_send(buf, (uint16_t)i);
 }
 
+#if SOCK_TM_LEGACY_EN
 static void to_hex(char *out, size_t out_cap, const uint8_t *bin, uint8_t n)
 {
     static const char hexdigit[] = "0123456789ABCDEF";
@@ -59,6 +66,7 @@ static void to_hex(char *out, size_t out_cap, const uint8_t *bin, uint8_t n)
     }
     out[i * 2u] = '\0';
 }
+#endif /* SOCK_TM_LEGACY_EN */
 
 void socket_proto_send_response(uint8_t cmd, const uint8_t *payload, uint8_t len)
 {
@@ -93,61 +101,77 @@ static void socket_proto_dispatch(uint8_t cmd, const uint8_t *payload, uint8_t p
         break;
     }
     case CMD_SET_COUNT_DOWN: {
+#if SOCK_TIMER_COUNTDOWN_EN
         set_count_down_t s;
         if (set_count_down_unpack(payload, payload_len, &s) == 0) {
             socket_timer_set_countdown(&s, SOCK_SRC_BLE);
         }
+#endif
         break;
     }
     case CMD_GET_COUNT_DOWN: {
+#if SOCK_TIMER_COUNTDOWN_EN
         /* 返回倒计时剩余(进行中)或全 0(未设置/已结束)。布局同 set_count_down。 */
         set_count_down_t cd;
         socket_timer_get_countdown_remaining(&cd);
         uint8_t buf[8];
         uint8_t n = set_count_down_pack(&cd, buf);
         ble_send_frame(CMD_GET_COUNT_DOWN, buf, n);
+#endif
         break;
     }
     case CMD_SET_CYCLE_TIMER: {
+#if SOCK_TIMER_CYCLE_EN
         set_cycle_timer_t s;
         if (set_cycle_timer_unpack(payload, payload_len, &s) == 0) {
             socket_timer_set_cycle(&s, SOCK_SRC_BLE);
         }
+#endif
         break;
     }
     case CMD_GET_CYCLE_TIMER: {
+#if SOCK_TIMER_CYCLE_EN
         set_cycle_timer_t cur;
         uint8_t buf[10];
         socket_timer_get_cycle(&cur);
         ble_send_frame(CMD_GET_CYCLE_TIMER, buf, set_cycle_timer_pack(&cur, buf));
+#endif
         break;
     }
     case CMD_SET_RANDOM_TIMER: {
+#if SOCK_TIMER_RANDOM_EN
         set_random_timer_t s;
         if (set_random_timer_unpack(payload, payload_len, &s) == 0) {
             socket_timer_set_random(&s, SOCK_SRC_BLE);
         }
+#endif
         break;
     }
     case CMD_GET_RANDOM_TIMER: {
+#if SOCK_TIMER_RANDOM_EN
         set_random_timer_t cur;
         uint8_t buf[6];
         socket_timer_get_random(&cur);
         ble_send_frame(CMD_GET_RANDOM_TIMER, buf, set_random_timer_pack(&cur, buf));
+#endif
         break;
     }
     case CMD_SET_INCHING_SW: {
+#if SOCK_TIMER_INCHING_EN
         set_inching_sw_t s;
         if (set_inching_sw_unpack(payload, payload_len, &s) == 0) {
             socket_timer_set_inching(&s, SOCK_SRC_BLE);
         }
+#endif
         break;
     }
     case CMD_GET_INCHING_SW: {
+#if SOCK_TIMER_INCHING_EN
         set_inching_sw_t cur;
         uint8_t buf[3];
         socket_timer_get_inching(&cur);
         ble_send_frame(CMD_GET_INCHING_SW, buf, set_inching_sw_pack(&cur, buf));
+#endif
         break;
     }
     case CMD_SET_POWER_UP_STATE: {
@@ -192,6 +216,21 @@ static void socket_proto_dispatch(uint8_t cmd, const uint8_t *payload, uint8_t p
     case CMD_NOTIFY_ENERGY:
     case CMD_NOTIFY_FAULT:
         break;
+    /* ---- 设备唯一标识查询(融合版 10.1)：type+id，SN 未烧录 → 返 MAC ---- */
+    case CMD_GET_DEVICE_ID: {
+        uint8_t buf[13];    /* type(1) + MAC hex(12) */
+        uint8_t mac[6];
+        uint8_t i;
+        buf[0] = DEVICE_ID_TYPE_MAC;
+        usr_app_wifi_mac_get(mac);
+        for (i = 0u; i < 6u; i++) {
+            static const char hexdigit[] = "0123456789ABCDEF";
+            buf[1u + i * 2u]      = hexdigit[(mac[i] >> 4) & 0x0Fu];
+            buf[1u + i * 2u + 1u] = hexdigit[mac[i] & 0x0Fu];
+        }
+        ble_send_frame(CMD_GET_DEVICE_ID, buf, sizeof(buf));
+        break;
+    }
     /* ---- 配网/状态查询类：转 socket_net_cfg(响应帧由其组发) ---- */
     case NETCFG_CMD_GET_DEVICE_IP:            /* 0x09 */
     case NETCFG_CMD_GET_WIFI_RSSI:            /* 0x0A(未握手亦放行，见 on_ble_rx 门禁) */
@@ -323,8 +362,9 @@ void socket_proto_notify_fault(uint8_t code)
 }
 
 /*===========================================================================*/
-/* 定时参数 hex 编码(MQTT string 属性方案A)                                   */
+/* 定时参数 hex 编码(旧物模型 string 属性方案A，SOCK_TM_LEGACY_EN 时编译)       */
 /*===========================================================================*/
+#if SOCK_TM_LEGACY_EN
 const char *socket_proto_cycle_to_hex(void)
 {
     static char hex[32];
@@ -354,3 +394,4 @@ const char *socket_proto_inching_to_hex(void)
     to_hex(hex, sizeof(hex), buf, set_inching_sw_pack(&i, buf));
     return hex;
 }
+#endif /* SOCK_TM_LEGACY_EN */

@@ -28,6 +28,7 @@ extern "C" {
 #define STORE_KEY_CYCLE    "cycle"     /* 循环定时 */
 #define STORE_KEY_RANDOM   "random"    /* 随机定时 */
 #define STORE_KEY_INCHING  "inch"      /* 点动 */
+#define STORE_KEY_TM_TASK  "tm_task"   /* 标准定时(DP44 格式 N×9B/点, timer_dp_protocol) */
 #define STORE_KEY_METERCAL "mcal"      /* 计量产测校准系数(hal_meter_bl09x2.c) */
 #define STORE_KEY_MFSTAT   "mfstat"    /* 成品产测结果(socket_factory.c) */
 #define STORE_KEY_SSID      "wssid"    /* BLE 配网保存的 WiFi SSID(socket_net_cfg) */

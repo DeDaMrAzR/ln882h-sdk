@@ -70,6 +70,12 @@ static void chip_uuid_generate_mac(uint8_t mac[6])
     mac[5] = (uint8_t)((hash >> 24) & 0xFF);
 }
 
+void usr_app_wifi_mac_get(uint8_t mac[6])
+{
+    /* 与 wifi_init_sta 同源(chip UUID 确定性生成)，任意任务/任意时刻可调。 */
+    chip_uuid_generate_mac(mac);
+}
+
 static void wifi_init_sta(void)
 {
     //1. generate mac
@@ -199,6 +205,9 @@ static void usr_app_task_entry(void *params)
         if (mqtt != last_mqtt) {
             last_mqtt = mqtt;
             socket_channel_set_mqtt_connected(mqtt);
+            if (mqtt) {
+                socket_timer_on_mqtt_online();   /* 上线/重连后全量上报标准定时列表 */
+            }
         }
 
         OS_MsDelay(SOCK_APP_TICK_MS);

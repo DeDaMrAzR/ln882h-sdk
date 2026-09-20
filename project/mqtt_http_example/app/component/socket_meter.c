@@ -39,19 +39,26 @@ static meter_state_t s;
 static OS_Mutex_t    s_lock;
 
 /*===========================================================================*/
+/* 量化到两位小数(平台物模型 step=0.01)。必须在 double 域做：
+ * float 238.9f 本身就存不准，(double)float 会展开成 238.89999389648438，
+ * 平台按 value/step 是否为整数校验 → 报 2254 "float not conform step"。
+ * 先取整百分位再除回，用 tm_data_set_double 直接以 double 上报。 */
+static double meter_q2(double x)
+{
+    return (double)(int32_t)(x * 100.0 + 0.5) / 100.0;
+}
+
 static void post_meter_mqtt(float v, float i, float p, float e)
 {
     void *res = tm_data_create();
     if (res == NULL) {
         return;
     }
-    /* 电量只保留两位小数(kWh)，避免 float→double 的长尾噪声。 */
-    float e2 = (float)(int32_t)(e * 100.0f + 0.5f) / 100.0f;
 
-    tm_data_set_float(res, "Voltage", v, 0);
-    tm_data_set_float(res, "Current", i, 0);
-    tm_data_set_float(res, "Power", p, 0);
-    tm_data_set_float(res, "PowerConsumption", e2, 0);
+    tm_data_set_double(res, "Voltage",           meter_q2(v), 0);
+    tm_data_set_double(res, "Current",           meter_q2(i), 0);
+    tm_data_set_double(res, "Power",             meter_q2(p), 0);
+    tm_data_set_double(res, "PowerConsumption",  meter_q2(e), 0);
     tm_post_property(res, 3000);   /* res 在内部释放 */
 }
 
@@ -214,7 +221,8 @@ void socket_meter_tick(uint32_t now_ms)
     if (fault_trigger) {
         LOG(LOG_LVL_ERROR, "[meter] fault %u: cut power (latched)\r\n", (unsigned)fault_code);
         socket_channel_set_switch(false, SOCK_SRC_LOCAL);              /* 保护性断电 */
-        socket_proto_notify_fault(fault_code);                         /* BLE 告警(fault 不走 MQTT 主动上报，云端可 property/get 读) */
+        socket_proto_notify_fault(fault_code);                         /* BLE 告警(0x5A) */
+        tm_prop_Alarm_notify(NULL, fault_code, 0, 3000);               /* MQTT Alarm(0=过流 1=过压 2=欠压 3=过载) */
     }
 #endif /* SOCK_FAULT_EN */
 }
@@ -231,7 +239,7 @@ void socket_meter_set_overcharge(bool on, sock_src_t src)
     s.overcharge_enable = on ? 1 : 0;
     save_u8_debounced(STORE_KEY_OVRCHG, s.overcharge_enable);
     OS_MutexUnlock(&s_lock);
-    if (src != SOCK_SRC_MQTT) { tm_prop_overcharge_enable_notify(NULL, on, 0, 3000); }
+    if (src != SOCK_SRC_MQTT) { tm_prop_overcharge_notify(NULL, on, 0, 3000); }
 }
 
 uint8_t socket_meter_get_overcharge(void) { uint8_t v; OS_MutexLock(&s_lock, OS_WAIT_FOREVER); v = s.overcharge_enable; OS_MutexUnlock(&s_lock); return v; }

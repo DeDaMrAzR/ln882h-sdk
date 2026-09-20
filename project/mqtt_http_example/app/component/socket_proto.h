@@ -30,10 +30,13 @@ void socket_proto_notify_channel(uint8_t ch, bool on);          /* ch: 1/2 */
 void socket_proto_notify_meter(uint16_t cur, uint16_t vol, uint16_t pwr, uint16_t eng);
 void socket_proto_notify_fault(uint8_t code);
 
-/* 定时参数 → hex 字符串(MQTT string 属性用方案A)。返回静态缓冲。 */
+/* 定时参数 → hex 字符串(旧物模型 string 属性方案A，SOCK_TM_LEGACY_EN=1 时编译)。返回静态缓冲。 */
+#if SOCK_TM_LEGACY_EN
+#include "socket_app_config.h"
 const char *socket_proto_cycle_to_hex(void);
 const char *socket_proto_random_to_hex(void);
 const char *socket_proto_inching_to_hex(void);
+#endif
 
 /** 由 usr_ble_app.c 提供：把整帧字节经 TX Notify 发出(无订阅者时丢弃)。 */
 void usr_ble_send(const uint8_t *data, uint16_t len);

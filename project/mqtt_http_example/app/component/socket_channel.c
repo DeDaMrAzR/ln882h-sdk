@@ -218,7 +218,11 @@ void socket_channel_set_relay_status(uint8_t mode, sock_src_t src)
     save_u8_debounced(STORE_KEY_RSTATUS, mode);
     OS_MutexUnlock(&s_lock);
     LOG(LOG_LVL_INFO, "[ch] relay_status=%d (src=%d)\r\n", mode, (int)src);
+#if SOCK_TM_LEGACY_EN
     if (src != SOCK_SRC_MQTT) { tm_prop_relay_status_notify(NULL, mode, 0, 3000); }
+#else
+    (void)src;
+#endif
 }
 
 void socket_channel_set_light_mode(uint8_t mode, sock_src_t src)
@@ -227,7 +231,11 @@ void socket_channel_set_light_mode(uint8_t mode, sock_src_t src)
     s.light_mode = mode;
     save_u8_debounced(STORE_KEY_LMODE, mode);
     OS_MutexUnlock(&s_lock);
+#if SOCK_TM_LEGACY_EN
     if (src != SOCK_SRC_MQTT) { tm_prop_light_mode_notify(NULL, mode, 0, 3000); }
+#else
+    (void)src;
+#endif
 }
 
 void socket_channel_set_child_lock(bool on, sock_src_t src)
@@ -236,7 +244,11 @@ void socket_channel_set_child_lock(bool on, sock_src_t src)
     s.child_lock = on ? 1 : 0;
     save_u8_debounced(STORE_KEY_CLOCK, s.child_lock);
     OS_MutexUnlock(&s_lock);
+#if SOCK_TM_LEGACY_EN
     if (src != SOCK_SRC_MQTT) { tm_prop_child_lock_notify(NULL, on, 0, 3000); }
+#else
+    (void)src;
+#endif
 }
 
 void socket_channel_set_remote(bool on, sock_src_t src)
@@ -245,7 +257,11 @@ void socket_channel_set_remote(bool on, sock_src_t src)
     s.remote_enable = on ? 1 : 0;
     save_u8_debounced(STORE_KEY_REMOTE, s.remote_enable);
     OS_MutexUnlock(&s_lock);
+#if SOCK_TM_LEGACY_EN
     if (src != SOCK_SRC_MQTT) { tm_prop_remote_enable_notify(NULL, on, 0, 3000); }
+#else
+    (void)src;
+#endif
 }
 
 uint8_t socket_channel_get_relay_status(void){ uint8_t v; OS_MutexLock(&s_lock, OS_WAIT_FOREVER); v = s.relay_status; OS_MutexUnlock(&s_lock); return v; }
