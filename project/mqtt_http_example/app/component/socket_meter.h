@@ -34,8 +34,16 @@ float   socket_meter_get_energy(void);     /* kWh，由 socket_energy 管理 */
 void    socket_meter_set_overcharge(bool on, sock_src_t src);
 uint8_t socket_meter_get_overcharge(void);
 
-/* ---- 故障(只读，锁定告警；物模型 fault enum 0..3) ---- */
+/* ---- 故障(只读，锁定告警；Alarm enum 0..3) ---- */
 uint8_t socket_meter_get_fault(void);
+
+/**
+ * @brief 故障锁定中(过流/过压/过载/欠压触发后，未恢复正常)。
+ *        true 期间任何来源的开继电器请求都会被 socket_channel 拒绝；
+ *        电压/电流/功率恢复正常并持续 SOCK_FAULT_RECOVER_MS 后自动解除
+ *        (重新武装故障检测，继电器保持 OFF 等待手动再开)。
+ */
+bool socket_meter_fault_blocked(void);
 
 #ifdef __cplusplus
 }

@@ -18,7 +18,7 @@ SI/
 *.o
 
 claude/
-
+work_temp/
 
 Objects/
 Listings/

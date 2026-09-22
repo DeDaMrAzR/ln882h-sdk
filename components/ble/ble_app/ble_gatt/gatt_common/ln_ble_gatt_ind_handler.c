@@ -219,6 +219,7 @@ static int ln_gatt_mtu_changed_ind_handler(ke_msg_id_t const msgid,
     uint8_t conidx = KE_IDX_GET(src_id);
 
     LOG(LOG_LVL_INFO,"ln_gatt_mtu_changed_ind_handler  mtu:%d conidx:0x%x\r\n",param->mtu,conidx);
+    ln_gatt_set_mtu(param->mtu);
 
     return (KE_MSG_CONSUMED);
 }
@@ -303,8 +304,8 @@ static int ln_gatt_read_req_ind_handler(ke_msg_id_t const msgid,
 
     struct gattc_read_cfm *p_cfm=KE_MSG_ALLOC_DYN(GATTC_READ_CFM, src_id, dest_id, gattc_read_cfm, p_evt_gatt_read.length);
     p_cfm->handle = param->handle;
-    p_cfm->status =GAP_ERR_NO_ERROR;
-    if(!p_evt_gatt_read.length && NULL != p_evt_gatt_read.value)
+    p_cfm->status = GAP_ERR_NO_ERROR;
+    if(p_evt_gatt_read.length && NULL != p_evt_gatt_read.value)
     {
         p_cfm->length = p_evt_gatt_read.length;
         memcpy(p_cfm->value, p_evt_gatt_read.value, p_evt_gatt_read.length);

@@ -27,8 +27,22 @@ typedef struct
     uint8_t* data;
 } ln_trans_cli_send_t;
 
+typedef struct
+{
+    /// start handle
+    uint16_t start_hdl;
+    /// end handle
+    uint16_t end_hdl;
+    /// UUID length
+    uint8_t  uuid_len;
+    /// UUID
+    uint8_t  *uuid;
+} ln_trans_cli_disc_cmd_t;
+
 
 void ln_ble_trans_disc_svc(uint8_t conidx, uint8_t *svc_uuid, uint8_t svc_uuid_len);
+void ln_ble_trans_disc_all_char(uint8_t conidx, ln_trans_cli_disc_cmd_t *p_param);
+void ln_ble_trans_disc_char_by_uuid(uint8_t conidx, ln_trans_cli_disc_cmd_t *p_param);
 void ln_ble_trans_cli_read(uint8_t conidx, uint16_t handle, uint16_t len);
 void ln_ble_trans_cli_write_cmd(ln_trans_cli_send_t *param);
 void ln_ble_trans_cli_write_req(ln_trans_cli_send_t *param);

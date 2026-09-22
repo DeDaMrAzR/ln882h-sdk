@@ -27,7 +27,7 @@ extern "C" {
 /* 开发期回退配网：KV 无凭据时用固定凭据直连(保持旧硬编码行为，方便无 APP 调试云端)。
  * 仅填 RAM 不写 KV。单个开关控制：量产置 0 即彻底走 BLE 配网。 */
 #ifndef SOCK_DEV_WIFI_EN
-#define SOCK_DEV_WIFI_EN           1       /* 1=开启开发回退 0=仅 BLE 配网 */
+#define SOCK_DEV_WIFI_EN           0       /* 1=开启开发回退 0=仅 BLE 配网 */
 #endif
 #if SOCK_DEV_WIFI_EN
 #define SOCK_DEV_WIFI_SSID         "yl123"
@@ -321,6 +321,11 @@ extern "C" {
 #endif
 #ifndef SOCK_FAULT_DEBOUNCE_MS
 #define SOCK_FAULT_DEBOUNCE_MS      (3u * 1000u)
+#endif
+/* 故障锁定后的恢复去抖：电压/电流/功率全部回到正常范围并持续该时长 → 解锁
+ * (重新武装故障检测，允许再开继电器)。锁定期内任何来源的开继电器请求被拒绝。 */
+#ifndef SOCK_FAULT_RECOVER_MS
+#define SOCK_FAULT_RECOVER_MS       (5u * 1000u)
 #endif
 #ifndef SOCK_FAULT_OV_CURR_A
 #define SOCK_FAULT_OV_CURR_A        16.0f

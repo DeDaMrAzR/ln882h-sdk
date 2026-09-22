@@ -42,7 +42,7 @@ typedef enum
 #endif
 
 #if !defined BLE_DEVICE_NAME_LEN
-#define BLE_DEVICE_NAME_LEN             (sizeof(BLE_DEFAULT_DEVICE_NAME))
+#define BLE_DEVICE_NAME_LEN             (strlen(BLE_DEFAULT_DEVICE_NAME))
 #endif
 
 #if !defined BLE_DEV_NAME_MAX_LEN
@@ -67,7 +67,7 @@ typedef enum
 
 
 #if !defined BLE_CONFIG_AUTO_ADV
-#define BLE_CONFIG_AUTO_ADV             (1)
+#define BLE_CONFIG_AUTO_ADV             (0)
 #endif
 
 #if !defined BLE_CONFIG_AUTO_SCAN

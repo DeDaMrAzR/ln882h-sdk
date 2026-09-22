@@ -17,6 +17,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+#include "osal/osal.h"
 #include "ln_ble_app_defines.h"
 
 #define SCAN_INTERVAL_DEF        (0xa0) 
@@ -48,7 +49,7 @@ typedef enum
     SCAN_FILTER_TYPE_PHY         = (1<<2),
     SCAN_FILTER_TYPE_ADDR_TYPE   = (1<<3),
     SCAN_FILTER_TYPE_ADDR        = (1<<4),
-    SCAN_SFILTER_TYPE_ADV_DATA   = (1<<5),
+    SCAN_FILTER_TYPE_ADV_DATA    = (1<<5),
 } le_scan_filter_type_t;
 
 typedef struct
@@ -94,6 +95,10 @@ typedef struct {
     le_scan_report_filter_t filter;
     /*! scan parameters */
     le_scan_parameters_t scan_param;
+    /*! scan timer , only scan_timeout is not 0, it will is used*/
+    OS_Timer_t scan_timer;
+    /*! scan duration (in unit of 1s). 0 means that scan continues until the host disable it*/
+    uint16_t scan_timeout;
 } ln_ble_scan_manager_t;
 
 extern ln_ble_scan_manager_t ble_scan_mgr;
@@ -159,6 +164,8 @@ void ln_ble_scan_start(le_scan_parameters_t *param);
  ****************************************************************************************
  */
 void ln_ble_scan_stop(void);
+
+void ln_ble_scan_restart(uint16_t intv, uint16_t wd);
 
 /**
  ****************************************************************************************

@@ -147,6 +147,33 @@ int usr_queue_msg_recv(void *msg, uint32_t timeout)
     return OS_QueueReceive(&ble_usr_queue, msg, timeout);
 }
 
+static int usr_ble_send_data(uint16_t hdl, uint8_t *data, uint16_t len)
+{
+    ln_trans_svr_send_t send;
+    uint16_t offset = 0;
+    hexdump(LOG_LVL_INFO, "[COLINK_SEND_DATA]", (void *)data, len);
+
+    while(offset < len)
+    {
+        OS_SemaphoreWait(&ble_trans_sem, OS_WAIT_FOREVER);
+        LOG(LOG_LVL_INFO, "OS_SemaphoreWait %d,%d\r\n", OS_SemaphoreGetCount(&ble_trans_sem),ln_gatt_get_mtu());
+        send.len  = (len - offset) > ln_gatt_get_mtu() ? ln_gatt_get_mtu() : (len - offset);
+        send.data = OS_Malloc(send.len);
+        send.hdl  = hdl;
+        send.conn_idx = 0;
+
+        memcpy(send.data, data+offset, send.len);
+        offset += send.len;
+
+        LOG(LOG_LVL_INFO, "usr_ble_send_data %d\r\n", send.len);
+
+        ln_ble_trans_svr_ntf(&send);
+
+        OS_Free(send.data);
+    }
+
+    return 0;
+}
 /* 把整帧字节通过 TX(Notify)特征发出；无订阅者(CCC 未开)或未连接时丢弃。 */
 void usr_ble_send(const uint8_t *data, uint16_t len)
 {
@@ -159,12 +186,8 @@ void usr_ble_send(const uint8_t *data, uint16_t len)
         for (int i = 0; i < DATA_TRANS_SVR_MAX; i++) {
             if (g_user_svc_desc_tab[i].ccc &&
                     LN_ATT_INVALID_HANDLE != g_user_svc_desc_tab[i].desc.start_handle) {
-                OS_SemaphoreWait(&ble_trans_sem, OS_WAIT_FOREVER);
-                svc_send_cmd.conn_idx = 0;
-                svc_send_cmd.data     = (uint8_t *)data;
-                svc_send_cmd.len      = len;
-                svc_send_cmd.hdl      = g_user_svc_desc_tab[i].desc.start_handle + DATA_TRANS_DECL_CHAR_TX_VAL;
-                ln_ble_trans_svr_ntf(&svc_send_cmd);
+                uint16_t m_hdl      = g_user_svc_desc_tab[i].desc.start_handle + DATA_TRANS_DECL_CHAR_TX_VAL;
+                usr_ble_send_data(m_hdl, data, len);
             }
         }
 #endif

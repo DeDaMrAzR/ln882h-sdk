@@ -23,7 +23,7 @@ typedef struct {
     float    power;
     uint8_t  overcharge_enable;
     uint8_t  fault;             /* 当前/最近告警码 0..3 */
-    bool     fault_latched;     /* 锁定告警(上升沿只报一次，重启前不清) */
+    bool     fault_latched;     /* 锁定告警：锁定期禁止开继电器，恢复正常后解锁 */
     uint32_t last_notify_ms;
     uint32_t last_dbg_ms;       /* 5s 计量日志节流 */
     float    last_reported_power;
@@ -33,6 +33,9 @@ typedef struct {
     uint32_t ov_vol_since_ms;
     uint32_t ov_pwr_since_ms;
     uint32_t ls_vol_since_ms;
+#if SOCK_FAULT_EN
+    uint32_t fault_recover_since_ms;   /* 恢复判定去抖起点 */
+#endif
 } meter_state_t;
 
 static meter_state_t s;
@@ -102,6 +105,7 @@ void socket_meter_tick(uint32_t now_ms)
     bool overcharge_cut = false;
 #if SOCK_FAULT_EN
     bool fault_trigger = false;
+    bool fault_recovered = false;
     uint8_t fault_code = 0;
 #endif
 
@@ -161,26 +165,49 @@ void socket_meter_tick(uint32_t now_ms)
             s.low_power_since_ms = 0u;
         }
 
-        /* 故障保护(7.9)：仅带载时评估；锁定后不再重报。 */
+        /* 故障保护(7.9)：
+         * - 触发：带载时越限达去抖时长 → 断电 + 锁定(fault_latched)，只报一次；
+         * - 锁定期：任何来源的开继电器请求被 socket_channel 拒绝；检测挂起；
+         * - 解锁：电压/电流/功率全部回到正常范围并持续 SOCK_FAULT_RECOVER_MS
+         *   → 解除锁定(重新武装检测)，继电器保持 OFF 等待手动再开。 */
 #if SOCK_FAULT_EN
-        if (socket_channel_any_on() && !s.fault_latched) {
-            bool sus_curr = fault_chan_sustained((i > SOCK_FAULT_OV_CURR_A), now_ms, &s.ov_curr_since_ms);
-            bool sus_vol  = fault_chan_sustained((v > SOCK_FAULT_OV_VOL_V),  now_ms, &s.ov_vol_since_ms);
-            bool sus_pwr  = fault_chan_sustained((p > SOCK_FAULT_OV_PWR_W),  now_ms, &s.ov_pwr_since_ms);
-            bool sus_ls   = fault_chan_sustained((v < SOCK_FAULT_LS_VOL_V),  now_ms, &s.ls_vol_since_ms);
-            if (sus_curr)      { fault_code = 0; fault_trigger = true; }
-            else if (sus_vol)  { fault_code = 1; fault_trigger = true; }
-            else if (sus_pwr)  { fault_code = 2; fault_trigger = true; }
-            else if (sus_ls)   { fault_code = 3; fault_trigger = true; }
-            if (fault_trigger) {
-                s.fault = fault_code;
-                s.fault_latched = true;
+        if (!s.fault_latched) {
+            if (socket_channel_any_on()) {
+                bool sus_curr = fault_chan_sustained((i > SOCK_FAULT_OV_CURR_A), now_ms, &s.ov_curr_since_ms);
+                bool sus_vol  = fault_chan_sustained((v > SOCK_FAULT_OV_VOL_V),  now_ms, &s.ov_vol_since_ms);
+                bool sus_pwr  = fault_chan_sustained((p > SOCK_FAULT_OV_PWR_W),  now_ms, &s.ov_pwr_since_ms);
+                bool sus_ls   = fault_chan_sustained((v < SOCK_FAULT_LS_VOL_V),  now_ms, &s.ls_vol_since_ms);
+                if (sus_curr)      { fault_code = 0; fault_trigger = true; }
+                else if (sus_vol)  { fault_code = 1; fault_trigger = true; }
+                else if (sus_pwr)  { fault_code = 2; fault_trigger = true; }
+                else if (sus_ls)   { fault_code = 3; fault_trigger = true; }
+                if (fault_trigger) {
+                    s.fault = fault_code;
+                    s.fault_latched = true;
+                    s.fault_recover_since_ms = 0u;
+                }
+            } else {
+                s.ov_curr_since_ms = 0u;
+                s.ov_vol_since_ms  = 0u;
+                s.ov_pwr_since_ms  = 0u;
+                s.ls_vol_since_ms  = 0u;
             }
+            s.fault_recover_since_ms = 0u;
         } else {
+            /* 锁定期：检测去抖挂起，仅评估恢复正常。 */
             s.ov_curr_since_ms = 0u;
             s.ov_vol_since_ms  = 0u;
             s.ov_pwr_since_ms  = 0u;
             s.ls_vol_since_ms  = 0u;
+            {
+                bool normal = (v >= SOCK_FAULT_LS_VOL_V) && (v <= SOCK_FAULT_OV_VOL_V)
+                           && (i <= SOCK_FAULT_OV_CURR_A) && (p <= SOCK_FAULT_OV_PWR_W);
+                if (fault_chan_sustained(normal, now_ms, &s.fault_recover_since_ms)) {
+                    s.fault_latched = false;
+                    s.fault_recover_since_ms = 0u;
+                    fault_recovered = true;
+                }
+            }
         }
 #endif /* SOCK_FAULT_EN */
     }
@@ -224,6 +251,10 @@ void socket_meter_tick(uint32_t now_ms)
         socket_proto_notify_fault(fault_code);                         /* BLE 告警(0x5A) */
         tm_prop_Alarm_notify(NULL, fault_code, 0, 3000);               /* MQTT Alarm(0=过流 1=过压 2=欠压 3=过载) */
     }
+    if (fault_recovered) {
+        /* 已恢复正常：解锁，重新武装故障检测；继电器保持 OFF，等待手动再开。 */
+        LOG(LOG_LVL_WARN, "[meter] fault recovered, detection re-armed (relay stays OFF)\r\n");
+    }
 #endif /* SOCK_FAULT_EN */
 }
 
@@ -244,3 +275,16 @@ void socket_meter_set_overcharge(bool on, sock_src_t src)
 
 uint8_t socket_meter_get_overcharge(void) { uint8_t v; OS_MutexLock(&s_lock, OS_WAIT_FOREVER); v = s.overcharge_enable; OS_MutexUnlock(&s_lock); return v; }
 uint8_t socket_meter_get_fault(void)      { uint8_t v; OS_MutexLock(&s_lock, OS_WAIT_FOREVER); v = s.fault; OS_MutexUnlock(&s_lock); return v; }
+
+bool socket_meter_fault_blocked(void)
+{
+#if SOCK_FAULT_EN
+    bool blocked;
+    OS_MutexLock(&s_lock, OS_WAIT_FOREVER);
+    blocked = s.fault_latched;
+    OS_MutexUnlock(&s_lock);
+    return blocked;
+#else
+    return false;
+#endif
+}

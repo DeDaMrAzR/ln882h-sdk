@@ -6,6 +6,7 @@
 #include "socket_hal.h"
 #include "socket_param.h"
 #include "socket_proto.h"        /* BLE 通知 */
+#include "socket_meter.h"        /* 故障锁定：拦截开继电器 */
 #include "socket_factory.h"      /* 产测：短按转发 + LED 优先级 */
 #include "usr_onenet_tm_user.h"  /* tm_prop_*_notify (MQTT 上报) */
 
@@ -141,6 +142,12 @@ void socket_channel_set_switch(bool on, sock_src_t src)
     bool sw_before, sw_changed;
     uint8_t ch_changed_mask = 0;
 
+    /* 故障锁定中(过流/过压/过载/欠压未恢复)：拒绝任何来源的开继电器请求。 */
+    if (on && socket_meter_fault_blocked()) {
+        LOG(LOG_LVL_WARN, "[ch] Switch ON rejected: fault active (src=%d)\r\n", (int)src);
+        return;
+    }
+
     OS_MutexLock(&s_lock, OS_WAIT_FOREVER);
     sw_before = any_ch_on_locked();
 
@@ -189,6 +196,11 @@ void socket_channel_set_channel(uint8_t ch, bool on, sock_src_t src)
     uint8_t idx = ch - 1u;
     bool changed;
     if ((ch == 0u) || (idx >= SOCK_CH_MAX)) {
+        return;
+    }
+    /* 故障锁定中：拒绝任何来源的开继电器请求(按键/BLE/MQTT/定时/错峰补合)。 */
+    if (on && socket_meter_fault_blocked()) {
+        LOG(LOG_LVL_WARN, "[ch] ch%u ON rejected: fault active (src=%d)\r\n", (unsigned)ch, (int)src);
         return;
     }
     OS_MutexLock(&s_lock, OS_WAIT_FOREVER);

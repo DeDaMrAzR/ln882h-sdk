@@ -25,6 +25,7 @@
 #include "ln_utils.h"
 
 #include "wifi.h"
+#include "ln_wifi_err.h"      /* WIFI_ERR_NONE */
 #include "wifi_manager.h"
 #include "netif/ethernetif.h"
 #include "onenet.h"
@@ -34,8 +35,8 @@
 /*===========================================================================*/
 /* 参数                                                                       */
 /*===========================================================================*/
-#define NETCFG_SSID_MAX         32u
-#define NETCFG_PWD_MAX          64u
+#define NETCFG_SSID_MAX         33u
+#define NETCFG_PWD_MAX          65u
 #define NETCFG_AP_CACHE_MAX     20u      /* 扫描结果缓存条数(上报用) */
 #define NETCFG_AP_SEND_GAP_MS   60u      /* AP 上报帧间隔(BLE 流控) */
 #define NETCFG_RETRY_MS         (15u * 1000u)  /* 连接失败重试间隔 */
@@ -64,15 +65,20 @@ typedef struct {
 static netcfg_creds_t s_creds;
 static uint8_t  s_wifi_state = NETCFG_WIFI_IDLE;    /* 0x14 响应值 */
 static uint8_t  s_prov_state = NETCFG_STATE_IDLE;   /* 0x13 响应值 */
-static bool     s_wifi_ready = false;               /* usr_app 完成 sta_start */
-static bool     s_connect_pending = false;          /* wifi 未就绪时的待连接 */
-static uint32_t s_retry_at_ms = 0u;                 /* 失败重连时间点 */
-static bool     s_creds_saved = false;              /* 本次连接成功已写 KV */
+/* 回连模式：true=凭据已验证(KV/开发回退/本次配网成功)，tick 允许失败自动重试；
+ * false=BLE 配网会话中(0x11 之后未成功)，连接仅由 0x11+0x12 收齐触发，
+ * tick 不发起连接——避免盲目重连与配网流程(重输密码/0x10 扫描)互相干扰。 */
+static bool     s_reconnect_mode = false;
+static bool     s_wifi_ready = false;                /* usr_app 完成 sta_start */
+static bool     s_connect_pending = false;           /* wifi 未就绪时的待连接 */
+static uint32_t s_retry_at_ms = 0u;                  /* 失败重连时间点 */
+static bool     s_creds_saved = false;               /* 本次连接成功已写 KV */
 
 static ap_cache_t      s_ap_cache[NETCFG_AP_CACHE_MAX];
 static volatile uint8_t s_ap_total    = 0u;         /* 本轮扫描到的 AP 数 */
 static volatile uint8_t s_ap_send_idx = 0xFFu;      /* 0xFF=非上报中 */
 static uint32_t         s_ap_last_send_ms = 0u;
+static volatile bool    s_scan_pending = false;     /* 0x10 发起的扫描进行中(过滤连接流程等无关扫描完成事件) */
 
 static uint8_t s_psk_value[40] = {0};               /* WPA PSK(连接用) */
 
@@ -123,6 +129,9 @@ static void netcfg_clear_creds_ram(void)
 
 /*===========================================================================*/
 /* WiFi 事件回调(上下文：wifi_manager 任务)                                    */
+/* 注意：SCAN_COMPLETE 是驱动层"任意扫描结束"事件——wifi_sta_connect 连接前的
+ * 扫描、失败重试的扫描都会触发。仅处理 0x10 发起的扫描(s_scan_pending)，
+ * 避免无关扫描把 s_ap_send_idx 重置导致 AP 列表重复上报。                  */
 /*===========================================================================*/
 static void netcfg_scan_complete_cb(void *arg)
 {
@@ -132,6 +141,12 @@ static void netcfg_scan_complete_cb(void *arg)
     uint8_t n = 0u;
 
     LN_UNUSED(arg);
+
+    if (!s_scan_pending) {
+        LOG(LOG_LVL_INFO, "[netcfg] scan complete ignored (not requested by 0x10)\r\n");
+        return;
+    }
+    s_scan_pending = false;
 
     wifi_manager_ap_list_update_enable(LN_FALSE);
     wifi_manager_get_ap_list(&list, &node_count);
@@ -146,6 +161,9 @@ static void netcfg_scan_complete_cb(void *arg)
         if (sl > NETCFG_SSID_MAX) {
             sl = NETCFG_SSID_MAX;
         }
+        //过滤无名称的设备
+        if(0 == sl)
+            continue;
         memcpy(s_ap_cache[n].ssid, ssid, sl);
         s_ap_cache[n].ssid[sl] = '\0';
         s_ap_cache[n].rssi = pnode->info.rssi;
@@ -215,6 +233,7 @@ void socket_net_cfg_init(void)
 
     s_wifi_state  = NETCFG_WIFI_IDLE;
     s_prov_state  = s_creds.valid ? NETCFG_STATE_WIFI_CONNECTING : NETCFG_STATE_IDLE;
+    s_reconnect_mode = s_creds.valid;   /* 上电有凭据=回连模式；否则等 BLE 配网 */
     s_ap_send_idx = 0xFFu;
 
     wifi_manager_reg_event_callback(WIFI_MGR_EVENT_STA_SCAN_COMPLETE, netcfg_scan_complete_cb);
@@ -273,7 +292,12 @@ static void netcfg_cmd_update_ap_list(void)
         socket_proto_send_response(NETCFG_CMD_UPDATE_AP_LIST, &ack, 1u);
     }
     s_ap_total = 0u;
-    wifi_sta_scan(&scan_cfg);
+    s_scan_pending = true;              /* 标记 0x10 发起，回调只认这次扫描 */
+    if (wifi_sta_scan(&scan_cfg) != WIFI_ERR_NONE) {
+        s_scan_pending = false;         /* 发起失败：清标志，允许下次重试 */
+        LOG(LOG_LVL_ERROR, "[netcfg] AP scan trigger failed\r\n");
+        return;
+    }
     LOG(LOG_LVL_INFO, "[netcfg] AP list scan triggered\r\n");
 }
 
@@ -347,7 +371,7 @@ void socket_net_cfg_on_ble_cmd(uint8_t cmd, const uint8_t *payload, uint8_t len)
         break;
 
     case NETCFG_CMD_SET_WIFI_SSID: {
-        /* SSID：帧 LEN 即长度(1..32)。新配网会话：设 SSID 清旧密码。 */
+        /* SSID：帧 LEN 即长度(1..32)。新配网会话：设 SSID 清旧密码、退出回连模式。 */
         if ((len == 0u) || (len > NETCFG_SSID_MAX)) {
             resp[0] = 1u;   /* 长度非法 */
         } else {
@@ -356,6 +380,7 @@ void socket_net_cfg_on_ble_cmd(uint8_t cmd, const uint8_t *payload, uint8_t len)
             s_creds.ssid_len  = len;
             s_creds.pwd_len   = 0u;       /* 等新密码 */
             s_creds.valid     = false;    /* 凑齐 SSID+密码才算有效 */
+            s_reconnect_mode  = false;    /* 配网会话：tick 不再自动重连 */
             resp[0] = 0u;
             LOG(LOG_LVL_INFO, "[netcfg] ssid set \"%s\"\r\n", (const char *)s_creds.ssid);
         }
@@ -411,6 +436,7 @@ void socket_net_cfg_on_ble_cmd(uint8_t cmd, const uint8_t *payload, uint8_t len)
         store_del(STORE_KEY_WPWD);
         s_wifi_state = NETCFG_WIFI_IDLE;
         s_prov_state = NETCFG_STATE_IDLE;
+        s_reconnect_mode = false;
         resp[0] = 0u;
         socket_proto_send_response(NETCFG_CMD_SET_BIND_STATE, resp, 1u);
         LOG(LOG_LVL_WARN, "[netcfg] unbind: creds cleared\r\n");
@@ -452,6 +478,7 @@ void socket_net_cfg_tick(uint32_t now_ms)
     if (s_wifi_state == NETCFG_WIFI_CONNECTING) {
         if (netdev_got_ip()) {
             s_wifi_state = NETCFG_WIFI_GOT_IP;
+            s_reconnect_mode = true;              /* 凭据已验证：转回连模式 */
             if (!s_creds_saved) {
                 store_set_blob(STORE_KEY_SSID, s_creds.ssid, s_creds.ssid_len);
                 store_set_blob(STORE_KEY_WPWD, s_creds.pwd, s_creds.pwd_len);
@@ -470,7 +497,9 @@ void socket_net_cfg_tick(uint32_t now_ms)
             }
         }
     } else if (s_wifi_state == NETCFG_WIFI_FAIL) {
-        if (s_creds.valid && ((int32_t)(now_ms - s_retry_at_ms) >= 0)) {
+        /* 失败自动重试仅限回连模式(凭据已验证)。BLE 配网会话中连接由 APP
+         * 重发 0x11/0x12 触发，tick 不发起——避免与重输密码/0x10 扫描干扰。 */
+        if (s_reconnect_mode && s_creds.valid && ((int32_t)(now_ms - s_retry_at_ms) >= 0)) {
             netcfg_sta_connect();
         }
     }
