@@ -121,6 +121,29 @@ static void mac_to_hex(uint8_t mac[6], char out[13])
 }
 
 /*===========================================================================*/
+/* MQTT 上线后主动上报一次设备信息(MAC/SN/Verison，单包合并)。由 usr_app 在
+ * 连接/重连成功沿调用。                                                       */
+/*===========================================================================*/
+void tm_post_device_info(void)
+{
+    void *res = tm_data_create();
+    if (res == NULL) {
+        return;
+    }
+    {
+        uint8_t mac[6];
+        char str[13];
+        usr_app_wifi_mac_get(mac);
+        mac_to_hex(mac, str);
+        tm_data_set_string(res, SOCK_PROP_MAC, str, 0);
+    }
+    tm_data_set_string(res, SOCK_PROP_SN, SOCK_PROP_SN_VALUE, 0);
+    tm_data_set_string(res, SOCK_PROP_VERSION, SOCK_FW_VERSION, 0);
+    tm_post_property(res, 3000);   /* res 在内部释放 */
+    LOG(LOG_LVL_INFO, "[tm] post device info: mac/sn/ver\r\n");
+}
+
+/*===========================================================================*/
 /* 内部：float → 两位小数量化后的 double(平台 step=0.01 校验，见 socket_meter.c
  * meter_q2 注释；量化必须在 double 域做，float 展开长尾会被平台拒绝)。        */
 /*===========================================================================*/
@@ -144,7 +167,7 @@ static int32_t tm_prop_MAC_rd_cb(void *data)
 }
 static int32_t tm_prop_Power_rd_cb(void *data)             { return tm_data_set_double(data, SOCK_PROP_POWER, q2(socket_meter_get_power()), 0); }
 static int32_t tm_prop_PowerConsumption_rd_cb(void *data)  { return tm_data_set_double(data, SOCK_PROP_ENERGY, q2(socket_meter_get_energy()), 0); }
-static int32_t tm_prop_SN_rd_cb(void *data)                { return tm_data_set_string(data, SOCK_PROP_SN, "", 0); }  /* 产测烧录前为空 */
+static int32_t tm_prop_SN_rd_cb(void *data)                { return tm_data_set_string(data, SOCK_PROP_SN, SOCK_PROP_SN_VALUE, 0); }  /* 产测烧录前为空 */
 static int32_t tm_prop_Verison_rd_cb(void *data)           { return tm_data_set_string(data, SOCK_PROP_VERSION, SOCK_FW_VERSION, 0); }
 static int32_t tm_prop_overcharge_rd_cb(void *data)        { return tm_data_set_bool(data, SOCK_PROP_OVERCHARGE, socket_meter_get_overcharge(), 0); }
 #if SOCK_TIMER_STANDARD_EN

@@ -317,7 +317,7 @@ extern "C" {
 #endif
 
 #ifndef SOCK_FAULT_EN
-#define SOCK_FAULT_EN               0
+#define SOCK_FAULT_EN               1
 #endif
 #ifndef SOCK_FAULT_DEBOUNCE_MS
 #define SOCK_FAULT_DEBOUNCE_MS      (3u * 1000u)
@@ -326,29 +326,37 @@ extern "C" {
 #define SOCK_FAULT_OV_CURR_A        16.0f
 #endif
 #ifndef SOCK_FAULT_OV_VOL_V
-#define SOCK_FAULT_OV_VOL_V         264.0f
+#define SOCK_FAULT_OV_VOL_V         265.0f
 #endif
 #ifndef SOCK_FAULT_OV_PWR_W
 #define SOCK_FAULT_OV_PWR_W         3680.0f
 #endif
 #ifndef SOCK_FAULT_LS_VOL_V
-#define SOCK_FAULT_LS_VOL_V         140.0f
+#define SOCK_FAULT_LS_VOL_V         125.0f
 #endif
 
 /* ======================================================================== */
-/* 7. 定时                                                                    */
+/* 7. 定时(《timer_dp_protocol_v1.0.1.md》)                                    */
+/*    标准定时 = 物模型 timer 属性(string,base64 N×9B/点，全量覆盖)；           */
+/*    倒计时/循环/随机/点动为旧 BLE 单点结构实现，按宏裁剪，暂不打开。          */
 /* ======================================================================== */
+#ifndef SOCK_TIMER_STANDARD_EN
+#define SOCK_TIMER_STANDARD_EN    1        /* 标准定时(DP44 格式, 0=整体裁剪) */
+#endif
+#ifndef SOCK_TIMER_TASK_MAX
+#define SOCK_TIMER_TASK_MAX       20u      /* 标准定时点数上限(20×9B=180B→240B base64<256) */
+#endif
 #ifndef SOCK_TIMER_COUNTDOWN_EN
-#define SOCK_TIMER_COUNTDOWN_EN     1
+#define SOCK_TIMER_COUNTDOWN_EN   0
 #endif
 #ifndef SOCK_TIMER_CYCLE_EN
-#define SOCK_TIMER_CYCLE_EN         1
+#define SOCK_TIMER_CYCLE_EN       0
 #endif
 #ifndef SOCK_TIMER_RANDOM_EN
-#define SOCK_TIMER_RANDOM_EN        1
+#define SOCK_TIMER_RANDOM_EN      0
 #endif
 #ifndef SOCK_TIMER_INCHING_EN
-#define SOCK_TIMER_INCHING_EN       1
+#define SOCK_TIMER_INCHING_EN     0
 #endif
 #ifndef SOCK_RANDOM_TOGGLE_PROB
 #define SOCK_RANDOM_TOGGLE_PROB     5u       /* 每分钟 1/N 概率评估翻转 */
@@ -372,19 +380,36 @@ extern "C" {
 #endif
 
 /* ======================================================================== */
-/* 9. 云端属性名(对应涂鸦 DPID；OneNet 物模型标识符)                          */
+/* 9. 云端属性名(对应涂鸦 DPID；OneNet 物模型标识符 model-18UjOqwFl6.json)     */
 /*    除 switch_N 随通道数展开外，其余由物模型定义、固定。                   */
 /* ======================================================================== */
-#define SOCK_PROP_SWITCH           "Switch"
-#define SOCK_PROP_SWITCH_CH(n)     "switch_"#n   /* 相邻字符串拼接 → "switch_3" */
+#define SOCK_PROP_SWITCH_CH(n)     "switch_"#n   /* 相邻字符串拼接 → "switch_1" */
 #define SOCK_PROP_VOLTAGE          "Voltage"
 #define SOCK_PROP_CURRENT          "Current"
 #define SOCK_PROP_POWER            "Power"
 #define SOCK_PROP_ENERGY           "PowerConsumption"
+#define SOCK_PROP_OVERCHARGE       "overcharge"    /* 过充保护(bool rw) */
+#define SOCK_PROP_ALARM            "Alarm"         /* 故障告警(enum rw) 0=过流 1=过压 2=欠压 3=过载 */
+#define SOCK_PROP_TIMER            "timer"         /* 标准定时(string rw, base64 N×9B) */
+#define SOCK_PROP_MAC              "MAC"           /* 设备MAC(string r, 12位大写hex) */
+#define SOCK_PROP_SN               "SN"            /* 设备SN(string r, 产测烧录前为空串) */
+#define SOCK_PROP_VERSION          "Verison"       /* 固件版本(string r, 平台侧标识符原文) */
+
+/* 固件版本字符串(物模型 Verison 属性上报值)。 */
+#ifndef SOCK_FW_VERSION
+#define SOCK_FW_VERSION            "1.0.1"
+#endif
+
+#define SOCK_PROP_SN_VALUE          "FGAETYVA001"
+/* 旧物模型(MQTT-model-H8EAwfJ2a8.json)的属性集，新物模型已删除。功能仍保留在
+ * 本地/BLE，如需恢复云端属性(配合平台重建物模型)置 1。默认 0。 */
+#ifndef SOCK_TM_LEGACY_EN
+#define SOCK_TM_LEGACY_EN          0
+#endif
+#define SOCK_PROP_SWITCH           "Switch"
 #define SOCK_PROP_RELAY_STATUS     "relay_status"
 #define SOCK_PROP_LIGHT_MODE       "light_mode"
 #define SOCK_PROP_CHILD_LOCK       "child_lock"
-#define SOCK_PROP_OVERCHARGE       "overcharge_enable"
 #define SOCK_PROP_REMOTE           "remote_enable"
 #define SOCK_PROP_CYCLE_TIMER      "cycle_timer"
 #define SOCK_PROP_RANDOM_TIMER     "random_timer"
@@ -392,7 +417,23 @@ extern "C" {
 #define SOCK_PROP_FAULT            "fault"
 
 /* ======================================================================== */
-/* 10. OTA(云端下发固件升级,socket_ota 模块)                                */
+/* 10. BLE 广播包(《BLE通讯协议-电工类产品-融合版.md》第六节)                   */
+/*     广播含 3 段：名称 "前缀_MAC低2字节" + 厂商数据(WiFi MAC+厂商码+PID)      */
+/*     + 服务UUID 0xC5{PID}；GATT 服务仍为 0xE0{PID}(usr_ble_app.c)。         */
+/* ======================================================================== */
+#ifndef SOCK_BLE_ADV_NAME
+#define SOCK_BLE_ADV_NAME          "WH"    /* 广播名前缀, 名称=前缀_%02X%02X */
+#endif
+#ifndef SOCK_BLE_MFR_CODE
+#define SOCK_BLE_MFR_CODE          0x68u   /* 制造商代码(文汇) */
+#endif
+#ifndef SOCK_BLE_PID
+#define SOCK_BLE_PID               0xEAu   /* 产品ID(0xEA=WH01ESK-EA 1路计量单插) */
+#endif
+#define SOCK_BLE_CAT_CODE          0xC5u   /* 品类代码(0xC5=电工), 广播服务UUID=0xC5{PID} */
+
+/* ======================================================================== */
+/* 11. OTA(云端下发固件升级,socket_ota 模块)                                */
 /*     触发：OneNET 下发 $sys/{pid}/{dev}/ota/inform，params[0] = 固件包 URL。 */
 /* ======================================================================== */
 #ifndef SOCK_OTA_EN

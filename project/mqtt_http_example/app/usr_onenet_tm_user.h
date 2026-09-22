@@ -41,6 +41,9 @@ int32_t tm_prop_Voltage_notify(void *data, float32_t val, uint64_t ts, uint32_t 
 /* 通道开关主动上报分发(通道号 1..SOCK_CH_MAX)；具体 switch_N 由配置展开。 */
 void tm_prop_switch_ch_notify(uint8_t ch, bool on);
 
+/** MQTT 上线后主动上报一次设备信息(MAC/SN/Verison，单包)。由 usr_app 在连接沿调用。 */
+void tm_post_device_info(void);
+
 /* ---- 旧物模型(MQTT-model-H8EAwfJ2a8.json)属性，SOCK_TM_LEGACY_EN=1 时编译 ---- */
 #if SOCK_TM_LEGACY_EN
 struct prop_$OneNET_OneOS_VERSION_t {

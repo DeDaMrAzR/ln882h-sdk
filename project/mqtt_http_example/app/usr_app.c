@@ -207,6 +207,7 @@ static void usr_app_task_entry(void *params)
             socket_channel_set_mqtt_connected(mqtt);
             if (mqtt) {
                 socket_timer_on_mqtt_online();   /* 上线/重连后全量上报标准定时列表 */
+                tm_post_device_info();           /* 上线后主动上报 MAC/SN/Verison 一次 */
             }
         }
 
