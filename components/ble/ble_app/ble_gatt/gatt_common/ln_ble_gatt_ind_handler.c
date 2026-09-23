@@ -178,7 +178,10 @@ static int ln_gatt_cmp_evt_handler(ke_msg_id_t const msgid,
     }
     if(GATTC_NOTIFY == param->operation)
     {
-        //LOG(LOG_LVL_TRACE,"ln gatt notify\r\n");
+        /* Notify TX completed on air. Forward to app so multi-fragment
+         * notifications can be paced (LN stack drops a fragment when several
+         * are queued back-to-back). */
+        ln_ble_evt_mgr_process(BLE_EVT_ID_GATT_NOTIFY_CMP, NULL);
     }
     if(GATTC_WRITE_NO_RESPONSE == param->operation)
     {
@@ -199,8 +202,10 @@ static int ln_gatt_mtu_changed_ind_handler(ke_msg_id_t const msgid,
 {
     struct gattc_mtu_changed_ind *param = (struct gattc_mtu_changed_ind *)p_param;
     uint8_t conidx = KE_IDX_GET(src_id);
+    (void)conidx;
 
     LOG(LOG_LVL_INFO,"ln_gatt_mtu_changed_ind_handler  mtu:%d conidx:0x%x\r\n",param->mtu,conidx);
+    ln_ble_evt_mgr_process(BLE_EVT_ID_GATT_MTU_CHANGED, &param->mtu);
 
     return (KE_MSG_CONSUMED);
 }

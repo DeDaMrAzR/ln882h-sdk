@@ -65,7 +65,7 @@ static int ln_ble_conn_req_ind_handler(ke_msg_id_t const msgid,
     struct gapc_connection_req_ind *p_param = (struct gapc_connection_req_ind *)param;
     uint8_t conidx = KE_IDX_GET(src_id);
 
-    LOG(LOG_LVL_TRACE,"ln_ble_conn_req_ind_handler conhdl=0x%x,conidx=0x%x,conn_intv:%d,role=%d,peer_addr_type=%d,addr:0x%x,0x%x,0x%x,0x%x,0x%x,0x%x\r\n",
+    LOG(LOG_LVL_INFO,"ln_ble_conn_req_ind_handler conhdl=0x%x,conidx=0x%x,conn_intv:%d,role=%d,peer_addr_type=%d,addr:0x%x,0x%x,0x%x,0x%x,0x%x,0x%x\r\n",
             p_param->conhdl, conidx, p_param->con_interval, p_param->role,
             p_param->peer_addr_type, p_param->peer_addr.addr[0], p_param->peer_addr.addr[1], p_param->peer_addr.addr[2],
             p_param->peer_addr.addr[3], p_param->peer_addr.addr[4], p_param->peer_addr.addr[5]);
@@ -118,7 +118,7 @@ static int ln_ble_disc_ind_handler(ke_msg_id_t const msgid,
     struct gapc_disconnect_ind *p_param = (struct gapc_disconnect_ind *)param;
     uint8_t conidx = KE_IDX_GET(src_id);
 
-    LOG(LOG_LVL_TRACE,"ln_ble_disc_ind_handler conidx=0x%x, reason=0x%x\r\n", conidx, p_param->reason);
+    LOG(LOG_LVL_INFO,"ln_ble_disc_ind_handler conidx=0x%x, reason=0x%x\r\n", conidx, p_param->reason);
 
     if(conidx != GAP_INVALID_CONIDX)
     {
@@ -149,7 +149,8 @@ static int ln_ble_conn_param_update_req_ind_handler(ke_msg_id_t const msgid,
     struct gapc_param_update_req_ind *p_param = (struct gapc_param_update_req_ind *)param;
     uint8_t conidx = KE_IDX_GET(src_id);
 
-    LOG(LOG_LVL_TRACE,"ln_gap_param_update_req_ind_handler  conidx=0x%x,intv_max=0x%x,intv_min=0x%x,latency=0x%x,time_out=0x%x\r\n",conidx,p_param->intv_max,p_param->intv_min,p_param->latency,p_param->time_out);
+    LOG(LOG_LVL_INFO,"[%s:%d]conn_idx=%d, interval_max=%gms, interval_min=%gms, latency=%d, time_out=%dms\r\n", __func__, __LINE__,  \
+                                     conidx, (float)(p_param->intv_max*1.25f), (float)(p_param->intv_min*1.25f), p_param->latency, (p_param->time_out*10));
 
     // Check if the received Connection Handle was valid
     if (conidx != GAP_INVALID_CONIDX)
@@ -175,7 +176,8 @@ static int ln_ble_conn_param_updated_ind_handler(ke_msg_id_t const msgid,
     struct gapc_param_updated_ind *p_param = (struct gapc_param_updated_ind *)param;
     uint8_t conidx = KE_IDX_GET(src_id);
 
-    LOG(LOG_LVL_TRACE,"ln_ble_conn_param_updated_ind_handler conidx=0x%x,con_interval=0x%x,con_latency=0x%x,sup_to=0x%x\r\n",conidx,p_param->con_interval,p_param->con_latency,p_param->sup_to);
+    LOG(LOG_LVL_INFO,"[%s:%d]conn_idx=%d, conn_interval=%gms, latency=%d, time_out=%dms\r\n", __func__, __LINE__,  \
+                                     conidx, (float)(p_param->con_interval*1.25f), p_param->con_latency, (p_param->sup_to*10));
 
     return (KE_MSG_CONSUMED);
 }

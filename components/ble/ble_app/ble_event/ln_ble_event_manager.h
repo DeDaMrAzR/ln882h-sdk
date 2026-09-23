@@ -21,6 +21,8 @@ typedef enum
     BLE_EVT_ID_GATT_READ_RSP       = 7, /**<  gatt read respond from server */
     BLE_EVT_ID_GATT_NOTIFY         = 8, /**<  gatt notify from server */
     BLE_EVT_ID_GATT_INDICATE       = 9, /**<  gatt indication from server */
+    BLE_EVT_ID_GATT_NOTIFY_CMP     = 10, /**<  gatt server notify TX completed on air */
+    BLE_EVT_ID_GATT_MTU_CHANGED    = 11, /**<  negotiated ATT MTU changed */
 
     BLE_EVT_ID_MAX,
 } ble_event_id_t;
