@@ -100,6 +100,7 @@ static void wifi_init_sta(void)
 #include "socket_channel.h"
 #include "socket_meter.h"
 #include "socket_timer.h"
+#include "socket_proto.h"     /* socket_proto_init */
 #include "socket_clock.h"
 #include "socket_param.h"
 
@@ -128,6 +129,7 @@ static void usr_app_task_entry(void *params)
     LN_UNUSED(params);
 
     /* 1. 设备状态/持久化/HAL 初始化(在上电即恢复继电器位置) */
+    socket_proto_init();       /* BLE 协议层(加密会话锁)，须早于任何 ble 发送 */
     socket_channel_init();
     socket_timer_init();
 

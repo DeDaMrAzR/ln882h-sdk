@@ -437,6 +437,20 @@ extern "C" {
 #endif
 #define SOCK_BLE_CAT_CODE          0xC5u   /* 品类代码(0xC5=电工), 广播服务UUID=0xC5{PID} */
 
+/* ---- 应用层加密(融合版协议第八节) ----
+ * 握手 0x00 下行带 nonce_app(8B) 且本宏=1 → 设备回 15B(含 nonce_dev)走加密模式，
+ * 0x01 校验通过后双方 HKDF 派生 session_key，非白名单指令(0x00/0x01/0x0A 除外)
+ * 走 AES-128-CTR 加密帧(明文 4B seq + 密文)。0x00 下行仅 "CCHIP"(5B) 则自动
+ * 回退纯明文模式(兼容旧 APP)。 */
+#ifndef SOCK_BLE_PSK_EN
+#define SOCK_BLE_PSK_EN            1
+#endif
+/* 联调 PSK(一型一密，文档 8.1 联调值；正式版改为云端下发/产测烧录)。 */
+#ifndef SOCK_BLE_PSK
+#define SOCK_BLE_PSK               {0x00,0x11,0x22,0x33,0x44,0x55,0x66,0x77, \
+                                     0x88,0x99,0xAA,0xBB,0xCC,0xDD,0xEE,0xFF}
+#endif
+
 /* ======================================================================== */
 /* 11. OTA(云端下发固件升级,socket_ota 模块)                                */
 /*     触发：OneNET 下发 $sys/{pid}/{dev}/ota/inform，params[0] = 固件包 URL。 */

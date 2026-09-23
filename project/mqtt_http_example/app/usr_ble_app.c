@@ -57,8 +57,8 @@ typedef struct
     void     *msg;
 } ble_usr_msg_t;
 
-#define BLE_USR_MSG_QUEUE_SIZE          (96)
-#define BLE_USR_APP_TASK_STACK_SIZE     (1024)
+#define BLE_USR_MSG_QUEUE_SIZE          (24)
+#define BLE_USR_APP_TASK_STACK_SIZE     (1024*2)
 #define DATA_TRANS_SVR_MAX              (1)
 
 static OS_Thread_t ble_g_usr_app_thread;
@@ -507,6 +507,7 @@ void ble_app_task_entry(void *params)
 
                 case BLE_MSG_DISCONN_IND:
                     socket_channel_set_ble_connected(false);
+                    socket_proto_on_ble_disconnected();   /* 销毁加密会话(§8.7) */
                     break;
 
                 case BLE_MSG_SCAN_REPORT:

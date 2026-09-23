@@ -10,10 +10,18 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include "socket_app_config.h"   /* SOCK_TM_LEGACY_EN 等 */
 
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+/** 初始化(创建加密会话锁)。在 usr_app 任务入口最早调用一次。 */
+void socket_proto_init(void);
+
+/** BLE 断连回调：销毁握手状态与加密会话(session_key/seq，融合版 §8.7)。
+ * 由 usr_ble_app 断连事件调用。 */
+void socket_proto_on_ble_disconnected(void);
 
 /** 由 usr_ble_app 写回调调用：握手 + 解析 + 分发到 socket_dev(SRC=BLE)。 */
 void socket_proto_on_ble_rx(const uint8_t *data, uint16_t len);
@@ -32,7 +40,6 @@ void socket_proto_notify_fault(uint8_t code);
 
 /* 定时参数 → hex 字符串(旧物模型 string 属性方案A，SOCK_TM_LEGACY_EN=1 时编译)。返回静态缓冲。 */
 #if SOCK_TM_LEGACY_EN
-#include "socket_app_config.h"
 const char *socket_proto_cycle_to_hex(void);
 const char *socket_proto_random_to_hex(void);
 const char *socket_proto_inching_to_hex(void);
