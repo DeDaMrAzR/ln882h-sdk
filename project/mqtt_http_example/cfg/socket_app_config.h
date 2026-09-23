@@ -286,7 +286,7 @@ extern "C" {
 /* 防呆(参考涂鸦 ENABLE_CAL_FAILED_NOT_INIT_BUTTON)：使能计量且产测未通过(未校准)时，
  * 按键功能不生效；产测触发手势本身仍放行(否则无法进入校准解锁)。*/
 #ifndef SOCK_FACTORY_KEY_GUARD_EN
-#define SOCK_FACTORY_KEY_GUARD_EN  1
+#define SOCK_FACTORY_KEY_GUARD_EN  0
 #endif
 
 /* 上报策略：周期 OR 变化量(取先到者)，变化量触发有最小间隔地板 */

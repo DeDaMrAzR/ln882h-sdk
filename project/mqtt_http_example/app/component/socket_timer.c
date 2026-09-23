@@ -65,6 +65,7 @@ typedef struct {
 #if SOCK_TIMER_STANDARD_EN
     task_rt_t          task[SOCK_TIMER_TASK_MAX];
     uint8_t            task_cnt;
+    bool               cloud_dirty;  /* 表变更未同步到云端(变更时断线/发布失败)，tick 每分钟重试 */
 #endif
     uint16_t           timer_last_min;
 #if SOCK_TIMER_COUNTDOWN_EN
@@ -244,6 +245,8 @@ static void task_persist_locked(void)
 /* 标准定时：对外接口                                                          */
 /*===========================================================================*/
 #if SOCK_TIMER_STANDARD_EN
+static void task_try_cloud_sync(bool force);   /* 定义见 task_b64 之后 */
+
 void socket_timer_task_set(const uint8_t *raw, uint16_t len, sock_src_t src)
 {
     uint8_t  n = 0u, i, skipped = 0u, expired = 0u;
@@ -304,9 +307,16 @@ void socket_timer_task_set(const uint8_t *raw, uint16_t len, sock_src_t src)
     task_persist_locked();
     OS_MutexUnlock(&s_lock);
 
-    LOG(LOG_LVL_INFO, "[tmr] task set: %u pts (skip %u, expire %u, src=%d)\r\n",
-        (unsigned)n, (unsigned)skipped, (unsigned)expired, (int)src);
-    tm_prop_timer_notify(NULL, socket_timer_task_b64(), 0, 3000);   /* 回显+生效列表对账 */
+    /* 诊断：含时钟状态(标准定时依赖 SNTP；未同步则引擎挂起不触发)。 */
+    if (synced) {
+        LOG(LOG_LVL_INFO, "[tmr] task set: %u pts (skip %u, expire %u, src=%d) clock=SYNCED %02u:%02u\r\n",
+            (unsigned)n, (unsigned)skipped, (unsigned)expired, (int)src,
+            (unsigned)(minutes / 60u), (unsigned)(minutes % 60u));
+    } else {
+        LOG(LOG_LVL_WARN, "[tmr] task set: %u pts (skip %u, expire %u, src=%d) clock=UNSYNCED(will arm after NTP)\r\n",
+            (unsigned)n, (unsigned)skipped, (unsigned)expired, (int)src);
+    }
+    task_try_cloud_sync(true);   /* 回显+生效列表对账(断线/失败置脏，tick 重试) */
 }
 
 void socket_timer_task_clear(sock_src_t src)
@@ -316,7 +326,7 @@ void socket_timer_task_clear(sock_src_t src)
     store_del(STORE_KEY_TM_TASK);
     OS_MutexUnlock(&s_lock);
     LOG(LOG_LVL_INFO, "[tmr] task clear (src=%d)\r\n", (int)src);
-    tm_prop_timer_notify(NULL, "", 0, 3000);
+    task_try_cloud_sync(true);
 }
 
 const char *socket_timer_task_b64(void)
@@ -347,10 +357,29 @@ const char *socket_timer_task_b64(void)
 #endif /* SOCK_TIMER_STANDARD_EN */
 
 #if SOCK_TIMER_STANDARD_EN
+/* 向云端同步定时表(单次触发失效/过期失效/下发回显/上线重连 都走这里)。
+ * MQTT 未连或发布失败 → cloud_dirty 置位，tick 每分钟重试直至成功，
+ * 保证"单次执行完/上电已过期"后的状态最终一定同步到云端。 */
+static void task_try_cloud_sync(bool force)
+{
+    if (!force && !s.cloud_dirty) {
+        return;
+    }
+    if (onenet_is_connected() == 0) {
+        s.cloud_dirty = true;                       /* 离线：等上线钩子/周期重试 */
+        return;
+    }
+    if (tm_prop_timer_notify(NULL, socket_timer_task_b64(), 0, 3000) == 0) {
+        s.cloud_dirty = false;
+    } else {
+        s.cloud_dirty = true;
+    }
+}
+
 void socket_timer_on_mqtt_online(void)
 {
     /* 上线/重连后全量上报(无点时上报 "")。 */
-    tm_prop_timer_notify(NULL, socket_timer_task_b64(), 0, 3000);
+    task_try_cloud_sync(true);
 }
 #else
 void socket_timer_on_mqtt_online(void) { }
@@ -691,11 +720,13 @@ void socket_timer_tick(uint32_t now_ms)
         uint8_t  pend_ch[SOCK_TIMER_TASK_MAX];
         bool     pend_on[SOCK_TIMER_TASK_MAX];
         bool     changed = false;
+        bool     minute_changed = false;
 #endif
         OS_MutexLock(&s_lock, OS_WAIT_FOREVER);
         if (minutes != s.timer_last_min) {
             s.timer_last_min = minutes;
 #if SOCK_TIMER_STANDARD_EN
+            minute_changed = true;
             eval_task_locked(&pend_n, pend_ch, pend_on, &changed);
 #endif
 #if SOCK_TIMER_CYCLE_EN || SOCK_TIMER_RANDOM_EN
@@ -716,9 +747,21 @@ void socket_timer_tick(uint32_t now_ms)
                 socket_channel_set_channel(pend_ch[i], pend_on[i], SOCK_SRC_LOCAL);
             }
             if (changed) {
-                tm_prop_timer_notify(NULL, socket_timer_task_b64(), 0, 3000);
+                task_try_cloud_sync(true);   /* 单次触发失效/过期失效 → 立即同步 */
+            } else if (minute_changed) {
+                task_try_cloud_sync(false);  /* 每分钟一次：补报断线期间丢失的同步 */
             }
         }
 #endif
     }
+#if SOCK_TIMER_STANDARD_EN
+    else {
+        /* 诊断：时钟未同步(NTP 失败)时标准定时引擎整体挂起，每 60s 提醒一条。 */
+        static uint32_t s_unsync_warn_ms = 0u;
+        if ((s_unsync_warn_ms == 0u) || ((now_ms - s_unsync_warn_ms) >= 60000u)) {
+            s_unsync_warn_ms = now_ms;
+            LOG(LOG_LVL_WARN, "[tmr] clock not synced, standard timer paused\r\n");
+        }
+    }
+#endif
 }
