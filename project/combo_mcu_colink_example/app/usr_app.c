@@ -98,11 +98,18 @@ static void usr_app_task_entry(void *params)
 
     get_colink_handle()->start();
 
+    /*
+     * 初始化全部完成,自删除释放2KB任务栈,为OTA(TLS握手需要大块连续堆内存)预留空间
+     */
+    OS_MsDelay(5000);
+    Log_i("usr_app init done, free heap: %d", OS_GetFreeHeapSize());
+    OS_ThreadDelete(NULL);
+#if 0
     while(1)
     {
         OS_MsDelay(5000);
-        Log_i("Free heap: %d",OS_GetFreeHeapSize());
     }
+#endif
 }
 
 static void temp_cal_app_task_entry(void *params)
@@ -112,7 +119,8 @@ static void temp_cal_app_task_entry(void *params)
     int8_t cap_comp = 0;
     uint16_t adc_val = 0;
     int16_t curr_adc = 0;
-    uint8_t cnt = 0;
+    uint32_t cnt = 0;
+    uint32_t period = (3600+ln_generate_true_random_word()%2000)*24;
 
     if (NVDS_ERR_OK == ln_nvds_get_xtal_comp_val((uint8_t *)&cap_comp)) {
         if ((uint8_t)cap_comp == 0xFF) {
@@ -138,7 +146,14 @@ static void temp_cal_app_task_entry(void *params)
         cnt++;
         //LOG(LOG_LVL_INFO, "Total:%d; Free:%ld;\r\n", OS_HeapSizeGet(), OS_GetFreeHeapSize());
 
+        //每两天中的随机时间，校准一次utc时间
+        if(cnt > period) {
+            colinkSendUTCRequest();
+            cnt = 0;
+        }
+
         if ((cnt % 60) == 0) {
+            LOG(LOG_LVL_INFO, "period: %d\r\n", period);
             LOG(LOG_LVL_INFO, "adc raw: %4d, temp_IC: %4d\r\n",
                     curr_adc, (int16_t)(25 + (curr_adc - 770) / 2.54f));
             LOG(LOG_LVL_INFO, "Total:%d; Free:%ld;\r\n", 

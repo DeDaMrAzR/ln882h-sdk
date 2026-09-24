@@ -12,7 +12,7 @@
 #include "colink_define.h"
 
 #define COLINK_USR_CFG_SIZE                   (4 * 1024)
-#define COLINK_USR_CFG_LEN                    (1024)
+#define COLINK_USR_CFG_LEN                    (2048)
 
 
 static colink_usr_config g_colink_usr_cfg;
@@ -141,6 +141,11 @@ int conlin_usr_cfg_parse(char *data)
         io_act_lvl       = cJSON_GetObjectItem(json_root, "led_act_lvl");
         if(io_act_lvl)
             g_colink_usr_cfg.led_act_lvl = io_act_lvl->valueint;
+    }
+
+    item = cJSON_GetObjectItem(json_root, "rst_pwr_on_cnt");
+    if(item) {
+        g_colink_usr_cfg.dev_rst_pwr_on_cnt = item->valueint;
     }
 
     item = cJSON_GetObjectItem(json_root, "click_tm");
@@ -320,7 +325,7 @@ int colink_usr_cfg_init(void)
     end = strstr(cfg, "usr_cfg_end");
     if(end)
         end[0] = '\0';
-    LOG(LOG_LVL_INFO, "usr_hw_cfg:\r\n%s\r\n" , cfg);
+    LOG(LOG_LVL_DEBUG, "usr_hw_cfg:\r\n%s\r\n" , cfg);
 
     if(strlen(cfg))
     {

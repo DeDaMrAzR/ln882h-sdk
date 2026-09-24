@@ -4,7 +4,7 @@
 #include "osal/osal.h"
 #include <stdint.h>
 
-#define COLINK_REMOTE_SCAN_DATA_QUE     32
+#define COLINK_REMOTE_SCAN_DATA_QUE     16
 #define COLINK_REMOTE_DEV_MAX           32
 
 enum {

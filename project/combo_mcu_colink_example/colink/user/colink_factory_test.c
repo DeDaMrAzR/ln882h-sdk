@@ -285,7 +285,7 @@ static void colink_factory_test_task(void *params)
             p_fact->conn_time_count++;
         }
 
-        LOG(LOG_LVL_INFO, "ip_got %d,rssi %d, conn count%d...\r\n", p_fact->ip_got, p_fact->rssi, p_fact->conn_time_count);
+        LOG(LOG_LVL_INFO, "ip_got %d,rssi %d, conn count %d...\r\n", p_fact->ip_got, p_fact->rssi, p_fact->conn_time_count);
     }
 }
 

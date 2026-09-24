@@ -41,14 +41,14 @@
 #define MATCH_MODE_CHANGE_THLD_TIMES        4
 #define MATCH_MODE_SWOTCH_CHANGETIMES       9
 #define KEY_SCAN_TIMER                      (20)
-#define KEY_CLICK_TIMEOUT                   (600/KEY_SCAN_TIMER)
+#define KEY_CLICK_TIMEOUT                   (500/KEY_SCAN_TIMER)
 #define KEY_DEBOUNCE_TIMER                  (60/KEY_SCAN_TIMER)
 #define KEY_5S_LONG_PRESS                   (5000/KEY_SCAN_TIMER)
 
 int g_match_change_thed_times = MATCH_MODE_CHANGE_THLD_TIMES;
 int g_key_click_timeout = KEY_CLICK_TIMEOUT;
 int g_key_long_press_time = KEY_5S_LONG_PRESS;
-int g_key_mutli_click_count = 2;
+int g_key_mutli_click_count = 3;
 
 static void ln_mcu_init(void);
 static void ln_mcu_key_gpio_init(void);
@@ -59,7 +59,7 @@ static void ln_update_timep(char* _time);
 static uint32_t ln_get_timep(void);
 static uint32_t ln_utc_to_timep(char *time);
 
-static bool ln_is_poweron_reset_xtimes(const uint8_t _time);
+static bool ln_is_poweron_reset_xtimes(void);
 
 static int32_t _last_key_state = -1;
 static uint32_t key_count = 0;
@@ -145,7 +145,9 @@ static void ln_reset_factory(void)
     ln_kv_del((const char *)DEVICE_COLINK_MENERGY_ALARM);
     ln_kv_del((const char *)DEVICE_COLINK_MCU_CFG);
     ln_kv_del((const char *)DEVICE_COLINK_REMOTE_CTL);
-    colink_energy_history_reset();
+    if(COLINK_DEV_TYPE_MPS == get_colink_usr_cfg()->type) {
+        colink_energy_history_reset();
+    }
 
     OS_MsDelay(50);
 
@@ -216,7 +218,7 @@ static void ln_scan_key_switch_check(void)
                             evt.op = COLINK_PLUG_OPR_TOGGLE;
                             colink_plug_msg_send(COLINK_PLUG_BUTTON_PRESS, &evt, sizeof(usrPlugCtlEvt));*/
                         } else if (2 == mcu_drv->switch_sta[i].switch_count) {
-                        } else if (4 == mcu_drv->switch_sta[i].switch_count) {
+                        } else if ((g_key_mutli_click_count+1) == mcu_drv->switch_sta[i].switch_count) {
                             colink_remote_msg_send(COLINK_REMOTE_MSG_STUDY, &i, sizeof(uint8_t));
                         }
                     mcu_drv->switch_sta[i].switch_count = 0;
@@ -366,7 +368,7 @@ static void ln_scan_key_tmr_cb(void *arg)
             } else { //多击进入遥控器配对状态,双击配置通道0，依次类推
                 if(key_click_count >= g_key_mutli_click_count) {
                     uint8_t ch = key_click_count-g_key_mutli_click_count;
-                    colink_remote_msg_send(COLINK_REMOTE_MSG_STUDY, &ch, sizeof(ch));
+                    colink_remote_msg_send(COLINK_REMOTE_MSG_STUDY, &ch, sizeof(uint8_t));
                 }
             }
             key_click_count = 0;
@@ -479,108 +481,99 @@ static void ln_start_poweron_switch_scan(void)
 	Log_i("start %s timer ... suc!", __func__);	
 }
 
-static bool ln_is_poweron_reset_xtimes(const uint8_t _time)
+static bool ln_is_poweron_reset_xtimes(void)
 {
-#if 1
-    size_t r_len = 0;
-    uint8_t pair_state = 0;
-    uint8_t pair_state_clr = 0;
+    colink_usr_config *usr_cfg = get_colink_usr_cfg();
 
-    if (KV_ERR_NONE != ln_kv_get((const char *)DEVICE_POWERON_SWITCH_COUNT, (void *)(&pair_state), sizeof(pair_state), &r_len)) {
+    if(0 == usr_cfg->dev_rst_pwr_on_cnt) {
+        size_t r_len = 0;
+        uint8_t pair_state = 0;
+        uint8_t pair_state_clr = 0;
+
+        if (KV_ERR_NONE != ln_kv_get((const char *)DEVICE_POWERON_SWITCH_COUNT, (void *)(&pair_state), sizeof(pair_state), &r_len)) {
+            return false;
+        }
+        ln_kv_set((const char *)DEVICE_POWERON_SWITCH_COUNT, (void *)(&pair_state_clr), sizeof(pair_state_clr));
+
+        if(pair_state)
+            return true;
+        else
+            return false;
+    } else {
+        size_t r_len = 0;
+        uint8_t poweronCnt = 0;
+        uint8_t poweronResetFlag = POWERON_SWITCH_ON;
+        uint8_t _time = usr_cfg->dev_rst_pwr_on_cnt-1;
+
+        //get poweronCnt
+        if (!ln_kv_has_key(DEVICE_POWERON_SWITCH_COUNT)) {
+            poweronCnt = 0;
+            Log_w("cannot find key:DEVICE_POWERON_SWITCH_COUNT, so init with 0");
+            int kvret = ln_kv_set((const char *)DEVICE_POWERON_SWITCH_COUNT, (void *)(&poweronCnt), sizeof(poweronCnt));
+            if (KV_ERR_NONE != kvret) {
+                Log_e("error ln_kv_set DEVICE_POWERON_SWITCH_COUNT with return %d", kvret);
+            }
+        }
+
+        if (KV_ERR_NONE != ln_kv_get((const char *)DEVICE_POWERON_SWITCH_COUNT, (void *)(&poweronCnt), sizeof(poweronCnt), &r_len)) {
+            Log_e("ln_kv_get DEVICE_POWERON_SWITCH_COUNT error, goto default mode");
+            goto EXIT_FALSE;
+        }
+        Log_i("read DEVICE_POWERON_SWITCH_COUNT : %d", poweronCnt);
+
+        //check poweron reset flag
+        if (!ln_kv_has_key(DEVICE_POWERON_RESET_WITHIN_3S)) {
+            Log_w("cannot find key:DEVICE_POWERON_RESET_WITHIN_3S");
+            goto EXIT_FALSE;
+        }
+
+        poweronResetFlag = POWERON_SWITCH_ON;
+        if (KV_ERR_NONE != ln_kv_get((const char *)DEVICE_POWERON_RESET_WITHIN_3S, (void *)(&poweronResetFlag), sizeof(poweronResetFlag), &r_len)) {
+            Log_e("ln_kv_get DEVICE_POWERON_RESET_WITHIN_3S error, goto default mode");
+            goto EXIT_FALSE;
+        }
+
+        if (POWERON_SWITCH_RESET == poweronResetFlag) {
+            Log_i("POWERON_SWITCH_RESET detected!");
+            if (++poweronCnt >= _time) {
+                poweronCnt = 0;
+                Log_i("Power on reset exceeds %d times!", _time);
+                Log_i("DEVICE_POWERON_SWITCH_COUNT clear!");
+                int kvret = ln_kv_set((const char *)DEVICE_POWERON_SWITCH_COUNT, (void *)(&poweronCnt), sizeof(poweronCnt));
+                if (KV_ERR_NONE != kvret) {
+                    Log_e("error ln_kv_set DEVICE_POWERON_SWITCH_COUNT with return %d", kvret);
+                }
+
+                goto EXIT_TRUE;
+            } else {
+                int kvret = ln_kv_set((const char *)DEVICE_POWERON_SWITCH_COUNT, (void *)(&poweronCnt), sizeof(poweronCnt));
+                if (KV_ERR_NONE != kvret) {
+                    Log_e("error ln_kv_set DEVICE_POWERON_SWITCH_COUNT with return %d", kvret);
+                }
+            }
+        } else {
+            //clear DEVICE_POWERON_SWITCH_COUNT
+            if (poweronCnt > 0) {
+                poweronCnt = 0;
+                Log_i("DEVICE_POWERON_SWITCH_COUNT clear!");
+                int kvret = ln_kv_set((const char *)DEVICE_POWERON_SWITCH_COUNT, (void *)(&poweronCnt), sizeof(poweronCnt));
+                if (KV_ERR_NONE != kvret) {
+                    Log_e("error ln_kv_set DEVICE_POWERON_SWITCH_COUNT with return %d", kvret);
+                }
+            }
+        }
+
+        EXIT_FALSE:
+        ln_start_poweron_switch_scan();
         return false;
-    }
-    ln_kv_set((const char *)DEVICE_POWERON_SWITCH_COUNT, (void *)(&pair_state_clr), sizeof(pair_state_clr));
 
-    if(pair_state)
+        EXIT_TRUE:
+        Log_i("del DEVICE_CONFIG_PARA");
+        //ln_kv_del(DEVICE_CONFIG_PARA);
+        ln_reset_factory();
+        //ln_start_poweron_switch_scan();
         return true;
-    else
-        return false;
-#else
-	size_t r_len = 0;
-	uint8_t poweronCnt = 0;
-	uint8_t poweronResetFlag = POWERON_SWITCH_ON;
-	
-	//get poweronCnt
-	if (!ln_kv_has_key(DEVICE_POWERON_SWITCH_COUNT))
-	{
-		poweronCnt = 0;
-		Log_w("cannot find key:DEVICE_POWERON_SWITCH_COUNT, so init with 0");
-		int kvret = ln_kv_set((const char *)DEVICE_POWERON_SWITCH_COUNT, (void *)(&poweronCnt), sizeof(poweronCnt));
-		if (KV_ERR_NONE != kvret)
-		{
-			Log_e("error ln_kv_set DEVICE_POWERON_SWITCH_COUNT with return %d", kvret);
-		}
-	}
-	
-	if (KV_ERR_NONE != ln_kv_get((const char *)DEVICE_POWERON_SWITCH_COUNT, (void *)(&poweronCnt), sizeof(poweronCnt), &r_len)) {
-		Log_e("ln_kv_get DEVICE_POWERON_SWITCH_COUNT error, goto default mode");
-		goto EXIT_FALSE;
-	}
-	Log_i("read DEVICE_POWERON_SWITCH_COUNT : %d", poweronCnt);
-	
-	//check poweron reset flag
-	if (!ln_kv_has_key(DEVICE_POWERON_RESET_WITHIN_3S))
-	{
-		Log_w("cannot find key:DEVICE_POWERON_RESET_WITHIN_3S");
-		goto EXIT_FALSE;
-	}
-	
-	poweronResetFlag = POWERON_SWITCH_ON;
-	if (KV_ERR_NONE != ln_kv_get((const char *)DEVICE_POWERON_RESET_WITHIN_3S, (void *)(&poweronResetFlag), sizeof(poweronResetFlag), &r_len)) {
-		Log_e("ln_kv_get DEVICE_POWERON_RESET_WITHIN_3S error, goto default mode");
-		goto EXIT_FALSE;
-	}
-	
-	if (POWERON_SWITCH_RESET == poweronResetFlag)
-	{
-		Log_i("POWERON_SWITCH_RESET detected!");
-		if (++poweronCnt >= _time)
-		{
-			poweronCnt = 0;
-			Log_i("Power on reset exceeds %d times!", _time);
-			Log_i("DEVICE_POWERON_SWITCH_COUNT clear!");
-			int kvret = ln_kv_set((const char *)DEVICE_POWERON_SWITCH_COUNT, (void *)(&poweronCnt), sizeof(poweronCnt));
-			if (KV_ERR_NONE != kvret)
-			{
-				Log_e("error ln_kv_set DEVICE_POWERON_SWITCH_COUNT with return %d", kvret);
-			}
-			
-			goto EXIT_TRUE;
-		}
-		else
-		{
-			int kvret = ln_kv_set((const char *)DEVICE_POWERON_SWITCH_COUNT, (void *)(&poweronCnt), sizeof(poweronCnt));
-			if (KV_ERR_NONE != kvret)
-			{
-				Log_e("error ln_kv_set DEVICE_POWERON_SWITCH_COUNT with return %d", kvret);
-			}
-		}
-	}
-	else
-	{
-		//clear DEVICE_POWERON_SWITCH_COUNT
-		if (poweronCnt > 0)
-		{
-			poweronCnt = 0;
-			Log_i("DEVICE_POWERON_SWITCH_COUNT clear!");
-			int kvret = ln_kv_set((const char *)DEVICE_POWERON_SWITCH_COUNT, (void *)(&poweronCnt), sizeof(poweronCnt));
-			if (KV_ERR_NONE != kvret)
-			{
-				Log_e("error ln_kv_set DEVICE_POWERON_SWITCH_COUNT with return %d", kvret);
-			}	
-		}	
-	}
-	
-EXIT_FALSE:
-	ln_start_poweron_switch_scan();
-	return false;
-	
-EXIT_TRUE:
-	Log_i("del DEVICE_CONFIG_PARA");
-	//ln_kv_del(DEVICE_CONFIG_PARA);
-	ln_start_poweron_switch_scan();
-	return true;
-#endif
+    }
 }
 
 static uint32_t ln_get_timep(void)
@@ -752,7 +745,7 @@ static void ln_mcu_init(void)
     p_mcu_drv->cfg.dst_mode = 0;
     p_mcu_drv->cfg.time_zone = 0;
 
-    p_mcu_drv->check_reset_result = p_mcu_drv->check_reset(g_match_change_thed_times-1);
+    p_mcu_drv->check_reset_result = p_mcu_drv->check_reset();
 
     {
         size_t r_len = 0;

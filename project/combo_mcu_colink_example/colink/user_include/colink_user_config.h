@@ -85,6 +85,7 @@ typedef struct {
 typedef struct colink_usr_config_t {
     uint8_t type;
     //uint8_t has;
+    uint8_t dev_rst_pwr_on_cnt;
     uint8_t key_en;
     uint8_t key_act_lvl;
     uint8_t led_en;

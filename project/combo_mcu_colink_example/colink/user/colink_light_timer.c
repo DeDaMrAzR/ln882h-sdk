@@ -316,12 +316,12 @@ static void colink_light_tmr_cb(void *arg)
                     //colinkListDelNode(&light_tmr_list, node);
                     Log_i("duration %d, %d, %d\r\n",local_timep, timer->time, delta_time);
                     Log_d("duration %d, %d\r\n", p_dur[0].dur, p_dur[1].dur);
-                    if(period_0 == (delta_time%period + 1)) {
+                    if(0 == (delta_time%period)) {
                         Log_i("duration1 on_off %d\r\n", p_dur[0].on_off[0]);
                         //memcpy(&on_off_val[2], timer->dur[0].on_off, MAX_PLUG_OUTLET_NUM);
                         colink_light_timer_convert_onoff(timer->dur[0].on_off, &on_off_val[2]);
                         colink_plug_msg_send(COLINK_PLUG_MSG_ONOFF, on_off_val, sizeof(on_off_val));
-                    } else if(p_dur[1].dur && (period == (delta_time%period + 1))) {
+                    } else if(p_dur[1].dur && (period_0 == (delta_time%period + 1))) {
                         Log_i("duration2 on_off %d\r\n", p_dur[1].on_off[0]);
                         //memcpy(&on_off_val[2], timer->dur[1].on_off, MAX_PLUG_OUTLET_NUM);
                         colink_light_timer_convert_onoff(timer->dur[1].on_off, &on_off_val[2]);
