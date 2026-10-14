@@ -91,6 +91,7 @@ int conlin_usr_cfg_parse(char *data)
     cJSON *json_root = NULL;
     cJSON *dev_type = NULL;
     cJSON *relay = NULL;
+    cJSON *backlight = NULL;
     int relay_count = 0;
     cJSON *item = NULL;
     cJSON *io_act_lvl = NULL;
@@ -225,6 +226,59 @@ int conlin_usr_cfg_parse(char *data)
 
         LOG(LOG_LVL_INFO, "switch num %d\r\n" , g_colink_usr_cfg.switch_num);
     }
+    else if(0 == colinkStrcmp(dev_type->valuestring, "SW_ONOFF"))
+    {
+        cJSON *sw_type = NULL;
+        sw = cJSON_GetObjectItem(json_root, "switch");
+        sw_type = cJSON_GetObjectItem(json_root, "sw_type");
+        backlight = cJSON_GetObjectItem(json_root, "backlight");
+        uint8_t arr_count = 0;
+        g_colink_usr_cfg.type = COLINK_DEV_TYPE_SW_ONOFF;
+        if(sw_type) {
+            g_colink_usr_cfg.btn_type = sw_type->valueint;
+        }
+        LOG(LOG_LVL_INFO, "btn_type %d\r\n" , g_colink_usr_cfg.btn_type);
+        if(sw) {
+            arr_count = cJSON_GetArraySize(sw);
+            g_colink_usr_cfg.switch_num = 0;
+            for(int i=0;i<arr_count;i++) {
+                item = cJSON_GetArrayItem(sw, i);
+                if (cJSON_IsString(item)) {
+                    if(!str_to_iocfg(item->valuestring, &g_colink_usr_cfg.sw[i]))
+                        g_colink_usr_cfg.switch_num++;
+                        //goto __exit;
+                }
+            }
+        }
+        item = cJSON_GetObjectItem(json_root, "remote_type");
+        if(item) {
+            g_colink_usr_cfg.remote_ctl_type = item->valueint;
+            if(COLINK_REMOTE_TYPE_RF433 == g_colink_usr_cfg.remote_ctl_type) {
+                item = cJSON_GetObjectItem(json_root, "rf433");
+                if(!item || str_to_iocfg(item->valuestring, &g_colink_usr_cfg.rf433)) {
+                    g_colink_usr_cfg.remote_ctl_type = 0;
+                } else {
+                    item = cJSON_GetObjectItem(json_root, "rf433_freq");
+                    if(item)
+                        g_colink_usr_cfg.rf433_freq = item->valueint;
+                }
+            }
+            LOG(LOG_LVL_INFO, "remote type %d, rf433_freq %d\r\n" , g_colink_usr_cfg.remote_ctl_type, g_colink_usr_cfg.rf433_freq);
+        }
+
+        if(backlight && !str_to_iocfg(backlight->valuestring, &g_colink_usr_cfg.backlight))
+            g_colink_usr_cfg.backlight_en = 1;
+
+        io_act_lvl       = cJSON_GetObjectItem(json_root, "sw_act_lvl");
+        if(io_act_lvl)
+            g_colink_usr_cfg.sw_act_lvl = io_act_lvl->valueint;
+
+        io_act_lvl       = cJSON_GetObjectItem(json_root, "bkl_act_lvl");
+        if(io_act_lvl)
+            g_colink_usr_cfg.bkl_act_lvl = io_act_lvl->valueint;
+
+        LOG(LOG_LVL_INFO, "switch num %d,backlight_en %d\r\n" , g_colink_usr_cfg.switch_num, g_colink_usr_cfg.backlight_en);
+    }
     else
     {
         LOG(LOG_LVL_INFO, "parse mode failed\r\n");
@@ -351,6 +405,8 @@ int colink_usr_cfg_init(void)
                 memcpy(g_colink_usr_cfg.relay, g_plug_mps_outlet_cfg_arr, sizeof(gpio_config_t)*MAX_PLUG_OUTLET_NUM);
 
                 g_colink_usr_cfg.type = COLINK_DEV_TYPE_MPS;
+                g_colink_usr_cfg.key_en = 1;
+                g_colink_usr_cfg.led_en = 1;
                 g_colink_usr_cfg.switch_num = 0;
                 g_colink_usr_cfg.relay_num = 1;
             } else if (138 == uiid) {
@@ -361,6 +417,8 @@ int colink_usr_cfg_init(void)
                 memcpy(g_colink_usr_cfg.relay, g_plug_outlet_cfg_arr, sizeof(gpio_config_t)*MAX_PLUG_OUTLET_NUM);
 
                 g_colink_usr_cfg.type = COLINK_DEV_TYPE_PS;
+                g_colink_usr_cfg.key_en = 1;
+                g_colink_usr_cfg.led_en = 1;
                 g_colink_usr_cfg.switch_num = 0;
                 g_colink_usr_cfg.relay_num = 1;
             }

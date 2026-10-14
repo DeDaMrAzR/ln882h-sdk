@@ -269,7 +269,8 @@ static void colink_light_tmr_cb(void *arg)
 
             if(COLINK_LIGHT_TIMER_ONCE == timer->type) {
                 Log_i("timep %d,time %d\r\n",local_timep, timer->time);
-                if(local_timep == timer->time)
+                //检测多次，防止跳过
+                if(local_timep == timer->time || (local_timep-1) == timer->time)
                 {
                     //colinkListDelNode(&light_tmr_list, node);
                     timer->enable = 0;

@@ -100,6 +100,34 @@ static int colink_plug_has_open(void)
     return has_open;
 }
 
+//检查互锁是使能
+static int colink_plug_mutex_check(void)
+{
+    COLINK_PLUG_DRIVER_ADAPTER *p_plug_drv = colink_plug_get_info();
+
+    for(int i=0;i<MAX_PLUG_MUTEX_NUM;i++) {
+        if(p_plug_drv->lock[i].num)
+            return 1;
+    }
+
+    return 0;
+}
+
+//获取互锁组别
+static int colink_plug_mutex_get_idx(uint8_t ch)
+{
+    COLINK_PLUG_DRIVER_ADAPTER *p_plug_drv = colink_plug_get_info();
+
+    for(int i=0;i<MAX_PLUG_MUTEX_NUM;i++) {
+        for(int j=0;j<p_plug_drv->lock[i].num;j++) {
+            if(ch == p_plug_drv->lock[i].ch[j])
+                return i;
+        }
+    }
+
+    return -1;
+}
+
 static void colink_plug_pluse_tmr_cb(void *arg)
 {
     COLINK_PLUG_DRIVER_ADAPTER *p_plug_drv = colink_plug_get_info();
@@ -170,6 +198,10 @@ static void colink_plug_ctl_task_entry(void *params)
     }
     for(int i=0;i<s_colinkPlugDrvAdapter.max_outlet;i++) {
         p_plug_drv->plug_old_sta[i] = p_plug_drv->state[i].on_off;
+    }
+    if (ln_kv_has_key(DEVICE_COLINK_PLUG_MUTEX))
+    {
+        ln_kv_get((const char *)DEVICE_COLINK_PLUG_MUTEX, (void *)p_plug_drv->lock, sizeof(usrPlugMutex)*MAX_PLUG_MUTEX_NUM, &r_len);
     }
 
     while(1)
@@ -259,6 +291,7 @@ static void colink_plug_ctl_task_entry(void *params)
                     //非总控按键
                     if(key_idx) {
                         uint8_t ch = key_idx-1;
+                        int ret = colink_plug_mutex_get_idx(ch);
                         if(ch >= p_plug_drv->max_outlet)
                             break;
                         switch(op)
@@ -275,8 +308,17 @@ static void colink_plug_ctl_task_entry(void *params)
                             default:
                                 break;
                         }
+                        //当打开继电器，且有互锁功能的时候，关闭其他通道
+                        if(ret >= 0 && p_plug_drv->plug_old_sta[ch]) {
+                            for(int j=0;j<p_plug_drv->lock[ret].num;j++) {
+                                if(ch != p_plug_drv->lock[ret].ch[j])
+                                    p_plug_drv->plug_old_sta[p_plug_drv->lock[ret].ch[j]] = 0;
+                            }
+                        }
                     } else {//总控按键
                         //互锁使能状态下，总控不生效
+                        if(colink_plug_mutex_check())
+                            break;
                         for(int i=0;i<p_plug_drv->max_outlet;i++) {
                             switch(op)
                             {

@@ -31,6 +31,7 @@
 #include "colink_factory_test.h"
 #include "colink_user_config.h"
 #include "colink_remote_control.h"
+#include "colink_rf433_app.h"
 
 #include "usr_ctrl.h"
 
@@ -65,6 +66,7 @@ static int32_t _last_key_state = -1;
 static uint32_t key_count = 0;
 static uint32_t key_click_count = 0;
 static uint32_t key_click_timer = 0;
+static uint32_t key_debounce = 0;
 
 static COLINK_MCU_DRIVER_ADAPTER s_colinkMcuDrvAdapter = {
     .timep = 0,
@@ -145,6 +147,10 @@ static void ln_reset_factory(void)
     ln_kv_del((const char *)DEVICE_COLINK_MENERGY_ALARM);
     ln_kv_del((const char *)DEVICE_COLINK_MCU_CFG);
     ln_kv_del((const char *)DEVICE_COLINK_REMOTE_CTL);
+    ln_kv_del((const char *)DEVICE_COLINK_RF433_LIST);
+    ln_kv_del((const char *)DEVICE_COLINK_PLUG_MUTEX);
+    ln_kv_del((const char *)DEVICE_COLINK_BACK_LIGHT);
+    ln_kv_del((const char *)DEVICE_COLINK_SW_MODE);
     if(COLINK_DEV_TYPE_MPS == get_colink_usr_cfg()->type) {
         colink_energy_history_reset();
     }
@@ -219,7 +225,10 @@ static void ln_scan_key_switch_check(void)
                             colink_plug_msg_send(COLINK_PLUG_BUTTON_PRESS, &evt, sizeof(usrPlugCtlEvt));*/
                         } else if (2 == mcu_drv->switch_sta[i].switch_count) {
                         } else if ((g_key_mutli_click_count+1) == mcu_drv->switch_sta[i].switch_count) {
-                            colink_remote_msg_send(COLINK_REMOTE_MSG_STUDY, &i, sizeof(uint8_t));
+                            if(COLINK_REMOTE_TYPE_RF433 == usr_cfg->remote_ctl_type)
+                                colink_rf433_local_mode_config(i);
+                            else
+                                colink_remote_msg_send(COLINK_REMOTE_MSG_STUDY, &i, sizeof(uint8_t));
                         }
                     mcu_drv->switch_sta[i].switch_count = 0;
                     mcu_drv->switch_sta[i].hold_tmr_count = 0;
@@ -282,7 +291,10 @@ static void ln_scan_key_button_check(void)
                         if(1 == btn_sta[i].click_count) {
                             //do nothing
                         } else if (g_key_mutli_click_count == btn_sta[i].click_count) {
-                            colink_remote_msg_send(COLINK_REMOTE_MSG_STUDY, &i, sizeof(uint8_t));
+                            if(COLINK_REMOTE_TYPE_RF433 == usr_cfg->remote_ctl_type)
+                                colink_rf433_local_mode_config(i);
+                            else
+                                colink_remote_msg_send(COLINK_REMOTE_MSG_STUDY, &i, sizeof(uint8_t));
                         }
                         btn_sta[i].click_count = 0;
                     }
@@ -307,6 +319,7 @@ static void ln_scan_key_tmr_cb(void *arg)
     {
         key_state = 0;
         key_count = 0;
+        key_debounce = 0;
         _last_key_state = -1;
         return ;
     }
@@ -326,6 +339,20 @@ static void ln_scan_key_tmr_cb(void *arg)
     if(-1 == _last_key_state && usr_cfg->key_act_lvl == key_state)
     {
         return ;
+    }
+
+    //消抖:电平翻转需连续多次采样一致才确认,滤除继电器动作、电网干扰耦合到按键线的毛刺
+    if((int32_t)key_state != _last_key_state)
+    {
+        if(key_debounce < KEY_DEBOUNCE_TIMER) {
+            key_debounce++;
+            return ;
+        }
+        key_debounce = 0;
+    }
+    else
+    {
+        key_debounce = 0;
     }
 
     if(key_count > g_key_long_press_time)
@@ -368,7 +395,10 @@ static void ln_scan_key_tmr_cb(void *arg)
             } else { //多击进入遥控器配对状态,双击配置通道0，依次类推
                 if(key_click_count >= g_key_mutli_click_count) {
                     uint8_t ch = key_click_count-g_key_mutli_click_count;
-                    colink_remote_msg_send(COLINK_REMOTE_MSG_STUDY, &ch, sizeof(uint8_t));
+                    if(COLINK_REMOTE_TYPE_RF433 == usr_cfg->remote_ctl_type)
+                        colink_rf433_local_mode_config(ch);
+                    else
+                        colink_remote_msg_send(COLINK_REMOTE_MSG_STUDY, &ch, sizeof(uint8_t));
                 }
             }
             key_click_count = 0;
@@ -732,6 +762,7 @@ static void ln_mcu_key_gpio_init(void)
 
     _last_key_state = -1;
     key_count = 0;
+    key_debounce = 0;
     ln_start_key_scan();
 }
 
@@ -754,6 +785,16 @@ static void ln_mcu_init(void)
             ln_kv_get((const char *)DEVICE_COLINK_MCU_CFG, (void *)(&get_colink_mcu_handle()->cfg), sizeof(mcu_usr_config_t), &r_len);
             Log_i("time_zone: %f",get_colink_mcu_handle()->cfg.time_zone);
             Log_i("time_zone: %f",get_colink_mcu_handle()->cfg.time_zone);
+        }
+        if (ln_kv_has_key(DEVICE_COLINK_BACK_LIGHT))
+        {
+            ln_kv_get((const char *)DEVICE_COLINK_BACK_LIGHT, (void *)(&get_colink_mcu_handle()->backlight_en), sizeof(uint8_t), &r_len);
+        }
+        if (ln_kv_has_key(DEVICE_COLINK_SW_MODE))
+        {
+            ln_kv_get((const char *)DEVICE_COLINK_SW_MODE, (void *)(&get_colink_mcu_handle()->sw_cfg), sizeof(mcu_sw_cfg_t), &r_len);
+            //Log_i("time_zone: %f",get_colink_mcu_handle()->cfg.time_zone);
+            //Log_i("time_zone: %f",get_colink_mcu_handle()->cfg.time_zone);
         }
         if(COLINK_DEV_TYPE_MPS == get_colink_usr_cfg()->type) {
             if (ln_kv_has_key(DEVICE_COLINK_BL_RATIO))

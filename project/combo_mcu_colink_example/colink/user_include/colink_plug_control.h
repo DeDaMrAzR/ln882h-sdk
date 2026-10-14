@@ -7,6 +7,7 @@
 #include "colink_user_config.h"
 
 
+#define MAX_PLUG_MUTEX_NUM          (2)
 
 enum {
     PLUG_ALARM_MASK_PV = 1ul << 0,
@@ -87,6 +88,7 @@ typedef struct {
     uint8_t max_outlet;
     uint16_t plug_trg_type;
     uint8_t plug_old_sta[MAX_PLUG_OUTLET_NUM];
+    usrPlugMutex lock[MAX_PLUG_MUTEX_NUM];
     usrPlugState state[MAX_PLUG_OUTLET_NUM];
 
     int (*plug_has_open)(void);

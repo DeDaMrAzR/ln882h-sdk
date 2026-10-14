@@ -24,7 +24,7 @@ typedef enum
 #define DEVICE_CONFIG_START_SEC (0x37C)
 
 
-#define COLINK_FW_VERSION               "2.1.9"
+#define COLINK_FW_VERSION               "2.2.0"
 #define COLINK_HW_VERSION               "1.0.0"
 //#define COLINK_DEVELOP_MODE             (1)
 
@@ -53,13 +53,19 @@ typedef enum
 //#define COLINK_TEST_UIID                (182)
 
 
-//ps 1 outlet
+//ps 1 outlet //ota test en, ver < 2.0.9
 //#define COLINK_TEST_PID                 "100281057e"
 //#define COLINK_TEST_APIKEY              "bc73524b-9805-4846-b539-c604df3e55ac"
 //#define COLINK_TEST_CHIPID              "03030d845a875401"
 //#define COLINK_TEST_MODEL               "LN-882-PS"//Metered power strip
 //#define COLINK_TEST_UIID                (138)
 
+//sw 1 outlet
+//#define COLINK_TEST_PID                 "1002ce161b"
+//#define COLINK_TEST_APIKEY              "847dae63-af6b-47f1-91d7-3cc84285ede4"
+//#define COLINK_TEST_CHIPID              "1002ce161b000001"
+//#define COLINK_TEST_MODEL               "LN-2S-SW"//Metered power strip
+//#define COLINK_TEST_UIID                (160)
 
 //ps 1 outlet
 //#define COLINK_TEST_PID                 "100281057f"
@@ -68,6 +74,12 @@ typedef enum
 //#define COLINK_TEST_MODEL               "LN-882-PS"//Metered power strip
 //#define COLINK_TEST_UIID                (138)
 
+//ps 3 outlet
+//#define COLINK_TEST_PID                 "1002810588"
+//#define COLINK_TEST_APIKEY              "304e829c-83e6-4f18-b2e8-42287bd7310a"
+//#define COLINK_TEST_CHIPID              "03030c845a875402"
+//#define COLINK_TEST_MODEL               "LN-882-PS"//Metered power strip
+//#define COLINK_TEST_UIID                (140)
 
 //ps 4 outlet
 //#define COLINK_TEST_PID                 "10026b37ce"
@@ -75,6 +87,14 @@ typedef enum
 //#define COLINK_TEST_CHIPID              "03020d845a875401"
 //#define COLINK_TEST_MODEL               "LN-882-PS"//Metered power strip
 //#define COLINK_TEST_UIID                (141)
+
+//onoff 4 outlet
+//#define COLINK_TEST_PID                 "1002a9fc63"
+//#define COLINK_TEST_APIKEY              "6ce0804a-0382-458f-b929-3448ef2be96a"
+//#define COLINK_TEST_CHIPID              "03050d845a875407"
+//#define COLINK_TEST_MODEL               "LN-3S-ONOFF"//Metered power strip
+//#define COLINK_TEST_UIID                (141)
+
 
 #define SDK_VERSION		"git-a26d881cb35261b001ed86b1fec75731796e6933"
 
@@ -108,6 +128,10 @@ typedef enum
 #define DEVICE_COLINK_MENERGY_ALARM     ("kv_device_colink_energy_alarm")
 #define DEVICE_COLINK_BL_RATIO          ("kv_device_colink_bl_ratio")
 #define DEVICE_COLINK_REMOTE_CTL        ("kv_device_colink_remote_control")
+#define DEVICE_COLINK_RF433_LIST        ("kv_device_colink_rf433_list")
+#define DEVICE_COLINK_PLUG_MUTEX        ("kv_device_colink_plug_mutex")
+#define DEVICE_COLINK_BACK_LIGHT        ("kv_device_colink_back_light")
+#define DEVICE_COLINK_SW_MODE           ("kv_device_colink_sw_mode")
 
 //#define DEVICE_COLINK_TIME_ZONE         ("kv_device_colink_time_zone")
 //#define DEVICE_COLINK_LED_ONLINE        ("kv_device_colink_led_Online")

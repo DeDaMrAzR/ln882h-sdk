@@ -260,6 +260,23 @@ int colink_light_set_mode(uint8_t mode)
     return 0;
 }
 
+int colink_light_set_backlight(uint8_t on_off)
+{
+    colink_usr_config *usr_cfg = get_colink_usr_cfg();
+
+    if(!usr_cfg->backlight_en)
+        return -1;
+    Log_i("backlight: %d", on_off);
+    /*if(!on_off)
+        hal_gpio_pin_set(usr_cfg->backlight.port, usr_cfg->backlight.pin);
+    else
+        hal_gpio_pin_reset(usr_cfg->backlight.port, usr_cfg->backlight.pin);*/
+
+    colink_set_pio_func_en(on_off, usr_cfg->bkl_act_lvl, &usr_cfg->backlight);
+
+    return 0;
+}
+
 int colink_light_set_conn_state(void)
 {
     if(get_colink_usr_cfg()->led_en)
@@ -315,6 +332,9 @@ int colink_light_set_conn_state(void)
 int colink_light_control_init(void)
 {
     colink_light_pio_init();
+
+    //恢复KV保存的背光状态(未配置背光引脚时函数内部自行返回)
+    colink_light_set_backlight(get_colink_mcu_handle()->backlight_en);
 
     if(OS_OK != OS_ThreadCreate(&g_light_ctl_thread, "ColinkLe", colink_light_app_task_entry, NULL, OS_PRIORITY_BELOW_NORMAL, 1024))
     {
