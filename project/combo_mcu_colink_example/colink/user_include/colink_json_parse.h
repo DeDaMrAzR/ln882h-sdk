@@ -7,6 +7,7 @@ enum {
     COLINK_APP_CMD_NET_UPDATE,
     COLINK_APP_CMD_NET_PWR_GET,
     COLINK_APP_CMD_LAN,
+    COLINK_APP_CMD_UNKNOWN,
 };
 
 int colink_cmd_json_packet(char *cmd, char **data);

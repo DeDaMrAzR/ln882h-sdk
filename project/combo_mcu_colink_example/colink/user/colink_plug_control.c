@@ -234,18 +234,19 @@ static void colink_plug_ctl_task_entry(void *params)
                         }
                         ln_kv_set((const char *)DEVICE_COLINK_PLUG_STATUS, (void *)p_plug_drv->state, sizeof(usrPlugState)*MAX_PLUG_OUTLET_NUM);
                         //get_colink_energy_handle()->alarm_trigger = 0;
-                        if(DEVICE_ONLINE == colinkGetNetStatus())
-                        {
-                            char *switches = NULL;
-                            p_plug_drv->plug_trg_type =  type;
-                            colink_cmd_json_packet("switches", &switches);
-                            if(switches) {
-                                colinkSendUpdate(switches);
-                                OS_Free(switches);
+                        if(DEVICE_ONLINE == colinkGetNetStatus()) {
+                            if(COLINK_PLUG_TRIGGER_NET != type) {
+                                char *switches = NULL;
+                                p_plug_drv->plug_trg_type =  type;
+                                colink_cmd_json_packet("switches", &switches);
+                                if(switches) {
+                                    colinkSendUpdate(switches);
+                                    OS_Free(switches);
+                                }
+                                p_plug_drv->plug_trg_type =  0;
                             }
-                            p_plug_drv->plug_trg_type =  0;
-                            ln_mdns_update_plug();
                         }
+                        ln_mdns_update_plug();
                         for(int i=0;i<s_colinkPlugDrvAdapter.max_outlet;i++) {
                             p_plug_drv->plug_old_sta[i] = p_plug_drv->state[i].on_off;
                         }
@@ -273,8 +274,8 @@ static void colink_plug_ctl_task_entry(void *params)
                             OS_Free(switches);
                         }
                         p_plug_drv->plug_trg_type =  0;
-                        ln_mdns_update_plug();
                     }
+                    ln_mdns_update_plug();
                 }
                     break;
 

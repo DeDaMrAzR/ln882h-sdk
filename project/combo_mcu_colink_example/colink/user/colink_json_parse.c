@@ -40,6 +40,7 @@ const char *g_startup_str_val[3] = {
     "on",
     "stay",
 };
+static uint8_t g_cmd_src_type = COLINK_APP_CMD_UNKNOWN;
 
 static int colink_plug_set_switches(cJSON *obj, char **rsp);
 static int colink_plug_set_configure(cJSON *obj, char **rsp);
@@ -178,6 +179,11 @@ static int colink_plug_set_switches(cJSON *obj, char **rsp)
         on_off_val[i+2] = sta[i].on_off;
         //Log_i("outlet %d,  %d", i , on_off_val[i]);
     }
+
+    if(COLINK_APP_CMD_NET_UPDATE == g_cmd_src_type)
+        on_off_val[0] = COLINK_PLUG_TRIGGER_NET;
+    else if(COLINK_APP_CMD_LAN == g_cmd_src_type)
+        on_off_val[0] = COLINK_PLUG_TRIGGER_LAN;
 
     if(switches)
     {
@@ -1556,6 +1562,8 @@ int colink_cmd_json_parse(char *data, char *seq, uint8_t type)
         return -1;
     }
 
+    g_cmd_src_type = type;
+
     for(int i=0; i < COLINK_PLUG_CMD_MAP_SIZE; i++)
     {
         item_obj = cJSON_GetObjectItem(json_root, colink_plug_cmd_map[i].item);
@@ -1583,6 +1591,7 @@ int colink_cmd_json_parse(char *data, char *seq, uint8_t type)
 
     if(rsp)
         OS_Free(rsp);
+    g_cmd_src_type = COLINK_APP_CMD_UNKNOWN;
 
     return 0;
 }
