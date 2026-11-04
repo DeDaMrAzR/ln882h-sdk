@@ -18,6 +18,8 @@
 #include "ln882h.h"
 #include "hal/hal_flash.h"
 #include "usr_app.h"
+#include "ota_agent.h"
+#include "utils/reboot_trace/reboot_trace.h"
 
 #define PM_DEFAULT_SLEEP_MODE             (ACTIVE)
 #define PM_WIFI_DEFAULT_PS_MODE           (WIFI_NO_POWERSAVE)
@@ -213,6 +215,70 @@ static void wifi_init_ap(void)
 }
 
 
+/**
+ * @brief user's self-check after an OTA.
+ *        Runs only when the current firmware is an unconfirmed(trying) image.
+ * @return LN_TRUE if all checks passed, LN_FALSE if the new firmware is abnormal
+ *         and should be rolled back.
+ */
+static int ota_new_image_self_check(void)
+{
+    /* TODO: put the project-specific validation here, such as:
+     *   - sensor/actuator communication
+     *   - connection to the business server
+     *   - critical KV parameters read/write
+     * this demo only checks that the wifi connection and the lwip stack are alive.
+     */
+    return netdev_got_ip() ? LN_TRUE : LN_FALSE;
+}
+
+/**
+ * @brief A/B OTA post-processing:
+ *        1. print the A/B OTA status of this boot;
+ *        2. if this firmware is an unconfirmed(trying) image:
+ *             self-check passed  -> ota_ab_confirm(), it becomes the confirmed image;
+ *             self-check failed  -> ota_ab_rollback() + reboot, previous firmware restored.
+ *        NOTE: even if the app crashes before this function, 2nd boot rolls the
+ *              device back automatically after OTA_AB_MAX_BOOT_RETRY boots.
+ */
+static void ota_ab_post_process(void)
+{
+    ota_ab_status_t st;
+
+    if (LN_TRUE != ota_ab_is_supported()) {
+        return;
+    }
+
+    if (OTA_ERR_NONE != ota_ab_get_status(&st)) {
+        LOG(LOG_LVL_ERROR, "[%s] read ota ab status failed.\r\n", __func__);
+        return;
+    }
+
+    LOG(LOG_LVL_INFO, "OTA A/B: state=0x%08x, running=slot%d, active=slot%d, try=slot%d(cnt=%d)\r\n",
+            st.state, st.running_slot, st.active_slot, st.try_slot, st.try_cnt);
+
+    if (UPG_STATE_AB_TRYING != st.state) {
+        return;
+    }
+
+    LOG(LOG_LVL_INFO, "OTA A/B: new image running, self-check...\r\n");
+
+    if (LN_TRUE == ota_new_image_self_check()) {
+        if (OTA_ERR_NONE == ota_ab_confirm()) {
+            LOG(LOG_LVL_INFO, "OTA A/B: self-check passed, image confirmed.\r\n");
+        } else {
+            LOG(LOG_LVL_ERROR, "OTA A/B: confirm failed!!!\r\n");
+        }
+    } else {
+        LOG(LOG_LVL_ERROR, "OTA A/B: self-check failed, rolling back...\r\n");
+        if (OTA_ERR_NONE == ota_ab_rollback()) {
+            OS_MsDelay(100); // wait for log flush
+            ln_chip_reboot(); // 2nd boot restores the previous firmware
+        }
+        LOG(LOG_LVL_ERROR, "OTA A/B: rollback request failed, keep running.\r\n");
+    }
+}
+
 static void usr_app_task_entry(void *params)
 {
     LN_UNUSED(params);
@@ -225,7 +291,11 @@ static void usr_app_task_entry(void *params)
     while (!netdev_got_ip()) {
         OS_MsDelay(1000);
     }
-    
+
+    /* wait a bit, then confirm/rollback the trying image based on self-check */
+    OS_MsDelay(3000);
+    ota_ab_post_process();
+
     while(1)
     {
         OS_MsDelay(1000);

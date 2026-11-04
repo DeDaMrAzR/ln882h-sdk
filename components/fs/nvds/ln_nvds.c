@@ -19,11 +19,11 @@ typedef enum nvds_valid_sect {
 
 static void nvds_read_flash(uint32_t offset, uint32_t len, uint8_t *buf)
 {
-#if (defined(FLASH_XIP) && (FLASH_XIP == 1))
-    hal_flash_read_by_cache(offset, len, buf);
-#else
+//#if (defined(FLASH_XIP) && (FLASH_XIP == 1))
+//    hal_flash_read_by_cache(offset, len, buf);
+//#else
     hal_flash_read(offset, len, buf);
-#endif
+//#endif
 }
 
 static void nvds_write_flash(uint32_t offset, uint32_t len, uint8_t *buf)
@@ -255,6 +255,22 @@ int ln_nvds_set_ota_upg_state(uint32_t  state) {
 
 int ln_nvds_get_ota_upg_state(uint32_t *state) {
     return ln_nvds_read(NV1_OTA_UPG_STATE_OFFST, (uint8_t*)state, NV1_OTA_UPG_STATE_LEN);
+}
+
+/* NV14_OTA_AB_INFO_OFFST, NV14_OTA_AB_INFO_LEN */
+int ln_nvds_set_ota_ab_info(uint32_t  info) {
+    uint32_t rd_val = 0;
+    if (NVDS_ERR_OK == ln_nvds_get_ota_ab_info(&rd_val)) {
+        if (rd_val == info) {
+            return NVDS_ERR_OK;
+        }
+    }
+
+    return ln_nvds_write(NV14_OTA_AB_INFO_OFFST, (uint8_t *)&info, NV14_OTA_AB_INFO_LEN);
+}
+
+int ln_nvds_get_ota_ab_info(uint32_t *info) {
+    return ln_nvds_read(NV14_OTA_AB_INFO_OFFST, (uint8_t*)info, NV14_OTA_AB_INFO_LEN);
 }
 
 /* NV2_XTAL_COMP_VAL_OFFST, NV2_XTAL_COMP_VAL_LEN */

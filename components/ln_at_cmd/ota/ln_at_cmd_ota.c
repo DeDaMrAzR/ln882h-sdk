@@ -3,6 +3,7 @@
 #include "hal/hal_flash.h"
 #include "netif/ethernetif.h"
 
+#include "ota_agent.h"
 #include "ota_port.h"
 #include "ota_image.h"
 #include "ota_types.h"
@@ -32,8 +33,11 @@ static char *temp4K_buf    = NULL;
 static int   temp4k_offset = 0;
 
 // where to save OTA data in flash.
-static int32_t flash_ota_start_addr  = OTA_SPACE_OFFSET;
+static int32_t flash_ota_start_addr  = 0;
 static int32_t flash_ota_offset      = 0;
+static uint32_t flash_ota_part_size  = 0;
+static uint8_t  ota_target_slot      = 0;   /* OTA_AB_SLOT_APP/OTA_AB_SLOT_APP2, unused in legacy mode */
+static uint8_t  ota_is_ab_mode       = 0;
 static uint8_t is_persistent_started = LN_FALSE;
 static uint8_t is_ready_to_verify    = LN_FALSE;
 static uint8_t is_precheck_ok        = LN_FALSE;
@@ -42,14 +46,62 @@ static uint8_t httpc_ota_started = 0;
 
 static ln_at_err_t ln_at_set_http_ota(uint8_t para_num, const char *name);
 static ln_at_err_t ln_at_help_http_ota(const char *name);
+static ln_at_err_t ln_at_get_ota_ab_status(const char *name);
+static ln_at_err_t ln_at_exec_ota_ab_confirm(const char *name);
+static ln_at_err_t ln_at_help_ota_ab_confirm(const char *name);
+static ln_at_err_t ln_at_exec_ota_ab_rollback(const char *name);
+static ln_at_err_t ln_at_help_ota_ab_rollback(const char *name);
+
+/**
+ * @brief resolve where the downloaded image should be stored.
+ *        A/B layout(APP+APP2) : the inactive slot, the running firmware is never touched.
+ *        legacy layout(APP+OTA): the OTA temp partition.
+ * @return LN_TRUE on success.
+ */
+static int ota_download_target_init(void)
+{
+    partition_info_t info;
+    uint8_t          active_slot = OTA_AB_SLOT_APP;
+
+    if (LN_TRUE == ota_ab_is_supported()) {
+        ota_is_ab_mode = LN_TRUE;
+
+        /* the active slot is the one this firmware is running from(the XIP cache
+           base is configured by 2nd boot before the jump, it is the ground truth). */
+        active_slot = ota_ab_running_slot();
+        ota_target_slot = (OTA_AB_SLOT_APP == active_slot) ? OTA_AB_SLOT_APP2 : OTA_AB_SLOT_APP;
+
+        if (LN_TRUE != ln_fetch_partition_info(
+                (OTA_AB_SLOT_APP == ota_target_slot) ? PARTITION_TYPE_APP : PARTITION_TYPE_APP2, &info)) {
+            LOG(LOG_LVL_ERROR, "[%s:%d] fetch target partition failed.\r\n", __func__, __LINE__);
+            return LN_FALSE;
+        }
+    } else {
+        ota_is_ab_mode = LN_FALSE;
+        ota_target_slot = OTA_AB_SLOT_APP;
+
+        /* legacy layout: download into the OTA temp partition only, never the
+           running APP partition. */
+        if (LN_TRUE != ln_fetch_partition_info(PARTITION_TYPE_OTA, &info)) {
+            LOG(LOG_LVL_ERROR, "[%s:%d] neither APP2(A/B) nor OTA(legacy) partition found.\r\n", __func__, __LINE__);
+            return LN_FALSE;
+        }
+    }
+
+    flash_ota_start_addr = info.start_addr;
+    flash_ota_part_size  = info.size;
+    LOG(LOG_LVL_INFO, "[%s] download to %s slot%d @0x%08x, size 0x%08x\r\n", __func__,
+            ota_is_ab_mode ? "A/B" : "legacy", ota_target_slot, flash_ota_start_addr, flash_ota_part_size);
+    return LN_TRUE;
+}
 
 /**
  * @brief Pre-check the image file to be downloaded.
  *
  * @attention None
  *
- * @param[in]  app_offset  The offset of the APP partition in Flash.
- * @param[in]  ota_hdr     pointer to ota partition info struct.
+ * @param[in]  app_offset  The flash offset of the RUNNING image(APP or APP2 slot).
+ * @param[in]  ota_hdr     pointer to the image header just downloaded(to be stored).
  *
  * @return  whether the check is successful.
  * @retval  #LN_TRUE     successful.
@@ -58,30 +110,31 @@ static ln_at_err_t ln_at_help_http_ota(const char *name);
 static int ota_download_precheck(uint32_t app_offset, image_hdr_t * ota_hdr)
 {
     image_hdr_t *app_hdr = NULL;
+
     if (NULL == (app_hdr = OS_Malloc(sizeof(image_hdr_t)))) {
         LOG(LOG_LVL_ERROR, "[%s:%d] malloc failed.\r\n", __func__, __LINE__);
         return LN_FALSE;
     }
 
     if ( OTA_ERR_NONE != image_header_fast_read(app_offset, app_hdr) ) {
-        LOG(LOG_LVL_ERROR, "failed to read app header.\r\n");
+        LOG(LOG_LVL_ERROR, "failed to read running image header.\r\n");
         goto ret_err;
     }
 
     if ((ota_hdr->image_type == IMAGE_TYPE_ORIGINAL) || \
         (ota_hdr->image_type == IMAGE_TYPE_ORIGINAL_XZ)) 
     {
-        // check version
-        if (((ota_hdr->ver.ver_major << 8) + ota_hdr->ver.ver_minor) == \
-            ((app_hdr->ver.ver_major << 8) + app_hdr->ver.ver_minor)) {
-            LOG(LOG_LVL_ERROR, "[%s:%d] same version, do not upgrade!\r\n",
-                    __func__, __LINE__);
-            goto ret_err;
-        }
+        // // check version: the new image must differ from the running one.
+        // if (((ota_hdr->ver.ver_major << 8) + ota_hdr->ver.ver_minor) == \
+        //     ((app_hdr->ver.ver_major << 8) + app_hdr->ver.ver_minor)) {
+        //     LOG(LOG_LVL_ERROR, "[%s:%d] same version, do not upgrade!\r\n", __func__, __LINE__);
+        //     goto ret_err;
+        // }
 
-        // check file size
-        if (((ota_hdr->img_size_orig + sizeof(image_hdr_t)) > APP_SPACE_SIZE) || \
-            ((ota_hdr->img_size_orig_xz + sizeof(image_hdr_t)) > OTA_SPACE_SIZE)) {
+        // check file size: must fit in the download target partition(resolved in
+        // ota_download_target_init: inactive slot in A/B mode, OTA partition in legacy mode).
+        if (((ota_hdr->img_size_orig + sizeof(image_hdr_t)) > flash_ota_part_size) || \
+            ((ota_hdr->img_size_orig_xz + sizeof(image_hdr_t)) > flash_ota_part_size)) {
             LOG(LOG_LVL_ERROR, "[%s:%d] size check failed.\r\n", __func__, __LINE__);
             goto ret_err;
         }
@@ -109,8 +162,11 @@ static int ota_persistent_start(void)
         memset(temp4K_buf, 0, SECTOR_SIZE_4KB);
     }
 
+    if (LN_TRUE != ota_download_target_init()) {
+        return LN_FALSE;
+    }
+
     temp4k_offset = 0;
-    flash_ota_start_addr = OTA_SPACE_OFFSET;
     flash_ota_offset = 0;
     is_persistent_started = LN_TRUE;
     return LN_TRUE;
@@ -148,7 +204,16 @@ static int ota_persistent_write(const char *buf, const int32_t buf_len)
         LOG(LOG_LVL_INFO, "write at flash: 0x%08x\r\n", flash_ota_start_addr + flash_ota_offset);
         
         if(flash_ota_offset == 0) {
-            if (LN_TRUE != ota_download_precheck(APP_SPACE_OFFSET, (image_hdr_t *) temp4K_buf)) {
+            /* in A/B mode, compare with the RUNNING image, not the fixed APP partition */
+            uint32_t running_offset = APP_SPACE_OFFSET;
+            if (ota_is_ab_mode) {
+                partition_info_t info;
+                uint8_t running_slot = ota_ab_running_slot();
+                if ((LN_TRUE == ln_fetch_partition_info((OTA_AB_SLOT_APP == running_slot) ? PARTITION_TYPE_APP : PARTITION_TYPE_APP2, &info))) {
+                    running_offset = info.start_addr;
+                }
+            }
+            if (LN_TRUE != ota_download_precheck(running_offset, (image_hdr_t *) temp4K_buf)) {
                 LOG(LOG_LVL_INFO, "ota download precheck failed!\r\n");
                 is_precheck_ok = LN_FALSE;
                 return LN_FALSE;
@@ -218,7 +283,7 @@ static int ota_verify_download(void)
 {
     image_hdr_t ota_header;
 
-    if ( OTA_ERR_NONE != image_header_fast_read(OTA_SPACE_OFFSET, &ota_header) ) {
+    if ( OTA_ERR_NONE != image_header_fast_read(flash_ota_start_addr, &ota_header) ) {
         LOG(LOG_LVL_ERROR, "failed to read ota header.\r\n");
         return LN_FALSE;
     }
@@ -228,7 +293,7 @@ static int ota_verify_download(void)
         return LN_FALSE;
     }
 
-    if ( OTA_ERR_NONE != image_body_verify(OTA_SPACE_OFFSET, &ota_header)) {
+    if ( OTA_ERR_NONE != image_body_verify(flash_ota_start_addr, &ota_header)) {
         LOG(LOG_LVL_ERROR, "failed to verify ota body.\r\n");
         return LN_FALSE;
     }
@@ -239,8 +304,21 @@ static int ota_verify_download(void)
 
 static int update_ota_state(void)
 {
-    upg_state_t state = UPG_STATE_DOWNLOAD_OK;
-    ln_nvds_set_ota_upg_state(state);
+    if (ota_is_ab_mode) {
+        /* A/B mode: image has been verified in the inactive slot, ask 2nd boot to
+           try it. reboot is done by the caller. */
+        if (OTA_ERR_NONE != ota_ab_request_try(ota_target_slot)) {
+            LOG(LOG_LVL_ERROR, "ota_ab_request_try failed!\r\n");
+            return LN_FALSE;
+        }
+        return LN_TRUE;
+    }
+
+    /* legacy mode */
+    if (NVDS_ERR_OK != ln_nvds_set_ota_upg_state(UPG_STATE_DOWNLOAD_OK)) {
+        LOG(LOG_LVL_ERROR, "[%s:%d] set upg state failed.\r\n", __func__, __LINE__);
+        return LN_FALSE;
+    }
     return LN_TRUE;
 }
 
@@ -250,9 +328,6 @@ static void http_ota_entry(void *params)
     HTTP_INFO *http_info = NULL;
     char *url_str = NULL;
     int recv_total = 0;
-    ota_port_ctx_t * ota_port = NULL;
-    
-    ota_port = ota_get_port_ctx();
 
     while(!netdev_got_ip()){
         OS_MsDelay(500);
@@ -315,14 +390,114 @@ flag_exit:
     LOG_IMSG("http client job done, exit...\r\n");
     if (LN_TRUE == is_precheck_ok)
     {
+        /* Reboot unconditionally once the download phase is over, whatever the
+           verify/commit result is: the OTA flow may have deinit'd other modules
+           to free resources for the download, the system is no longer fully
+           functional and must be restored by a reboot.
+           On commit failure no NVDS state was written(or only NV14, which is
+           ignored while NV1 still holds the old state), so 2nd boot simply
+           starts the current active firmware again. */
         if ( (LN_TRUE == is_ready_to_verify) && (LN_TRUE == ota_verify_download()) ) {
-            update_ota_state();
-            ln_chip_reboot();
+            if (LN_TRUE == update_ota_state()) {
+                LOG_IMSG("ota request committed, rebooting...\r\n");
+            } else {
+                LOG_EMSG("ota state commit failed, reboot to restore the system.\r\n");
+            }
+        } else {
+            LOG_EMSG("ota image invalid/incomplete, reboot to restore the system.\r\n");
         }
+        OS_MsDelay(100); // wait for log flush
+        ln_chip_reboot();
     }
 
     httpc_ota_started = 0;
     OS_ThreadDelete(NULL);
+}
+
+static const char *ota_ab_state_str(uint32_t state)
+{
+    switch (state) {
+        case UPG_STATE_AB_NORMAL:       return "AB_NORMAL(running confirmed image)";
+        case UPG_STATE_AB_TRYING:       return "AB_TRYING(unconfirmed image running)";
+        case UPG_STATE_AB_ROLLBACK_REQ: return "AB_ROLLBACK_REQ(rollback requested)";
+        case UPG_STATE_AB_REQ_TRY:      return "AB_REQ_TRY(try new image requested)";
+        case UPG_STATE_DOWNLOAD_ING:    return "LEGACY_DOWNLOAD_ING";
+        case UPG_STATE_DOWNLOAD_OK:     return "LEGACY_DOWNLOAD_OK";
+        case UPG_STATE_RESTORE_ING:     return "LEGACY_RESTORE_ING";
+        case UPG_STATE_RESTORE_OK:      return "LEGACY_RESTORE_OK";
+        case UPG_STATE_RESTORE_FILED:   return "LEGACY_RESTORE_FILED";
+        case UPG_STATE_REPORT_OK:       return "LEGACY_REPORT_OK";
+        default:                        return "UNKNOWN/first-boot";
+    }
+}
+
+static ln_at_err_t ln_at_get_ota_ab_status(const char *name)
+{
+    ota_ab_status_t st;
+
+    if (LN_TRUE != ota_ab_is_supported()) {
+        ln_at_printf("%s: legacy layout, A/B not supported.\r\n", name);
+        ln_at_printf(LN_AT_RET_OK_STR);
+        return LN_AT_ERR_NONE;
+    }
+
+    if (OTA_ERR_NONE != ota_ab_get_status(&st)) {
+        ln_at_printf(LN_AT_RET_ERR_STR);
+        return LN_AT_ERR_COMMON;
+    }
+
+    ln_at_printf("%s: state=0x%08x(%s)\r\n", name, st.state, ota_ab_state_str(st.state));
+    ln_at_printf("%s: running=slot%d active=slot%d try=slot%d(cnt=%d)\r\n", name,
+                 st.running_slot, st.active_slot, st.try_slot, st.try_cnt);
+    ln_at_printf("%s: slot0=APP@0x%08x slot1=APP2@0x%08x\r\n", name,
+                 APP_SPACE_OFFSET, APP2_SPACE_OFFSET);
+    ln_at_printf(LN_AT_RET_OK_STR);
+    return LN_AT_ERR_NONE;
+}
+
+static ln_at_err_t ln_at_exec_ota_ab_confirm(const char *name)
+{
+    int err = ota_ab_confirm();
+
+    if (OTA_ERR_NONE != err) {
+        ln_at_printf("%s: confirm failed, err=%d(not in TRYING state?).\r\n", name, err);
+        ln_at_printf(LN_AT_RET_ERR_STR);
+        return LN_AT_ERR_COMMON;
+    }
+
+    ln_at_printf("%s: image confirmed.\r\n", name);
+    ln_at_printf(LN_AT_RET_OK_STR);
+    return LN_AT_ERR_NONE;
+}
+
+static ln_at_err_t ln_at_help_ota_ab_confirm(const char *name)
+{
+    ln_at_printf("%s\r\n", name);
+    ln_at_printf(LN_AT_RET_OK_STR);
+    return LN_AT_ERR_NONE;
+}
+
+static ln_at_err_t ln_at_exec_ota_ab_rollback(const char *name)
+{
+    int err = ota_ab_rollback();
+
+    if (OTA_ERR_NONE != err) {
+        ln_at_printf("%s: rollback failed, err=%d(other slot image invalid?).\r\n", name, err);
+        ln_at_printf(LN_AT_RET_ERR_STR);
+        return LN_AT_ERR_COMMON;
+    }
+
+    ln_at_printf("%s: rollback requested, rebooting...\r\n", name);
+    OS_MsDelay(100); // wait for log flush
+    ln_chip_reboot();
+    return LN_AT_ERR_NONE;
+}
+
+static ln_at_err_t ln_at_help_ota_ab_rollback(const char *name)
+{
+    ln_at_printf("%s\r\n", name);
+    ln_at_printf(LN_AT_RET_OK_STR);
+    return LN_AT_ERR_NONE;
 }
 
 static ln_at_err_t ln_at_help_http_ota(const char *name)
@@ -391,3 +566,6 @@ __exit:
 }
 
 LN_AT_CMD_REG(START_HTTPC_OTA, NULL, ln_at_set_http_ota, ln_at_help_http_ota, NULL);
+LN_AT_CMD_REG(OTA_STATUS, ln_at_get_ota_ab_status, NULL, NULL, NULL);
+LN_AT_CMD_REG(OTA_CONFIRM, NULL, NULL, ln_at_help_ota_ab_confirm, ln_at_exec_ota_ab_confirm);
+LN_AT_CMD_REG(OTA_ROLLBACK, NULL, NULL, ln_at_help_ota_ab_rollback, ln_at_exec_ota_ab_rollback);

@@ -29,11 +29,12 @@ PART_TYPE_APP          = 0
 PART_TYPE_OTA          = 1
 PART_TYPE_KV           = 2
 PART_TYPE_NVDS         = 3
-PART_TYPE_SIMU_EEPROM   = 4
+PART_TYPE_SIMU_EEPROM  = 4
 PART_TYPE_USER         = 5
-PART_TYPE_INVALID      = 6
+PART_TYPE_APP2         = 6
 PART_TYPE_BOOT         = 7
 PART_TYPE_PART_TAB     = 8
+PART_TYPE_INVALID      = 9
 
 __PART_TYPE_DICT = {
     PART_TYPE_APP          : "APP",
@@ -42,6 +43,7 @@ __PART_TYPE_DICT = {
     PART_TYPE_NVDS         : "NVDS",
     PART_TYPE_SIMU_EEPROM  : "SIMU_EEPROM",
     PART_TYPE_USER         : "USER",
+    PART_TYPE_APP2         : "APP2",
     PART_TYPE_INVALID      : "INVALID",
     PART_TYPE_BOOT         : "BOOT",
     PART_TYPE_PART_TAB     : "PART_TAB"

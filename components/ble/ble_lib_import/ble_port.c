@@ -45,12 +45,7 @@ void blib_free(void *ptr)
 #include "hal/hal_flash.h"
 void blib_flash_read(uint32_t addr, uint32_t len, uint8_t* buf)
 {
-//    hal_flash_read(addr, buf, len);
-
-    addr += CACHE_FLASH_BASE;
-    for(uint32_t i = 0; i < len; i++) {
-        *buf++ = *((uint8_t *)(addr++));
-    }
+    hal_flash_read(addr, len, buf);
 }
 
 void blib_flash_write(uint32_t addr, uint32_t len, uint8_t* buf)

@@ -13,6 +13,7 @@ typedef enum {
 	PARTITION_TYPE_NVDS        = 3u,     /*< nvds(NVRAM) */
 	PARTITION_TYPE_SIMU_EEPROM = 4u,     /*< simulation eeprom*/
     PARTITION_TYPE_USER        = 5u,     /*< user defined */
+    PARTITION_TYPE_APP2        = 6u,     /*< application slot2, for A/B backup OTA */
     PARTITION_TYPE_PLACE = 0x12345678,   /*< make different IDEs compatible */
 } partition_type_t;
 

@@ -311,7 +311,7 @@ uint8_t hal_flash_read(uint32_t offset, uint32_t length, uint8_t *buffer)
     }
 
 #if (FLASH_XIP == 1)
-    flash_cache_init(0);
+    flash_cache_init(cache_flash_base_addr_getf());
     GLOBAL_INT_RESTORE();
 #endif
     return 0;
@@ -352,7 +352,7 @@ void hal_flash_chip_erase(void)
     hal_flash_operation_wait();
 
 #if (FLASH_XIP == 1)
-    flash_cache_init(0);
+    flash_cache_init(cache_flash_base_addr_getf());
     #if (defined(OS_TICK_COMPENSATE))
     ln_os_tick_comp_val_inc(last);
     #endif
@@ -397,7 +397,7 @@ static uint8_t hal_flash_erase_block(uint32_t offset, flash_erase_type_t type)
     hal_flash_operation_wait();
 
 #if (FLASH_XIP == 1)
-    flash_cache_init(0);
+    flash_cache_init(cache_flash_base_addr_getf());
     #if (defined(OS_TICK_COMPENSATE))
     ln_os_tick_comp_val_inc(last);
     #endif
@@ -489,7 +489,7 @@ static void hal_flash_page_program_general(flash_area_t type, uint32_t offset, u
     hal_flash_operation_wait();
 
 #if (FLASH_XIP == 1)
-    flash_cache_init(0);
+    flash_cache_init(cache_flash_base_addr_getf());
     #if (defined(OS_TICK_COMPENSATE))
     ln_os_tick_comp_val_inc(last);
     #endif
@@ -562,7 +562,7 @@ uint32_t hal_flash_read_id(void)
     hal_qspi_standard_read_byte(read_back, sizeof(read_back), &cmd, sizeof(cmd));
 
 #if (FLASH_XIP == 1)
-    flash_cache_init(0);
+    flash_cache_init(cache_flash_base_addr_getf());
     GLOBAL_INT_RESTORE();
 #endif
 
@@ -592,7 +592,7 @@ uint8_t hal_flash_read_mid(void)
     hal_qspi_standard_read_byte(buf, 3, &cmd, sizeof(cmd));
 
 #if (FLASH_XIP == 1)
-    flash_cache_init(0);
+    flash_cache_init(cache_flash_base_addr_getf());
     GLOBAL_INT_RESTORE();
 #endif
     return buf[0];
@@ -624,7 +624,7 @@ uint16_t hal_flash_read_device_id(void)
     hal_qspi_standard_read_byte(read_back, sizeof(read_back), cmd_buf, sizeof(cmd_buf));
 
 #if (FLASH_XIP == 1)
-    flash_cache_init(0);
+    flash_cache_init(cache_flash_base_addr_getf());
     GLOBAL_INT_RESTORE();
 #endif
 
@@ -652,7 +652,7 @@ uint8_t hal_flash_read_sr1(void)
     hal_qspi_standard_read_byte(&status, sizeof(status), &cmd, sizeof(cmd));
 
 #if (FLASH_XIP == 1)
-    flash_cache_init(0);
+    flash_cache_init(cache_flash_base_addr_getf());
     GLOBAL_INT_RESTORE();
 #endif
 
@@ -679,7 +679,7 @@ uint8_t hal_flash_read_sr2(void)
     hal_qspi_standard_read_byte( &status, sizeof(status), &cmd, sizeof(cmd));
 
 #if (FLASH_XIP == 1)
-    flash_cache_init(0);
+    flash_cache_init(cache_flash_base_addr_getf());
     GLOBAL_INT_RESTORE();
 #endif
 
@@ -724,7 +724,7 @@ void hal_flash_read_unique_id(uint8_t *unique_id)
     hal_qspi_standard_read_byte(read_back, sizeof(read_back), cmd_buf, sizeof(cmd_buf));
 
 #if (FLASH_XIP == 1)
-    flash_cache_init(0);
+    flash_cache_init(cache_flash_base_addr_getf());
     GLOBAL_INT_RESTORE();
 #endif
 
@@ -746,7 +746,7 @@ void hal_flash_program_erase_suspend(void)
     hal_qspi_standard_write(&cmd, sizeof(cmd));
 
 #if (FLASH_XIP == 1)
-    flash_cache_init(0);
+    flash_cache_init(cache_flash_base_addr_getf());
     GLOBAL_INT_RESTORE();
 #endif
 }
@@ -765,7 +765,7 @@ void hal_flash_program_erase_resume(void)
     hal_qspi_standard_write(&cmd, sizeof(cmd));
 
 #if (FLASH_XIP == 1)
-    flash_cache_init(0);
+    flash_cache_init(cache_flash_base_addr_getf());
     GLOBAL_INT_RESTORE();
 #endif
 }
@@ -845,7 +845,7 @@ void hal_flash_lock_otp(uint8_t otp_area_num)
     hal_qspi_standard_write(write_sr_cmd, sizeof(write_sr_cmd));
     hal_flash_operation_wait();
 #if (FLASH_XIP == 1)
-    flash_cache_init(0);
+    flash_cache_init(cache_flash_base_addr_getf());
     GLOBAL_INT_RESTORE();
 #endif
 }
@@ -853,7 +853,11 @@ void hal_flash_lock_otp(uint8_t otp_area_num)
 /**
  * @brief Get Flash OTP State
  * @return if only one OTP ( 1:locked  0:unlock)
- *         TH25Q16UC has 3 OTP areas ( LB1<<1 | LB2<<2 | LB3<<3) will be returned
+ *         TH25Q16UC has 3 OTP areas ( LB1<<0 | LB2<<1 | LB3<<2) will be returned,
+ *         i.e. bit0 is the lock state of OTP area 0 on every supported flash.
+ * @note 2026-10-21: fixed a vendor bug that force-assigned LB1/LB2/LB3 = 1
+ *       before reading them, so 3-LB flashes always reported 0x07 (locked).
+ *       Proven on-target: erase succeeded while the (buggy) state said locked.
  */
 uint8_t hal_flash_get_otp_state(void)
 {
@@ -866,16 +870,13 @@ uint8_t hal_flash_get_otp_state(void)
 #endif
     hal_qspi_standard_read_byte( &status2.reg2_data, sizeof(uint8_t), &read_sr2_cmd, sizeof(read_sr2_cmd));
 #if (FLASH_XIP == 1)
-    flash_cache_init(0);
+    flash_cache_init(cache_flash_base_addr_getf());
     GLOBAL_INT_RESTORE();
 #endif
 
     uint32_t id = hal_flash_read_id();
     uint8_t lock_bit = 0;
     if (id == TH25Q16UC_ID || id == ZB25VQ16E_ID || id == TH25Q32HA_ID) {
-        status2.bits_3LB.LB1 = 1;
-        status2.bits_3LB.LB2 = 1;
-        status2.bits_3LB.LB3 = 1;
         lock_bit = ((status2.bits_3LB.LB1 << 0) | (status2.bits_3LB.LB2 << 1) | (status2.bits_3LB.LB3 << 2));
     } else {
         lock_bit = status2.bits.LB;
@@ -918,7 +919,7 @@ void hal_flash_security_area_erase(uint32_t offset)
     hal_qspi_standard_write(erase_cmd_addr, sizeof(erase_cmd_addr));
     hal_flash_operation_wait();
 #if (FLASH_XIP == 1)
-    flash_cache_init(0);
+    flash_cache_init(cache_flash_base_addr_getf());
     GLOBAL_INT_RESTORE();
 #endif
 }
@@ -994,7 +995,7 @@ void hal_flash_security_area_read(uint32_t offset, uint32_t len, uint8_t * buf)
         hal_qspi_standard_read_byte(buf, remainder, read_cmd, sizeof(read_cmd));
     }
 #if (FLASH_XIP == 1)
-    flash_cache_init(0);
+    flash_cache_init(cache_flash_base_addr_getf());
     GLOBAL_INT_RESTORE();
 #endif
 }

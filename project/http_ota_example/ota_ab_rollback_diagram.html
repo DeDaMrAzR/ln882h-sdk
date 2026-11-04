@@ -1,0 +1,333 @@
+<title>OTA 自动回滚机制</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: single-column doc, max 980px; diagrams in their own overflow-x containers */
+:root {
+  --bg: #f4f6f5; --surface: #ffffff; --ink: #202725; --muted: #5b6864; --line: #d7dedb;
+  --accent: #0e6f63; --good: #237a4b; --bad: #b23a2e; --warn: #9a6b10;
+  --good-bg: #e5f1e9; --bad-bg: #f6e5e2; --warn-bg: #f3ecdb; --accent-bg: #e2efec;
+  --code-bg: #e9efec;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #141a18; --surface: #1c2422; --ink: #e8edea; --muted: #9aa8a2; --line: #31403b;
+    --accent: #43c7ad; --good: #5cbf85; --bad: #e07a6a; --warn: #d3a13e;
+    --good-bg: #1d3226; --bad-bg: #3a2420; --warn-bg: #362d18; --accent-bg: #1a2f2a;
+    --code-bg: #22302b;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #141a18; --surface: #1c2422; --ink: #e8edea; --muted: #9aa8a2; --line: #31403b;
+  --accent: #43c7ad; --good: #5cbf85; --bad: #e07a6a; --warn: #d3a13e;
+  --good-bg: #1d3226; --bad-bg: #3a2420; --warn-bg: #362d18; --accent-bg: #1a2f2a;
+  --code-bg: #22302b;
+  color-scheme: dark;
+}
+body {
+  background: var(--bg); color: var(--ink);
+  font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  font-size: 15px; line-height: 1.75;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 56px;
+}
+.wrap { max-width: 980px; margin: 0 auto; }
+.mono { font-family: "JetBrains Mono", Consolas, monospace; }
+.eyebrow { font-size: 12px; letter-spacing: .18em; color: var(--accent); font-weight: 600; text-transform: uppercase; }
+h1 { font-size: 30px; line-height: 1.3; margin: 6px 0 4px; text-wrap: balance; }
+.thesis { font-size: 16.5px; color: var(--muted); margin: 0 0 10px; max-width: 46em; }
+h2 { font-size: 19px; margin: 40px 0 4px; }
+h2 .sec { color: var(--accent); font-family: "JetBrains Mono", monospace; font-size: 14px; margin-right: 8px; }
+.sub { color: var(--muted); font-size: 13.5px; margin: 0 0 14px; }
+p { margin: 8px 0; max-width: 46em; }
+
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin: 14px 0; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; min-width: 0; }
+.card h3 { font-size: 14.5px; margin: 0 0 6px; }
+.card p { font-size: 13.5px; margin: 0; color: var(--muted); line-height: 1.65; }
+.card .tag { display: inline-block; font-size: 11.5px; font-weight: 600; border-radius: 5px; padding: 1px 7px; margin-bottom: 8px; }
+.tag.slot  { background: var(--accent-bg); color: var(--accent); }
+.tag.nv    { background: var(--warn-bg); color: var(--warn); }
+.kv { font-family: "JetBrains Mono", monospace; font-size: 12.5px; color: var(--ink); background: var(--code-bg); border-radius: 5px; padding: 2px 6px; white-space: nowrap; }
+
+.dgwrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 6px; margin: 12px 0; }
+.dgwrap svg { display: block; margin: 0 auto; }
+svg text { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; }
+svg .m { font-family: "JetBrains Mono", Consolas, monospace; }
+g.tl:hover rect.cb { stroke: var(--accent); stroke-width: 1.6; }
+
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; margin: 10px 0; }
+th, td { border: 1px solid var(--line); padding: 7px 10px; text-align: left; vertical-align: top; }
+th { background: var(--code-bg); font-weight: 600; white-space: nowrap; }
+td { color: var(--ink); }
+td.mut { color: var(--muted); }
+.out-good { color: var(--good); font-weight: 600; }
+
+ul.edge { margin: 8px 0; padding-left: 1.3em; max-width: 46em; }
+ul.edge li { margin: 7px 0; }
+code.ref { font-family: "JetBrains Mono", monospace; font-size: 12.5px; background: var(--code-bg); border-radius: 4px; padding: 1px 6px; }
+.note { border-left: 3px solid var(--accent); background: var(--accent-bg); border-radius: 0 8px 8px 0; padding: 10px 14px; margin: 14px 0; font-size: 13.5px; max-width: 46em; }
+</style>
+<div class="wrap">
+
+<div class="eyebrow">LN882H · A/B 双分区 OTA</div>
+<h1>试运行失败自动回滚机制</h1>
+<p class="thesis">新固件有 <strong>3 次开机机会</strong>向系统证明自己可用——跑不到应用层自检/确认，2nd boot 就在第 4 次开机自动换回旧固件。整个过程中旧固件所在的槽<strong>从未被擦除</strong>，永远可启动。</p>
+
+<h2><span class="sec">00</span>谁记住什么</h2>
+<div class="cards">
+  <div class="card"><span class="tag slot">Flash 槽 A / 槽 B</span>
+    <h3>两个完整的固件槽</h3>
+    <p>APP@0x7000 与 APP2@0x100000 各 996KB，同一链接地址 0x10007100。下载只写入<strong>非运行槽</strong>，运行槽不碰。</p>
+  </div>
+  <div class="card"><span class="tag nv">NV1 · OTA_UPG_STATE</span>
+    <h3>状态字（决策入口）</h3>
+    <p><span class="kv">AB_REQ_TRY(0x13)</span> 请求试运行 · <span class="kv">AB_TRYING(0x11)</span> 试运行中 · <span class="kv">AB_ROLLBACK_REQ(0x12)</span> 请求回滚 · <span class="kv">AB_NORMAL(0x10)</span> 正常。</p>
+  </div>
+  <div class="card"><span class="tag nv">NV14 · OTA_AB_INFO</span>
+    <h3>控制块（4 字节，单次原子写）</h3>
+    <p><span class="kv">{active_slot, try_slot, try_cnt, rsv}</span>。NVDS 乒乓双区保证任一时刻掉电，读到的都是完整的一份旧值或一份完整新值。</p>
+  </div>
+</div>
+<p class="sub">「3 次」就数在 NV14 的 <span class="mono">try_cnt</span> 里：2nd boot 每次跳转试运行固件前把它 +1，应用层确认（<span class="mono">ota_ab_confirm()</span>）后状态离开 TRYING，计数自然失效。</p>
+
+<h2><span class="sec">01</span>全过程时间线（新固件一直起不来的最坏情况）</h2>
+<p class="sub">例：槽 A 运行 v0.1（已确认），OTA 下载 v0.2 到槽 B。横向每一列是一次开机，卡片底部是该次开机的结局。</p>
+<div class="dgwrap">
+<svg viewBox="0 0 1010 322" width="1010" height="322" role="img" aria-label="A/B OTA 三次失败自动回滚时间线">
+  <defs>
+    <marker id="ar" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L8,4 L0,8 z" fill="var(--muted)"/>
+    </marker>
+  </defs>
+
+  <!-- Card 1 -->
+  <g class="tl">
+    <rect class="cb" x="8" y="26" width="186" height="252" rx="10" fill="var(--surface)" stroke="var(--line)"/>
+    <rect x="8" y="26" width="186" height="30" rx="10" fill="var(--accent-bg)"/>
+    <rect x="8" y="46" width="186" height="10" fill="var(--accent-bg)"/>
+    <text x="101" y="46" text-anchor="middle" font-size="13" font-weight="600" fill="var(--accent)">① 下载完成（应用层）</text>
+    <text x="20" y="78"  font-size="12.5" fill="var(--ink)">v0.2 下载到槽 B（非运行槽）</text>
+    <text x="20" y="100" font-size="12.5" fill="var(--ink)">镜像头 + 全镜像 CRC ✓</text>
+    <text x="20" y="126" font-size="12" class="m" fill="var(--warn)">NV14 ← {A, B, cnt:0}</text>
+    <text x="20" y="146" font-size="12" class="m" fill="var(--warn)">NV1 ← REQ_TRY</text>
+    <text x="20" y="168" font-size="12.5" fill="var(--muted)">ln_chip_reboot()</text>
+    <text x="20" y="196" font-size="11.5" fill="var(--muted)">旧固件仍在槽 A，只读。</text>
+    <text x="20" y="212" font-size="11.5" fill="var(--muted)">先写 NV14 再写 NV1。</text>
+    <rect x="20" y="240" width="162" height="26" rx="6" fill="var(--warn-bg)"/>
+    <text x="101" y="257" text-anchor="middle" font-size="12" font-weight="600" fill="var(--warn)">等待重启，交棒给 boot</text>
+  </g>
+  <line x1="196" y1="150" x2="212" y2="150" stroke="var(--muted)" stroke-width="1.4" marker-end="url(#ar)"/>
+
+  <!-- Card 2 -->
+  <g class="tl">
+    <rect class="cb" x="214" y="26" width="186" height="252" rx="10" fill="var(--surface)" stroke="var(--line)"/>
+    <rect x="214" y="26" width="186" height="30" rx="10" fill="var(--accent-bg)"/>
+    <rect x="214" y="46" width="186" height="10" fill="var(--accent-bg)"/>
+    <text x="307" y="46" text-anchor="middle" font-size="13" font-weight="600" fill="var(--accent)">② 开机 #1（boot）</text>
+    <text x="226" y="78"  font-size="12" class="m" fill="var(--ink)">NV1=REQ_TRY, cnt=0</text>
+    <text x="226" y="100" font-size="12.5" fill="var(--ink)">全量 CRC 校验槽 B ✓</text>
+    <text x="226" y="126" font-size="12" class="m" fill="var(--warn)">NV14 ← {B, B, cnt:1}</text>
+    <text x="226" y="146" font-size="12" class="m" fill="var(--warn)">NV1 ← TRYING</text>
+    <text x="226" y="168" font-size="12.5" fill="var(--ink)">cache 移 0xF9000，跳转 B</text>
+    <text x="226" y="196" font-size="11.5" fill="var(--muted)">新固件在到达应用层自检</text>
+    <text x="226" y="212" font-size="11.5" fill="var(--muted)">之前就崩溃 / 死机。</text>
+    <rect x="226" y="240" width="162" height="26" rx="6" fill="var(--bad-bg)"/>
+    <text x="307" y="257" text-anchor="middle" font-size="12" font-weight="600" fill="var(--bad)">✗ 崩溃 → 复位重启</text>
+  </g>
+  <line x1="402" y1="150" x2="418" y2="150" stroke="var(--muted)" stroke-width="1.4" marker-end="url(#ar)"/>
+
+  <!-- Card 3 -->
+  <g class="tl">
+    <rect class="cb" x="420" y="26" width="186" height="252" rx="10" fill="var(--surface)" stroke="var(--line)"/>
+    <rect x="420" y="26" width="186" height="30" rx="10" fill="var(--accent-bg)"/>
+    <rect x="420" y="46" width="186" height="10" fill="var(--accent-bg)"/>
+    <text x="513" y="46" text-anchor="middle" font-size="13" font-weight="600" fill="var(--accent)">③ 开机 #2（boot）</text>
+    <text x="432" y="78"  font-size="12" class="m" fill="var(--ink)">NV1=TRYING, cnt=1 &lt; 3</text>
+    <text x="432" y="100" font-size="12.5" fill="var(--ink)">只校验镜像头 ✓（跳过全量）</text>
+    <text x="432" y="126" font-size="12" class="m" fill="var(--warn)">NV14 ← {B, B, cnt:2}</text>
+    <text x="432" y="146" font-size="12" class="m" fill="var(--warn)">NV1 = TRYING（不变）</text>
+    <text x="432" y="168" font-size="12.5" fill="var(--ink)">再次跳转槽 B</text>
+    <text x="432" y="196" font-size="11.5" fill="var(--muted)">flash 内容不会自己变化，</text>
+    <text x="432" y="212" font-size="11.5" fill="var(--muted)">重试只查头，加快恢复。</text>
+    <rect x="432" y="240" width="162" height="26" rx="6" fill="var(--bad-bg)"/>
+    <text x="513" y="257" text-anchor="middle" font-size="12" font-weight="600" fill="var(--bad)">✗ 仍然崩溃</text>
+  </g>
+  <line x1="608" y1="150" x2="624" y2="150" stroke="var(--muted)" stroke-width="1.4" marker-end="url(#ar)"/>
+
+  <!-- Card 4 -->
+  <g class="tl">
+    <rect class="cb" x="626" y="26" width="186" height="252" rx="10" fill="var(--surface)" stroke="var(--line)"/>
+    <rect x="626" y="26" width="186" height="30" rx="10" fill="var(--accent-bg)"/>
+    <rect x="626" y="46" width="186" height="10" fill="var(--accent-bg)"/>
+    <text x="719" y="46" text-anchor="middle" font-size="13" font-weight="600" fill="var(--accent)">④ 开机 #3（boot）</text>
+    <text x="638" y="78"  font-size="12" class="m" fill="var(--ink)">NV1=TRYING, cnt=2 &lt; 3</text>
+    <text x="638" y="100" font-size="12.5" fill="var(--ink)">镜像头校验 ✓</text>
+    <text x="638" y="126" font-size="12" class="m" fill="var(--warn)">NV14 ← {B, B, cnt:3}</text>
+    <text x="638" y="146" font-size="12" class="m" fill="var(--warn)">NV1 = TRYING（不变）</text>
+    <text x="638" y="168" font-size="12.5" fill="var(--ink)">第三次、也是最后一次跳转 B</text>
+    <text x="638" y="196" font-size="11.5" fill="var(--muted)">新固件依旧没能在应用层</text>
+    <text x="638" y="212" font-size="11.5" fill="var(--muted)">调用 ota_ab_confirm()。</text>
+    <rect x="638" y="240" width="162" height="26" rx="6" fill="var(--bad-bg)"/>
+    <text x="719" y="257" text-anchor="middle" font-size="12" font-weight="600" fill="var(--bad)">✗ 仍然崩溃</text>
+  </g>
+  <line x1="814" y1="150" x2="830" y2="150" stroke="var(--muted)" stroke-width="1.4" marker-end="url(#ar)"/>
+
+  <!-- Card 5 -->
+  <g class="tl">
+    <rect class="cb" x="832" y="26" width="172" height="252" rx="10" fill="var(--surface)" stroke="var(--good)"/>
+    <rect x="832" y="26" width="172" height="30" rx="10" fill="var(--good-bg)"/>
+    <rect x="832" y="46" width="172" height="10" fill="var(--good-bg)"/>
+    <text x="918" y="46" text-anchor="middle" font-size="13" font-weight="600" fill="var(--good)">⑤ 开机 #4 → 自动回滚</text>
+    <text x="844" y="78"  font-size="12" class="m" fill="var(--ink)">cnt=3 ≥ 3，判定：</text>
+    <text x="844" y="96"  font-size="12.5" fill="var(--ink)">新固件无法自我确认</text>
+    <text x="844" y="120" font-size="12.5" fill="var(--ink)">全量 CRC 校验槽 A ✓</text>
+    <text x="844" y="144" font-size="12" class="m" fill="var(--good)">NV14 ← {A, —, cnt:0}</text>
+    <text x="844" y="164" font-size="12" class="m" fill="var(--good)">NV1 ← NORMAL</text>
+    <text x="844" y="186" font-size="12.5" fill="var(--ink)">cache 归 0，跳转槽 A</text>
+    <rect x="844" y="240" width="148" height="26" rx="6" fill="var(--good-bg)"/>
+    <text x="918" y="257" text-anchor="middle" font-size="12" font-weight="600" fill="var(--good)">✔ v0.1 恢复运行，设备救回</text>
+  </g>
+
+  <line x1="20" y1="300" x2="992" y2="300" stroke="var(--line)" stroke-width="1.2"/>
+  <text x="20" y="316" font-size="11.5" fill="var(--muted)">仅第①步在应用层；②–⑤ 全部发生在 2nd boot，与新固件内容无关</text>
+  <text x="992" y="316" text-anchor="end" font-size="11.5" fill="var(--muted)">OTA_AB_MAX_BOOT_RETRY = 3</text>
+</svg>
+</div>
+
+<h2><span class="sec">02</span>2nd boot 每次开机的决策路径</h2>
+<p class="sub">对应 <code class="ref">ota_ab_boot_agent()</code>（REQ_TRY 与 TRYING 走同一分支）：判断沿主轴向下，处理动作在右侧。</p>
+<div class="dgwrap">
+<svg viewBox="0 0 860 512" width="860" height="512" role="img" aria-label="boot 决策流程图">
+  <defs>
+    <marker id="ar2" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L8,4 L0,8 z" fill="var(--muted)"/>
+    </marker>
+  </defs>
+
+  <!-- spine -->
+  <rect x="60" y="12" width="240" height="52" rx="8" fill="var(--code-bg)" stroke="var(--line)"/>
+  <text x="180" y="33" text-anchor="middle" font-size="12.5" fill="var(--ink)">开机：读 NV1 状态 + NV14</text>
+  <text x="180" y="52" text-anchor="middle" font-size="12" class="m" fill="var(--ink)">{active, try, cnt}（0xFF 归一化）</text>
+
+  <line x1="180" y1="64" x2="180" y2="82" stroke="var(--muted)" stroke-width="1.4" marker-end="url(#ar2)"/>
+
+  <rect x="60" y="86" width="240" height="34" rx="8" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.4"/>
+  <text x="180" y="107" text-anchor="middle" font-size="12.5" fill="var(--ink)">try 槽 == NONE？</text>
+
+  <line x1="300" y1="103" x2="356" y2="103" stroke="var(--muted)" stroke-width="1.4" marker-end="url(#ar2)"/>
+  <rect x="308" y="94" width="26" height="18" rx="4" fill="var(--code-bg)"/>
+  <text x="321" y="107" text-anchor="middle" font-size="11" fill="var(--muted)">是</text>
+  <rect x="358" y="80" width="300" height="46" rx="8" fill="var(--surface)" stroke="var(--line)"/>
+  <text x="508" y="99" text-anchor="middle" font-size="12" fill="var(--ink)">归一化 → NV1=NORMAL</text>
+  <text x="508" y="117" text-anchor="middle" font-size="12" fill="var(--muted)">正常启动 active 槽（首次开机 / 状态残留自愈）</text>
+
+  <line x1="180" y1="120" x2="180" y2="140" stroke="var(--muted)" stroke-width="1.4" marker-end="url(#ar2)"/>
+  <rect x="188" y="122" width="26" height="18" rx="4" fill="var(--code-bg)"/>
+  <text x="201" y="135" text-anchor="middle" font-size="11" fill="var(--muted)">否</text>
+
+  <rect x="60" y="142" width="240" height="52" rx="8" fill="var(--surface)" stroke="var(--bad)" stroke-width="1.6"/>
+  <text x="180" y="163" text-anchor="middle" font-size="12.5" fill="var(--ink)">NV1==TRYING 且 cnt ≥ 3？</text>
+  <text x="180" y="181" text-anchor="middle" font-size="11.5" fill="var(--muted)">（试运行固件连续 3 次没能确认）</text>
+
+  <line x1="300" y1="168" x2="356" y2="168" stroke="var(--muted)" stroke-width="1.4" marker-end="url(#ar2)"/>
+  <rect x="308" y="159" width="26" height="18" rx="4" fill="var(--code-bg)"/>
+  <text x="321" y="172" text-anchor="middle" font-size="11" fill="var(--muted)">是</text>
+  <rect x="358" y="145" width="300" height="46" rx="8" fill="var(--surface)" stroke="var(--line)"/>
+  <text x="508" y="164" text-anchor="middle" font-size="12.5" fill="var(--ink)">全量 CRC32 校验另一槽（旧固件）</text>
+  <text x="508" y="182" text-anchor="middle" font-size="11.5" fill="var(--muted)">旧槽在试运行期间只读，此校验必然通过</text>
+
+  <line x1="508" y1="191" x2="508" y2="207" stroke="var(--muted)" stroke-width="1.4" marker-end="url(#ar2)"/>
+  <rect x="516" y="193" width="38" height="18" rx="4" fill="var(--good-bg)"/>
+  <text x="535" y="206" text-anchor="middle" font-size="11" fill="var(--good)">通过</text>
+  <rect x="358" y="209" width="300" height="58" rx="8" fill="var(--good-bg)" stroke="var(--good)" stroke-width="1.4"/>
+  <text x="508" y="230" text-anchor="middle" font-size="12.5" font-weight="600" fill="var(--good)">★ 自动回滚</text>
+  <text x="508" y="248" text-anchor="middle" font-size="12" class="m" fill="var(--ink)">NV14 ← {active:旧槽, try:—, cnt:0}</text>
+  <text x="508" y="265" text-anchor="middle" font-size="12" class="m" fill="var(--ink)">NV1 ← NORMAL → 启动旧固件</text>
+
+  <path d="M 658 168 L 707 168 L 707 307 L 662 307" fill="none" stroke="var(--muted)" stroke-width="1.2" marker-end="url(#ar2)"/>
+  <rect x="690" y="220" width="34" height="18" rx="4" fill="var(--bad-bg)"/>
+  <text x="707" y="233" text-anchor="middle" font-size="11" fill="var(--bad)">损坏</text>
+  <text x="707" y="256" text-anchor="middle" font-size="10.5" fill="var(--muted)">两槽皆坏</text>
+  <text x="707" y="270" text-anchor="middle" font-size="10.5" fill="var(--muted)">概率可忽略</text>
+  <rect x="358" y="285" width="300" height="44" rx="8" fill="var(--surface)" stroke="var(--line)"/>
+  <text x="508" y="302" text-anchor="middle" font-size="12" fill="var(--ink)">留在当前槽继续运行</text>
+  <text x="508" y="318" text-anchor="middle" font-size="11.5" fill="var(--muted)">（等待下一次 OTA 修复）</text>
+
+  <line x1="180" y1="194" x2="180" y2="214" stroke="var(--muted)" stroke-width="1.4" marker-end="url(#ar2)"/>
+  <rect x="188" y="196" width="26" height="18" rx="4" fill="var(--code-bg)"/>
+  <text x="201" y="209" text-anchor="middle" font-size="11" fill="var(--muted)">否</text>
+
+  <rect x="60" y="216" width="240" height="64" rx="8" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.4"/>
+  <text x="180" y="237" text-anchor="middle" font-size="12.5" fill="var(--ink)">校验 try 槽镜像</text>
+  <text x="180" y="255" text-anchor="middle" font-size="11.5" fill="var(--muted)">cnt==0 → 全镜像 CRC（首次跳转前）</text>
+  <text x="180" y="272" text-anchor="middle" font-size="11.5" fill="var(--muted)">cnt&gt;0 → 仅镜像头 CRC（快速重试）</text>
+
+  <path d="M 300 248 L 329 248 L 329 365 L 354 365" fill="none" stroke="var(--muted)" stroke-width="1.4" marker-end="url(#ar2)"/>
+  <rect x="312" y="290" width="34" height="18" rx="4" fill="var(--bad-bg)"/>
+  <text x="329" y="303" text-anchor="middle" font-size="11" fill="var(--bad)">失败</text>
+  <rect x="358" y="336" width="300" height="58" rx="8" fill="var(--surface)" stroke="var(--line)"/>
+  <text x="508" y="355" text-anchor="middle" font-size="12.5" fill="var(--ink)">丢弃本次试运行（升级未生效）</text>
+  <text x="508" y="373" text-anchor="middle" font-size="12" class="m" fill="var(--ink)">NV14 ← {try:—, cnt:0}, NV1 ← NORMAL</text>
+  <text x="508" y="389" text-anchor="middle" font-size="12" fill="var(--muted)">→ 启动 active 旧固件，一切如常</text>
+
+  <line x1="180" y1="280" x2="180" y2="300" stroke="var(--muted)" stroke-width="1.4" marker-end="url(#ar2)"/>
+  <rect x="188" y="282" width="38" height="18" rx="4" fill="var(--good-bg)"/>
+  <text x="207" y="295" text-anchor="middle" font-size="11" fill="var(--good)">通过</text>
+
+  <rect x="60" y="302" width="240" height="82" rx="8" fill="var(--accent-bg)" stroke="var(--accent)" stroke-width="1.4"/>
+  <text x="180" y="323" text-anchor="middle" font-size="12.5" font-weight="600" fill="var(--accent)">跳转试运行固件</text>
+  <text x="180" y="343" text-anchor="middle" font-size="12" class="m" fill="var(--ink)">NV14 ← {active:try, cnt+1}</text>
+  <text x="180" y="361" text-anchor="middle" font-size="12" class="m" fill="var(--ink)">NV1 ← TRYING</text>
+  <text x="180" y="379" text-anchor="middle" font-size="11.5" fill="var(--muted)">cache 窗口平移 → 跳转 try 槽</text>
+
+  <!-- post-jump outcomes -->
+  <line x1="180" y1="384" x2="180" y2="408" stroke="var(--good)" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#ar2)"/>
+  <text x="196" y="414" font-size="12" fill="var(--muted)">跳转之后，应用层的两种健康路径（计数器停止增长）：</text>
+
+  <rect x="60" y="428" width="372" height="70" rx="8" fill="var(--good-bg)" stroke="var(--good)" stroke-width="1.2"/>
+  <text x="76" y="450" font-size="12.5" font-weight="600" fill="var(--good)">✔ 自检通过 → ota_ab_confirm()</text>
+  <text x="76" y="468" font-size="12" class="m" fill="var(--ink)">NV1=NORMAL，固件转正；</text>
+  <text x="76" y="486" font-size="12" fill="var(--muted)">下次开机走「正常启动」分支</text>
+
+  <rect x="452" y="428" width="372" height="70" rx="8" fill="var(--warn-bg)" stroke="var(--warn)" stroke-width="1.2"/>
+  <text x="468" y="450" font-size="12.5" font-weight="600" fill="var(--warn)">↩ 功能异常 → ota_ab_rollback()</text>
+  <text x="468" y="468" font-size="12" class="m" fill="var(--ink)">NV1=ROLLBACK_REQ + 重启，</text>
+  <text x="468" y="486" font-size="12" fill="var(--muted)">boot 全量校验旧槽后切回（同右上路径）</text>
+</svg>
+</div>
+
+<h2><span class="sec">03</span>为什么中间掉电也不会乱</h2>
+<p>提交动线的顺序是固定的：<strong>先写 NV14（控制块），后写 NV1（状态字）</strong>。NVDS 是乒乓双区 + 标志扇区，单字段写入本身原子；两个字段之间掉电，下次开机只是重新走进同一分支、重算出同样的决策：</p>
+<table>
+  <tr><th>掉电时机</th><th>重启后 NV1 / NV14 状态</th><th>boot 的决策</th><th>结果</th></tr>
+  <tr><td>写 NV14 前后、NV1 前</td><td class="mut">NV1 仍是旧值（REQ_TRY 之前）</td><td class="mut">不进 TRYING 分支，正常启动旧固件</td><td class="out-good">升级未生效，无影响</td></tr>
+  <tr><td>NV1=TRYING 已写、跳转前</td><td class="mut">NV1=TRYING，cnt 已 +1</td><td class="mut">重走校验 → 再跳转（幂等）</td><td class="out-good">等价于多一次重启，最多多计 1 次</td></tr>
+  <tr><td>试运行固件运行中</td><td class="mut">NV1=TRYING，cnt 停在当前值</td><td class="mut">cnt&lt;3 → 继续试；≥3 → 自动回滚</td><td class="out-good">两种结局都安全</td></tr>
+  <tr><td>自动回滚写 NV14/NV1 中途</td><td class="mut">读到旧值或新值，都是完整一份</td><td class="mut">下一轮重入，收敛到同一决策</td><td class="out-good">最坏多一次开机，不变砖</td></tr>
+</table>
+
+<h2><span class="sec">04</span>设计取舍，需要知道的边界</h2>
+<ul class="edge">
+  <li><strong>计的是开机次数，不是崩溃次数。</strong>试运行窗口内（固件正常跑、但还没到 3 秒自检点）人为断电 3 次也会触发回滚——代价是重新下发一次 OTA，不是损失。窗口很短：上电 → 联网 → 自检 → 确认，通常几十秒内完成。</li>
+  <li><strong>阈值可调。</strong><code class="ref">OTA_AB_MAX_BOOT_RETRY</code> 定义在 <code class="ref">ota_types.h</code>，当前为 3。</li>
+  <li><strong>首次全量、重试只查头。</strong>全镜像 CRC（约 600KB）只在 cnt==0 时做；崩溃循环里每次开机只花头部校验的时间，回滚更快。</li>
+  <li><strong>自动回滚是给「连自检都跑不到」的固件的兜底。</strong>固件能跑但业务异常（传感器失联、服务器连不上），靠应用层在 <code class="ref">ota_new_image_self_check()</code> 里判定后调用 <code class="ref">ota_ab_rollback()</code>——两条路径互补。</li>
+  <li><strong>两个槽同时坏才无路可退。</strong>试运行期间旧槽只读不写，boot 对此的处理是留在当前槽等待再次 OTA。</li>
+  <li><strong>下载 / CRC 失败不会进入试运行。</strong>应用层校验不过就不写 NVDS；现在无论提交成败都会立即重启恢复系统，boot 永远不会跳转一个没通过校验的镜像。</li>
+</ul>
+
+<h2><span class="sec">05</span>代码位置</h2>
+<ul class="edge">
+  <li>计数判定与自动回滚：<code class="ref">components/fota/ota_agent/ota_agent.c</code> — <span class="mono">ota_ab_boot_agent()</span> 中 <span class="mono">try_cnt &gt;= OTA_AB_MAX_BOOT_RETRY</span> 分支</li>
+  <li>提交写序（NV14 先于 NV1）：<span class="mono">ab_ctrl_write() → ab_state_write()</span> 同文件</li>
+  <li>阈值定义：<code class="ref">components/fota/ota_agent/ota_types.h</code></li>
+  <li>应用层自检 / 确认 / 回滚模板：<code class="ref">project/http_ota_example/app/usr_app.c</code> — <span class="mono">ota_ab_post_process()</span></li>
+  <li>完整设计文档：<code class="ref">project/http_ota_example/README_OTA_AB.md</code></li>
+</ul>
+
+<div class="note">一句话总结：把「新固件是否可用」的裁决权拆成两层——能跑到应用层的，由自检代码裁决（确认或人工回滚）；跑不到的，由 2nd boot 用开机计数兜底。两层都失效之前，旧固件始终原地可启动，设备不可能因 OTA 变砖。</div>
+
+</div>

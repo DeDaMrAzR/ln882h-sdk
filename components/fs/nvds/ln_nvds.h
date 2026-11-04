@@ -73,8 +73,17 @@
 #define NV13_TX_POWER_COMP_GN_L_M_H_FLAG_OFFST   (NV12_TX_POWER_COMP_B_L_M_H_FLAG_OFFST + NV12_TX_POWER_COMP_B_L_M_H_FLAG_LEN)
 #define NV13_TX_POWER_COMP_GN_L_M_H_FLAG_LEN     (4)
 
+/* 4 Bytes, A/B slot OTA control block, MUST be updated by one single write.
+ * byte0:[active_slot]  0:APP slot, 1:APP2 slot (others: invalid, treated as 0)
+ * byte1:[try_slot]     0:APP slot, 1:APP2 slot, 0xFF: none
+ * byte2:[try_cnt]      boot-retry counter of the unconfirmed image
+ * byte3:[reserved]     0xFF
+ */
+#define NV14_OTA_AB_INFO_OFFST                   (NV13_TX_POWER_COMP_GN_L_M_H_FLAG_OFFST + NV13_TX_POWER_COMP_GN_L_M_H_FLAG_LEN)
+#define NV14_OTA_AB_INFO_LEN                     (4)
+
 //If vendor add new macro into the nvds,please update it!
-#if ((NV13_TX_POWER_COMP_GN_L_M_H_FLAG_OFFST + NV13_TX_POWER_COMP_GN_L_M_H_FLAG_LEN) > SIZE_4KB)
+#if ((NV14_OTA_AB_INFO_OFFST + NV14_OTA_AB_INFO_LEN) > SIZE_4KB)
   #error "NVDS area overflow!!!"
 #endif
 
@@ -117,6 +126,9 @@ int    ln_nvds_read(uint32_t offset, uint8_t* data, uint16_t len);
 
 int    ln_nvds_set_ota_upg_state(uint32_t  state);
 int    ln_nvds_get_ota_upg_state(uint32_t *state);
+
+int    ln_nvds_set_ota_ab_info(uint32_t  info);
+int    ln_nvds_get_ota_ab_info(uint32_t *info);
        
 int    ln_nvds_set_xtal_comp_val(uint8_t  val);
 int    ln_nvds_get_xtal_comp_val(uint8_t *val);

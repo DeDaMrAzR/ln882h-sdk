@@ -40,8 +40,40 @@ typedef enum {
 	UPG_STATE_RESTORE_OK    = 3u,        /*< ota image restore finish and check success */
     UPG_STATE_RESTORE_FILED = 4u,        /*< ota image restore filed */
     UPG_STATE_REPORT_OK     = 5u,        /*< ota remote server was notified of the result successfully */
+
+    /* ---- A/B slot(APP + APP2) OTA states, see ota_agent.c for the state machine ---- */
+    UPG_STATE_AB_NORMAL        = 0x10u, /*< running a confirmed image, no pending try */
+    UPG_STATE_AB_TRYING        = 0x11u, /*< booting an unconfirmed image, waiting app confirm */
+    UPG_STATE_AB_ROLLBACK_REQ  = 0x12u, /*< app requests rollback to the other slot */
+    UPG_STATE_AB_REQ_TRY       = 0x13u, /*< new image downloaded&verified in inactive slot, request boot to try it */
     UPG_STATE_PLACE = 0x12345678,        /*< make different IDEs compatible */
 } upg_state_t;
+
+/* A/B slot index */
+#define OTA_AB_SLOT_APP         (0u)    /*< slot 0: APP  partition */
+#define OTA_AB_SLOT_APP2        (1u)    /*< slot 1: APP2 partition */
+#define OTA_AB_SLOT_NONE        (0xFFu) /*< no slot */
+
+/* A/B OTA control block, stored in NVDS NV14_OTA_AB_INFO(4Bytes, one single write).
+ * All fields are updated together by one flash-write, so the block is committed
+ * atomically from the power-loss point of view(NVDS ping-pong sectors).
+ */
+typedef struct {
+    uint8_t  active_slot;   /*< slot which boot considers as the running/confirmed one */
+    uint8_t  try_slot;      /*< slot whose image is being tried, OTA_AB_SLOT_NONE if none */
+    uint8_t  try_cnt;       /*< how many times boot has (re)started the unconfirmed image */
+    uint8_t  reserved;      /*< 0xFF */
+} ota_ab_ctrl_t;
+
+typedef union {
+    ota_ab_ctrl_t   ctrl;
+    uint32_t        value;
+} ota_ab_ctrl_u;
+
+/* max boot retries of an unconfirmed image before automatic rollback */
+#ifndef OTA_AB_MAX_BOOT_RETRY
+#define OTA_AB_MAX_BOOT_RETRY   (3u)
+#endif
 
 
 #endif /*< __OTA_TYPES_H__ */

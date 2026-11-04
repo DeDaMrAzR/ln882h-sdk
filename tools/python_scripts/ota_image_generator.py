@@ -31,6 +31,8 @@ class OTATOOL:
         self.part_desc_info_list    = []
         self.image_header           = None
         self.app_content            = None
+        self.orig_image_header      = None
+        self.orig_app_content       = None
         self.output_filepath        = None
         self.__input_filepath       = None
 
@@ -142,6 +144,41 @@ class OTATOOL:
 
         return True
 
+    def writeOTAImageOrig(self):
+        """
+        OTA image, original(not compressed) format.
+        It is used by the A/B slot(APP+APP2) OTA: the file is downloaded into the
+        inactive slot as-is, no decompress/restore is done by 2nd boot.
+
+        NOTE: write the RAW 256-byte header parsed from flashimage.bin, do NOT
+        call toBytes() here. toBytes() re-serializes the attributes, which swaps
+        the ver bytes(ver is parsed as little-endian but written big-endian style)
+        and recalculates header_crc32, so the output would no longer be a
+        byte-exact copy of the APP image in flashimage.bin.
+        """
+        ota_filename = "{_a}-ota-orig-v{_ma}.{_mi}.bin" \
+            .format(_a= os.path.basename(self.input_filepath).split(".")[0],
+            _ma=self.orig_image_header.getVerMajor(), _mi=self.orig_image_header.getVerMinor())
+        self.output_filepath = os.path.join(self.output_dir, ota_filename)
+
+        if os.path.exists(self.output_filepath):
+            shutil.rmtree(self.output_filepath, ignore_errors=True)
+
+        try:
+            with open(self.output_filepath, "wb") as fOutObj:
+                fOutObj.write(bytes(self.orig_image_header.header_buffer))
+                fOutObj.write(self.orig_app_content)
+        except Exception as err:
+            print("Error: write file failed: {}".format(str(err)))
+            return False
+
+        if not os.path.exists(self.output_filepath):
+            print("Failed to build: {_ota}".format(_ota=self.output_filepath))
+            return False
+
+        print("Succeed to build: {}".format(self.output_filepath))
+        return True
+
     def writeOTAImage(self):
         """
         OTA image, XZ format.
@@ -172,6 +209,13 @@ class OTATOOL:
         if not self.readPartTab():
             return False
         if not self.readAPP():
+            return False
+
+        # keep the original image/header for the non-compressed OTA output
+        self.orig_image_header = self.image_header
+        self.orig_app_content  = self.app_content
+
+        if not self.writeOTAImageOrig():
             return False
         if not self.processOTAImage():
             return False

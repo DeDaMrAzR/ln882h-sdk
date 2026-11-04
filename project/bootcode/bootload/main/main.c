@@ -24,13 +24,24 @@ static void set_interrupt_priority(void)
     NVIC_SetPriority(UART1_IRQn,     4);
 }
 
-static void jump_to_application(uint32_t app_offset)
+/**
+ * @brief jump to an application image.
+ *
+ * @param[in] cache_base  flash offset where the XIP cache window starts from.
+ *                        0                                 -> image is in the APP  partition,
+ *                        (APP2.start - APP.start)          -> image is in the APP2 partition.
+ *                        the APP image is always linked at (CACHE_FLASH_BASE + APP.start
+ *                        + IMAGE_HEADER_SIZE), running from APP2 only shifts the cache
+ *                        window, not the link address.
+ * @param[in] app_offset  virtual flash offset of the image body(partition.start + image header).
+ */
+static void jump_to_application(uint32_t cache_base, uint32_t app_offset)
 {
     //Prepare for jump
     {
         log_deinit();                 //clear log uart isr
         hal_flash_quad_mode_enable(1);//Enable QSPI 4bit mode
-        flash_cache_init(0);          //Init Flash cache
+        flash_cache_init(cache_base); //Init Flash cache
     }
 
     //Jump to user's Reset_Handler
@@ -81,19 +92,23 @@ int main (int argc, char* argv[])
 
     ota_port_init();
 
+    /* 1. Force jump to specified address for APP execution. 
+     * Enabled only when magic number 0xaeaebebe is written by APP runtime. 
+     */
     do {
         if (0xaeaebebe == hal_misc_awo_get_r_idle_reg()) {
             partition_info_t part_ota_info;
             if (LN_TRUE != ln_fetch_partition_info(PARTITION_TYPE_OTA, &part_ota_info)) {
                 break;
             }
-            jump_to_application(part_ota_info.start_addr + sizeof(image_hdr_t));
+            jump_to_application(0, part_ota_info.start_addr + sizeof(image_hdr_t));
             while(1);
         }
     } while(0);
-    if(OTA_ERR_NONE != ota_boot_upgrade_agent(jump_to_application))
-    {
-        // TODO:process error code
+    
+    /* 2. OTA agent */
+    if(OTA_ERR_NONE != ota_boot_upgrade_agent(jump_to_application)) {
+        // TODO: error code debug
     }
     while(1);
 }

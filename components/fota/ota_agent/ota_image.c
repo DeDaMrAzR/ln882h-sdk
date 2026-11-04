@@ -10,7 +10,7 @@ int image_header_read(partition_type_t type, image_hdr_t *header)
     partition_info_t info;
     ota_port_ctx_t * port = ota_get_port_ctx();
     
-    if ((type != PARTITION_TYPE_APP) && (type != PARTITION_TYPE_OTA)) {
+    if ((type != PARTITION_TYPE_APP) && (type != PARTITION_TYPE_OTA) && (type != PARTITION_TYPE_APP2)) {
         return OTA_ERR_INVALID_PARAM;
     }
     

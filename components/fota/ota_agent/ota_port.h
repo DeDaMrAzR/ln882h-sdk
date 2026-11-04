@@ -13,6 +13,8 @@ typedef int   (*ota_flash_read_t)(uint32_t addr, void *buf, uint32_t len);
 typedef int   (*ota_flash_erase_t)(uint32_t addr, uint32_t len);
 typedef int   (*ota_upg_state_set_t)(upg_state_t state);
 typedef int   (*ota_upg_state_get_t)(upg_state_t *state);
+typedef int   (*ota_ab_info_set_t)(uint32_t info);
+typedef int   (*ota_ab_info_get_t)(uint32_t *info);
 
 typedef struct {
     ota_flash_write_t    write;
@@ -24,6 +26,8 @@ typedef struct {
     ota_flash_drv_t      flash_drv;
     ota_upg_state_set_t  upg_state_set;
     ota_upg_state_get_t  upg_state_get;
+    ota_ab_info_set_t    ab_info_set;
+    ota_ab_info_get_t    ab_info_get;
 } ota_port_ctx_t;
 
 

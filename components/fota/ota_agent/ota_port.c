@@ -38,6 +38,22 @@ static int ota_upg_state_get(upg_state_t *state)
     return LN_FALSE;
 }
 
+static int ota_ab_info_set(uint32_t info)
+{
+    if (NVDS_ERR_OK == ln_nvds_set_ota_ab_info(info)) {
+        return LN_TRUE;
+    }
+    return LN_FALSE;
+}
+
+static int ota_ab_info_get(uint32_t *info)
+{
+    if (NVDS_ERR_OK == ln_nvds_get_ota_ab_info(info)) {
+        return LN_TRUE;
+    }
+    return LN_FALSE;
+}
+
 ota_err_t ota_port_init(void)
 {
     ota_port.flash_drv.read  = flash_read;
@@ -46,6 +62,9 @@ ota_err_t ota_port_init(void)
     
     ota_port.upg_state_set   = ota_upg_state_set;
     ota_port.upg_state_get   = ota_upg_state_get;
+
+    ota_port.ab_info_set     = ota_ab_info_set;
+    ota_port.ab_info_get     = ota_ab_info_get;
 
     return OTA_ERR_NONE;
 }

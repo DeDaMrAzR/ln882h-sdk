@@ -10,11 +10,11 @@ static kv_flash_prop_t  flash_prop;
 
 static int flash_read(uint32_t offset, void *buf, uint32_t len)
 {
-#if (defined(FLASH_XIP) && (FLASH_XIP == 1))
-    return hal_flash_read_by_cache(offset, len, buf);
-#else
+//#if (defined(FLASH_XIP) && (FLASH_XIP == 1))
+//    return hal_flash_read_by_cache(offset, len, buf);
+//#else
     return hal_flash_read(offset, len, buf);
-#endif
+//#endif
 }
 
 static int flash_write(uint32_t offset, const void *buf, uint32_t len)
