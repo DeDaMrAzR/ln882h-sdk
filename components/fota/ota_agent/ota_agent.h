@@ -78,4 +78,23 @@ int         ota_ab_confirm(void);
  */
 int         ota_ab_rollback(void);
 
+/**
+ * @brief enable/disable the "OTA_AB_MAX_BOOT_RETRY boots without confirm ->
+ *        automatic rollback" logic in 2nd boot.
+ *        DISABLED by default(erased NVDS sets OTA_AB_FLAG_AUTO_RB_DIS): a customer
+ *        device on an unstable power supply may power-cycle rapidly several times
+ *        inside the trying window, which is not a firmware fault and must not
+ *        cause a rollback. Enable it only when the app is confident it can always
+ *        reach the post-boot self-check(ota_ab_confirm/ota_ab_rollback).
+ * @param[in] enable  LN_TRUE to enable, LN_FALSE to disable.
+ * @return OTA_ERR_NONE on success.
+ */
+int         ota_ab_auto_rollback_enable(uint8_t enable);
+
+/**
+ * @brief whether the automatic rollback(N boots without confirm) is enabled.
+ * @return LN_TRUE(enabled) / LN_FALSE(disabled, the default).
+ */
+int         ota_ab_auto_rollback_is_enabled(void);
+
 #endif /* __OTA_API_H__ */

@@ -232,7 +232,7 @@ static int restore_image(jump_to_app_t jump_to_app)
  *
  * NVDS handshake fields:
  *   NV1  OTA_UPG_STATE : UPG_STATE_AB_REQ_TRY / AB_TRYING / AB_NORMAL / AB_ROLLBACK_REQ
- *   NV14 OTA_AB_INFO   : {active_slot, try_slot, try_cnt, reserved}, updated by ONE
+ *   NV14 OTA_AB_INFO   : {active_slot, try_slot, try_cnt, flags}, updated by ONE
  *                        single write, committed atomically by the NVDS ping-pong
  *                        sectors.
  *
@@ -245,8 +245,11 @@ static int restore_image(jump_to_app_t jump_to_app)
  *                 is never erased, it is always bootable).
  *   AB_TRYING   : the unconfirmed image is running.
  *                 cnt >= OTA_AB_MAX_BOOT_RETRY(image crashed repeatedly and never
- *                 confirmed) -> auto rollback to the other slot.
- *                 else -> {cnt+1} -> jump it again.
+ *                 confirmed) -> auto rollback to the other slot, but ONLY if the
+ *                 app has enabled it(NV14 flag OTA_AB_FLAG_AUTO_RB_DIS cleared).
+ *                 it is DISABLED by default: rapid power-cycles of an unstable
+ *                 customer supply also count boots and are not a firmware fault.
+ *                 else -> {cnt+1, saturated at 0xFF} -> jump it again.
  *   AB_ROLLBACK_REQ : app detected anomaly and requested rollback.
  *                 boot verifies the other slot -> {active=other} -> AB_NORMAL ->
  *                 jump it. invalid image -> stay on the current slot.
@@ -266,14 +269,14 @@ static partition_type_t ab_slot_type(uint8_t slot)
     return (OTA_AB_SLOT_APP == slot) ? PARTITION_TYPE_APP : PARTITION_TYPE_APP2;
 }
 
-static int ab_ctrl_write(const ota_port_ctx_t * port, uint8_t active, uint8_t try_slot, uint8_t cnt)
+static int ab_ctrl_write(const ota_port_ctx_t * port, uint8_t active, uint8_t try_slot, uint8_t cnt, uint8_t flags)
 {
     ota_ab_ctrl_u ctrl;
 
     ctrl.ctrl.active_slot = active;
     ctrl.ctrl.try_slot    = try_slot;
     ctrl.ctrl.try_cnt     = cnt;
-    ctrl.ctrl.reserved    = 0xFF;
+    ctrl.ctrl.flags       = flags;
 
     if (LN_TRUE != port->ab_info_set(ctrl.value)) {
         return OTA_ERR_NVDS_RW;
@@ -360,29 +363,34 @@ static int ota_ab_boot_agent(jump_to_app_t jump_to_app)
         case UPG_STATE_AB_REQ_TRY:
         case UPG_STATE_AB_TRYING:
         {
-            uint8_t target = ctrl.ctrl.try_slot;
+            uint8_t target  = ctrl.ctrl.try_slot;
+            uint8_t new_cnt = (ctrl.ctrl.try_cnt < 0xFFu) ? (uint8_t)(ctrl.ctrl.try_cnt + 1u) : 0xFFu;
             int     err;
 
             if (OTA_AB_SLOT_NONE == target) {
                 /* nothing to try, back to normal */
-                ab_ctrl_write(port, ctrl.ctrl.active_slot, OTA_AB_SLOT_NONE, 0);
+                ab_ctrl_write(port, ctrl.ctrl.active_slot, OTA_AB_SLOT_NONE, 0, ctrl.ctrl.flags);
                 ab_state_write(port, UPG_STATE_AB_NORMAL);
                 return ab_boot_slot(jump_to_app, ctrl.ctrl.active_slot);
             }
 
-            if ((UPG_STATE_AB_TRYING == state) && (ctrl.ctrl.try_cnt >= OTA_AB_MAX_BOOT_RETRY)) {
+            if ((UPG_STATE_AB_TRYING == state) && (ctrl.ctrl.try_cnt >= OTA_AB_MAX_BOOT_RETRY) && \
+                (0 == (ctrl.ctrl.flags & OTA_AB_FLAG_AUTO_RB_DIS))) {
                 /* the unconfirmed image has failed to confirm for too many boots:
                    it crashes/hangs before the app can confirm or request rollback.
-                   fall back to the other slot automatically. */
+                   fall back to the other slot automatically.
+                   NOTE: only when the app has enabled this feature. it is DISABLED
+                   by default: rapid power-cycles of an unstable customer supply
+                   also count boots and are not a firmware fault. */
                 uint8_t back = ab_other_slot(ctrl.ctrl.active_slot);
 
                 if (OTA_ERR_NONE == ab_verify_slot_full(back, &hdr)) {
-                    ab_ctrl_write(port, back, OTA_AB_SLOT_NONE, 0);
+                    ab_ctrl_write(port, back, OTA_AB_SLOT_NONE, 0, ctrl.ctrl.flags);
                     ab_state_write(port, UPG_STATE_AB_NORMAL);
                     return ab_boot_slot(jump_to_app, back);
                 }
                 /* rollback image is broken too, stay on the current slot. */
-                ab_ctrl_write(port, ctrl.ctrl.active_slot, OTA_AB_SLOT_NONE, 0);
+                ab_ctrl_write(port, ctrl.ctrl.active_slot, OTA_AB_SLOT_NONE, 0, ctrl.ctrl.flags);
                 ab_state_write(port, UPG_STATE_AB_NORMAL);
                 return ab_boot_slot(jump_to_app, ctrl.ctrl.active_slot);
             }
@@ -400,7 +408,7 @@ static int ota_ab_boot_agent(jump_to_app_t jump_to_app)
             if (OTA_ERR_NONE != err) {
                 /* target image broken -> discard this try, the old image in the
                    active slot is untouched, just keep running it. */
-                ab_ctrl_write(port, ctrl.ctrl.active_slot, OTA_AB_SLOT_NONE, 0);
+                ab_ctrl_write(port, ctrl.ctrl.active_slot, OTA_AB_SLOT_NONE, 0, ctrl.ctrl.flags);
                 ab_state_write(port, UPG_STATE_AB_NORMAL);
                 return ab_boot_slot(jump_to_app, ctrl.ctrl.active_slot);
             }
@@ -408,7 +416,7 @@ static int ota_ab_boot_agent(jump_to_app_t jump_to_app)
             /* commit: the target slot becomes the active(unconfirmed) one.
                NOTE: NV14 is written BEFORE NV1, if power is lost in between, the
                next boot re-enters this branch and reaches the same decision. */
-            ab_ctrl_write(port, target, target, ctrl.ctrl.try_cnt + 1);
+            ab_ctrl_write(port, target, target, new_cnt, ctrl.ctrl.flags);
             ab_state_write(port, UPG_STATE_AB_TRYING);
             return ab_boot_slot(jump_to_app, target);
         }
@@ -418,12 +426,12 @@ static int ota_ab_boot_agent(jump_to_app_t jump_to_app)
             uint8_t back = ab_other_slot(ctrl.ctrl.active_slot);
 
             if (OTA_ERR_NONE == ab_verify_slot_full(back, &hdr)) {
-                ab_ctrl_write(port, back, OTA_AB_SLOT_NONE, 0);
+                ab_ctrl_write(port, back, OTA_AB_SLOT_NONE, 0, ctrl.ctrl.flags);
                 ab_state_write(port, UPG_STATE_AB_NORMAL);
                 return ab_boot_slot(jump_to_app, back);
             }
             /* the rollback target is broken, stay on the current slot. */
-            ab_ctrl_write(port, ctrl.ctrl.active_slot, OTA_AB_SLOT_NONE, 0);
+            ab_ctrl_write(port, ctrl.ctrl.active_slot, OTA_AB_SLOT_NONE, 0, ctrl.ctrl.flags);
             ab_state_write(port, UPG_STATE_AB_NORMAL);
             return ab_boot_slot(jump_to_app, ctrl.ctrl.active_slot);
         }
@@ -442,7 +450,7 @@ static int ota_ab_boot_agent(jump_to_app_t jump_to_app)
                 uint8_t other = ab_other_slot(run);
 
                 if (OTA_ERR_NONE == ab_verify_slot_full(other, &hdr)) {
-                    ab_ctrl_write(port, other, OTA_AB_SLOT_NONE, 0);
+                    ab_ctrl_write(port, other, OTA_AB_SLOT_NONE, 0, ctrl.ctrl.flags);
                     run = other;
                 }
             }
@@ -530,7 +538,7 @@ int ota_ab_request_try(uint8_t target_slot)
     /* NV14 first(committed atomically), NV1 last: NV1 is the trigger watched
        by 2nd boot. if power is lost between the two writes, the request simply
        does not take effect and the device keeps running the current image. */
-    if (OTA_ERR_NONE != ab_ctrl_write(port, ctrl.ctrl.active_slot, target_slot, 0)) {
+    if (OTA_ERR_NONE != ab_ctrl_write(port, ctrl.ctrl.active_slot, target_slot, 0, ctrl.ctrl.flags)) {
         return OTA_ERR_NVDS_RW;
     }
     return ab_state_write(port, UPG_STATE_AB_REQ_TRY);
@@ -559,7 +567,7 @@ int ota_ab_confirm(void)
     }
 
     /* clear the try info, the running image becomes the confirmed one. */
-    if (OTA_ERR_NONE != ab_ctrl_write(port, ctrl.ctrl.active_slot, OTA_AB_SLOT_NONE, 0)) {
+    if (OTA_ERR_NONE != ab_ctrl_write(port, ctrl.ctrl.active_slot, OTA_AB_SLOT_NONE, 0, ctrl.ctrl.flags)) {
         return OTA_ERR_NVDS_RW;
     }
     return ab_state_write(port, UPG_STATE_AB_NORMAL);
@@ -599,6 +607,50 @@ int ota_ab_rollback(void)
     }
 
     return ab_state_write(port, UPG_STATE_AB_ROLLBACK_REQ);
+}
+
+int ota_ab_auto_rollback_enable(uint8_t enable)
+{
+    ota_port_ctx_t * port = ota_get_port_ctx();
+    ota_ab_ctrl_u    ctrl;
+
+    if (LN_TRUE != ota_ab_is_supported()) {
+        return OTA_ERR_PARTITION_TAB;
+    }
+
+    ctrl.value = 0xFFFFFFFF;
+    if (LN_TRUE != port->ab_info_get(&ctrl.value)) {
+        return OTA_ERR_NVDS_RW;
+    }
+    if (ctrl.ctrl.active_slot > OTA_AB_SLOT_APP2) {
+        ctrl.ctrl.active_slot = OTA_AB_SLOT_APP;
+    }
+    if (ctrl.ctrl.try_slot > OTA_AB_SLOT_APP2) {
+        ctrl.ctrl.try_slot = OTA_AB_SLOT_NONE;
+    }
+
+    if (enable) {
+        ctrl.ctrl.flags &= (uint8_t)(~OTA_AB_FLAG_AUTO_RB_DIS);
+    } else {
+        ctrl.ctrl.flags |= OTA_AB_FLAG_AUTO_RB_DIS;
+    }
+
+    /* flags is part of the atomic 4-byte NV14 write, active/try/cnt keep untouched */
+    return ab_ctrl_write(port, ctrl.ctrl.active_slot, ctrl.ctrl.try_slot, ctrl.ctrl.try_cnt,
+                         ctrl.ctrl.flags);
+}
+
+int ota_ab_auto_rollback_is_enabled(void)
+{
+    ota_port_ctx_t * port = ota_get_port_ctx();
+    ota_ab_ctrl_u    ctrl;
+
+    ctrl.value = 0xFFFFFFFF;
+    if (LN_TRUE != port->ab_info_get(&ctrl.value)) {
+        /* erased NVDS: flag bits read 1 -> the feature is disabled by default */
+        return LN_FALSE;
+    }
+    return (0 == (ctrl.ctrl.flags & OTA_AB_FLAG_AUTO_RB_DIS)) ? LN_TRUE : LN_FALSE;
 }
 
 /***********************************************************************************

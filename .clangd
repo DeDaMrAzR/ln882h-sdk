@@ -1,0 +1,6 @@
+# clangd workspace config
+# Point clangd at the CMake-generated compilation database of http_ota_example.
+# After running `start_build.py rebuild`, regenerate it with:
+#   cmake -B build-http_ota_example-release -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+CompileFlags:
+  CompilationDatabase: build-http_ota_example-release

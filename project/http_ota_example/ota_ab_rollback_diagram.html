@@ -74,7 +74,7 @@ code.ref { font-family: "JetBrains Mono", monospace; font-size: 12.5px; backgrou
 
 <div class="eyebrow">LN882H · A/B 双分区 OTA</div>
 <h1>试运行失败自动回滚机制</h1>
-<p class="thesis">新固件有 <strong>3 次开机机会</strong>向系统证明自己可用——跑不到应用层自检/确认，2nd boot 就在第 4 次开机自动换回旧固件。整个过程中旧固件所在的槽<strong>从未被擦除</strong>，永远可启动。</p>
+<p class="thesis">新固件有 <strong>3 次开机机会</strong>向系统证明自己可用——跑不到应用层自检/确认，2nd boot 就在第 4 次开机自动换回旧固件。此机制<strong>默认关闭</strong>：客户电源不稳的快速连续上下电也会被计入次数、误伤健康固件，须由应用层调用 <span class="mono">ota_ab_auto_rollback_enable(LN_TRUE)</span> 显式打开。整个过程中旧固件所在的槽<strong>从未被擦除</strong>，永远可启动。</p>
 
 <h2><span class="sec">00</span>谁记住什么</h2>
 <div class="cards">
@@ -88,13 +88,13 @@ code.ref { font-family: "JetBrains Mono", monospace; font-size: 12.5px; backgrou
   </div>
   <div class="card"><span class="tag nv">NV14 · OTA_AB_INFO</span>
     <h3>控制块（4 字节，单次原子写）</h3>
-    <p><span class="kv">{active_slot, try_slot, try_cnt, rsv}</span>。NVDS 乒乓双区保证任一时刻掉电，读到的都是完整的一份旧值或一份完整新值。</p>
+    <p><span class="kv">{active_slot, try_slot, try_cnt, flags}</span>。flags.bit0 = OTA_AB_FLAG_AUTO_RB_DIS，1=关闭自动回滚——擦除态 0xFF 即<strong>默认关闭</strong>。NVDS 乒乓双区保证任一时刻掉电，读到的都是完整的一份旧值或一份完整新值。</p>
   </div>
 </div>
-<p class="sub">「3 次」就数在 NV14 的 <span class="mono">try_cnt</span> 里：2nd boot 每次跳转试运行固件前把它 +1，应用层确认（<span class="mono">ota_ab_confirm()</span>）后状态离开 TRYING，计数自然失效。</p>
+<p class="sub">「3 次」就数在 NV14 的 <span class="mono">try_cnt</span> 里：2nd boot 每次跳转试运行固件前把它 +1，应用层确认（<span class="mono">ota_ab_confirm()</span>）后状态离开 TRYING，计数自然失效；自动回滚关闭期间它饱和在 0xFF，不会回绕。</p>
 
 <h2><span class="sec">01</span>全过程时间线（新固件一直起不来的最坏情况）</h2>
-<p class="sub">例：槽 A 运行 v0.1（已确认），OTA 下载 v0.2 到槽 B。横向每一列是一次开机，卡片底部是该次开机的结局。</p>
+<p class="sub">例：槽 A 运行 v0.1（已确认），OTA 下载 v0.2 到槽 B。横向每一列是一次开机，卡片底部是该次开机的结局。下图为<strong>已使能</strong>自动回滚时的完整链路（默认关闭）。</p>
 <div class="dgwrap">
 <svg viewBox="0 0 1010 322" width="1010" height="322" role="img" aria-label="A/B OTA 三次失败自动回滚时间线">
   <defs>
@@ -181,8 +181,8 @@ code.ref { font-family: "JetBrains Mono", monospace; font-size: 12.5px; backgrou
     <rect x="832" y="26" width="172" height="30" rx="10" fill="var(--good-bg)"/>
     <rect x="832" y="46" width="172" height="10" fill="var(--good-bg)"/>
     <text x="918" y="46" text-anchor="middle" font-size="13" font-weight="600" fill="var(--good)">⑤ 开机 #4 → 自动回滚</text>
-    <text x="844" y="78"  font-size="12" class="m" fill="var(--ink)">cnt=3 ≥ 3，判定：</text>
-    <text x="844" y="96"  font-size="12.5" fill="var(--ink)">新固件无法自我确认</text>
+    <text x="844" y="78"  font-size="12" class="m" fill="var(--ink)">cnt=3 ≥ 3（已使能）</text>
+    <text x="844" y="96"  font-size="12.5" fill="var(--ink)">判定：新固件无法自我确认</text>
     <text x="844" y="120" font-size="12.5" fill="var(--ink)">全量 CRC 校验槽 A ✓</text>
     <text x="844" y="144" font-size="12" class="m" fill="var(--good)">NV14 ← {A, —, cnt:0}</text>
     <text x="844" y="164" font-size="12" class="m" fill="var(--good)">NV1 ← NORMAL</text>
@@ -192,7 +192,7 @@ code.ref { font-family: "JetBrains Mono", monospace; font-size: 12.5px; backgrou
   </g>
 
   <line x1="20" y1="300" x2="992" y2="300" stroke="var(--line)" stroke-width="1.2"/>
-  <text x="20" y="316" font-size="11.5" fill="var(--muted)">仅第①步在应用层；②–⑤ 全部发生在 2nd boot，与新固件内容无关</text>
+  <text x="20" y="316" font-size="11.5" fill="var(--muted)">仅第①步在应用层；②–⑤ 在 2nd boot 完成，与新固件内容无关；⑤ 需已使能自动回滚（默认关闭）</text>
   <text x="992" y="316" text-anchor="end" font-size="11.5" fill="var(--muted)">OTA_AB_MAX_BOOT_RETRY = 3</text>
 </svg>
 </div>
@@ -210,7 +210,7 @@ code.ref { font-family: "JetBrains Mono", monospace; font-size: 12.5px; backgrou
   <!-- spine -->
   <rect x="60" y="12" width="240" height="52" rx="8" fill="var(--code-bg)" stroke="var(--line)"/>
   <text x="180" y="33" text-anchor="middle" font-size="12.5" fill="var(--ink)">开机：读 NV1 状态 + NV14</text>
-  <text x="180" y="52" text-anchor="middle" font-size="12" class="m" fill="var(--ink)">{active, try, cnt}（0xFF 归一化）</text>
+  <text x="180" y="52" text-anchor="middle" font-size="12" class="m" fill="var(--ink)">{active, try, cnt, flags}</text>
 
   <line x1="180" y1="64" x2="180" y2="82" stroke="var(--muted)" stroke-width="1.4" marker-end="url(#ar2)"/>
 
@@ -230,7 +230,7 @@ code.ref { font-family: "JetBrains Mono", monospace; font-size: 12.5px; backgrou
 
   <rect x="60" y="142" width="240" height="52" rx="8" fill="var(--surface)" stroke="var(--bad)" stroke-width="1.6"/>
   <text x="180" y="163" text-anchor="middle" font-size="12.5" fill="var(--ink)">NV1==TRYING 且 cnt ≥ 3？</text>
-  <text x="180" y="181" text-anchor="middle" font-size="11.5" fill="var(--muted)">（试运行固件连续 3 次没能确认）</text>
+  <text x="180" y="181" text-anchor="middle" font-size="11.5" fill="var(--muted)">（3 次未确认，且已使能；默认关闭）</text>
 
   <line x1="300" y1="168" x2="356" y2="168" stroke="var(--muted)" stroke-width="1.4" marker-end="url(#ar2)"/>
   <rect x="308" y="159" width="26" height="18" rx="4" fill="var(--code-bg)"/>
@@ -305,13 +305,13 @@ code.ref { font-family: "JetBrains Mono", monospace; font-size: 12.5px; backgrou
   <tr><th>掉电时机</th><th>重启后 NV1 / NV14 状态</th><th>boot 的决策</th><th>结果</th></tr>
   <tr><td>写 NV14 前后、NV1 前</td><td class="mut">NV1 仍是旧值（REQ_TRY 之前）</td><td class="mut">不进 TRYING 分支，正常启动旧固件</td><td class="out-good">升级未生效，无影响</td></tr>
   <tr><td>NV1=TRYING 已写、跳转前</td><td class="mut">NV1=TRYING，cnt 已 +1</td><td class="mut">重走校验 → 再跳转（幂等）</td><td class="out-good">等价于多一次重启，最多多计 1 次</td></tr>
-  <tr><td>试运行固件运行中</td><td class="mut">NV1=TRYING，cnt 停在当前值</td><td class="mut">cnt&lt;3 → 继续试；≥3 → 自动回滚</td><td class="out-good">两种结局都安全</td></tr>
+  <tr><td>试运行固件运行中</td><td class="mut">NV1=TRYING，cnt 停在当前值</td><td class="mut">cnt&lt;3 → 继续试；≥3 且已使能 → 自动回滚（默认关闭）</td><td class="out-good">两种结局都安全</td></tr>
   <tr><td>自动回滚写 NV14/NV1 中途</td><td class="mut">读到旧值或新值，都是完整一份</td><td class="mut">下一轮重入，收敛到同一决策</td><td class="out-good">最坏多一次开机，不变砖</td></tr>
 </table>
 
 <h2><span class="sec">04</span>设计取舍，需要知道的边界</h2>
 <ul class="edge">
-  <li><strong>计的是开机次数，不是崩溃次数。</strong>试运行窗口内（固件正常跑、但还没到 3 秒自检点）人为断电 3 次也会触发回滚——代价是重新下发一次 OTA，不是损失。窗口很短：上电 → 联网 → 自检 → 确认，通常几十秒内完成。</li>
+  <li><strong>计的是开机次数，不是崩溃次数——所以默认关闭。</strong>试运行窗口内（固件正常跑、但还没到自检点）快速连续上下电 3 次也会触发回滚，客户设备电源不稳时健康固件会被误判。写 APP 的人确认固件总能跑到自检点后，调用 <code class="ref">ota_ab_auto_rollback_enable(LN_TRUE)</code> 打开；关闭期间计数器饱和在 0xFF，永不触发。</li>
   <li><strong>阈值可调。</strong><code class="ref">OTA_AB_MAX_BOOT_RETRY</code> 定义在 <code class="ref">ota_types.h</code>，当前为 3。</li>
   <li><strong>首次全量、重试只查头。</strong>全镜像 CRC（约 600KB）只在 cnt==0 时做；崩溃循环里每次开机只花头部校验的时间，回滚更快。</li>
   <li><strong>自动回滚是给「连自检都跑不到」的固件的兜底。</strong>固件能跑但业务异常（传感器失联、服务器连不上），靠应用层在 <code class="ref">ota_new_image_self_check()</code> 里判定后调用 <code class="ref">ota_ab_rollback()</code>——两条路径互补。</li>
@@ -321,13 +321,14 @@ code.ref { font-family: "JetBrains Mono", monospace; font-size: 12.5px; backgrou
 
 <h2><span class="sec">05</span>代码位置</h2>
 <ul class="edge">
-  <li>计数判定与自动回滚：<code class="ref">components/fota/ota_agent/ota_agent.c</code> — <span class="mono">ota_ab_boot_agent()</span> 中 <span class="mono">try_cnt &gt;= OTA_AB_MAX_BOOT_RETRY</span> 分支</li>
+  <li>计数判定与自动回滚：<code class="ref">components/fota/ota_agent/ota_agent.c</code> — <span class="mono">ota_ab_boot_agent()</span> 中 <span class="mono">try_cnt &gt;= OTA_AB_MAX_BOOT_RETRY</span> 分支（需 NV14 flags 未置 OTA_AB_FLAG_AUTO_RB_DIS）</li>
+  <li>自动回滚开关 API（默认关闭）：<span class="mono">ota_ab_auto_rollback_enable() / ota_ab_auto_rollback_is_enabled()</span>，标志位定义在 <code class="ref">ota_types.h</code>；当前状态亦可见于 AT+OTA_STATUS</li>
   <li>提交写序（NV14 先于 NV1）：<span class="mono">ab_ctrl_write() → ab_state_write()</span> 同文件</li>
   <li>阈值定义：<code class="ref">components/fota/ota_agent/ota_types.h</code></li>
   <li>应用层自检 / 确认 / 回滚模板：<code class="ref">project/http_ota_example/app/usr_app.c</code> — <span class="mono">ota_ab_post_process()</span></li>
   <li>完整设计文档：<code class="ref">project/http_ota_example/README_OTA_AB.md</code></li>
 </ul>
 
-<div class="note">一句话总结：把「新固件是否可用」的裁决权拆成两层——能跑到应用层的，由自检代码裁决（确认或人工回滚）；跑不到的，由 2nd boot 用开机计数兜底。两层都失效之前，旧固件始终原地可启动，设备不可能因 OTA 变砖。</div>
+<div class="note">一句话总结：把「新固件是否可用」的裁决权拆成两层——能跑到应用层的，由自检代码裁决（确认或人工回滚）；跑不到的，可由 2nd boot 用开机计数兜底（默认关闭，应用层显式使能）。两层都失效之前，旧固件始终原地可启动，设备不可能因 OTA 变砖。</div>
 
 </div>

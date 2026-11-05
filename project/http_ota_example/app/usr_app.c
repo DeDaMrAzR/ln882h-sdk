@@ -238,8 +238,14 @@ static int ota_new_image_self_check(void)
  *        2. if this firmware is an unconfirmed(trying) image:
  *             self-check passed  -> ota_ab_confirm(), it becomes the confirmed image;
  *             self-check failed  -> ota_ab_rollback() + reboot, previous firmware restored.
- *        NOTE: even if the app crashes before this function, 2nd boot rolls the
- *              device back automatically after OTA_AB_MAX_BOOT_RETRY boots.
+ *
+ *        NOTE about the "3 boots without confirm -> automatic rollback" watchdog:
+ *        it is DISABLED by default. A device on an unstable customer power supply
+ *        may power-cycle rapidly several times inside the trying window, which is
+ *        not a firmware fault and must not cause a rollback. Enable it once at
+ *        startup ONLY if the app is sure it can always reach the self-check below:
+ *            ota_ab_auto_rollback_enable(LN_TRUE);
+ *        Current state is shown by "AT+OTA_STATUS".
  */
 static void ota_ab_post_process(void)
 {
@@ -256,6 +262,8 @@ static void ota_ab_post_process(void)
 
     LOG(LOG_LVL_INFO, "OTA A/B: state=0x%08x, running=slot%d, active=slot%d, try=slot%d(cnt=%d)\r\n",
             st.state, st.running_slot, st.active_slot, st.try_slot, st.try_cnt);
+    LOG(LOG_LVL_INFO, "OTA A/B: auto-rollback(3-boot retry) %s\r\n",
+            (LN_TRUE == ota_ab_auto_rollback_is_enabled()) ? "enabled" : "disabled(default)");
 
     if (UPG_STATE_AB_TRYING != st.state) {
         return;

@@ -55,8 +55,10 @@
 bit:  [7:0]  active_slot   当前持有启动权的槽(0=APP, 1=APP2)。正常态=已确认
                              固件所在槽；试运行态=正在试运行的新固件所在槽
       [15:8] try_slot      下次开机要试运行的槽(无试运行时=0xFF/NONE)
-      [23:16]try_cnt       本次试运行已连续开机的次数
-      [31:24]reserved
+      [23:16]try_cnt       本次试运行已连续开机的次数（自动回滚关闭时饱和在0xFF）
+      [31:24]flags         功能开关位域。bit0=OTA_AB_FLAG_AUTO_RB_DIS：
+                            1=关闭"3次未确认自动回滚"；擦除态 0xFF 即默认关闭，
+                            由应用层 ota_ab_auto_rollback_enable() 决定是否打开
 ```
 
 ### 2nd boot 每次开机的决策（ota_boot_upgrade_agent）
@@ -65,9 +67,10 @@ bit:  [7:0]  active_slot   当前持有启动权的槽(0=APP, 1=APP2)。正常�
 读取 NV1/NV14
 ├─ 0x13 AB_REQ_TRY 或 0x11 AB_TRYING：
 │    目标槽 = NV14.try_slot
-│    ├─ TRYING 且 try_cnt >= 3(OTA_AB_MAX_BOOT_RETRY)
+│    ├─ TRYING 且 try_cnt >= 3(OTA_AB_MAX_BOOT_RETRY) 且已使能自动回滚
 │    │     → 新固件连续 3 次开机都未能调用确认（大概率起不来/连不上）
 │    │       自动回滚：全量校验另一槽(旧固件)，active 切回旧槽并跳转它
+│    │       （默认关闭：NV14 flags bit0，由 ota_ab_auto_rollback_enable() 打开）
 │    ├─ 校验目标槽镜像：第 1 次(try_cnt==0)做 全镜像 CRC32；
 │    │   重试时只做 镜像头CRC（加快反复重启场景的回滚速度）
 │    │   ├─ 校验失败 → 放弃本次试运行，直接启动 active 旧固件
@@ -79,6 +82,11 @@ bit:  [7:0]  active_slot   当前持有启动权的槽(0=APP, 1=APP2)。正常�
 ```
 
 ### 试运行失败自动回滚（3 次计数）逐步分解
+
+> **默认关闭。** 客户设备电源不稳定时，试运行窗口内的快速连续上下电也会被计入
+> 开机次数，健康的新固件会被误判回滚——因此该机制**默认不启用**，由应用层评估后
+> 调用 `ota_ab_auto_rollback_enable(LN_TRUE)` 显式打开（`AT+OTA_STATUS` 可查看
+> 当前开关状态）。以下时间线均为**已使能**时的行为。
 
 以槽 A 运行已确认的 v0.1、OTA 下载 v0.2 到槽 B 为例，最坏情况（新固件一直起不来）
 的完整开机时间线：
@@ -119,9 +127,11 @@ bit:  [7:0]  active_slot   当前持有启动权的槽(0=APP, 1=APP2)。正常�
 
 已知取舍：
 
-- 计的是**开机次数**而非崩溃次数：试运行窗口内（上电到自检确认之间）人为断电
-  3 次也会触发回滚，代价只是重新下发一次 OTA。窗口很短：上电 → 联网 → 自检 →
-  确认，通常几十秒内完成。
+- 计的是**开机次数**而非崩溃次数：试运行窗口内（上电到自检确认之间）快速连续
+  上下电 3 次也会触发回滚。客户设备电源不稳定时恰是这种场景——健康的新固件会被
+  误判，所以该机制**默认关闭**，由写 APP 的人确认自己的固件总能跑到自检点、且
+  需要崩溃循环兜底时，才调用 `ota_ab_auto_rollback_enable(LN_TRUE)` 打开。
+  关闭期间计数器饱和在 0xFF，不会回绕、永不触发。
 - 阈值 `OTA_AB_MAX_BOOT_RETRY`（当前 3）在 `components/fota/ota_agent/ota_types.h` 可调。
 - 两槽同时损坏才无路可退：试运行期间旧槽只读不写；boot 对此的处理是留在当前槽
   等待再次 OTA。
@@ -140,7 +150,7 @@ bit:  [7:0]  active_slot   当前持有启动权的槽(0=APP, 1=APP2)。正常�
 | 校验失败（传输损坏）     | 不写 NVDS；立即重启恢复系统（OTA 期间可能已释放资源） | 升级被拒绝，重启后照常运行旧固件 |
 | 状态提交失败（NVDS 出错） | 无条件重启；NV1 未写成功则 boot 走默认分支启动旧固件 | 升级未生效，系统恢复完整 |
 | 写完 NV14、NV1 未写      | NV1 仍为旧状态，boot 走默认分支启动 active 旧固件   | 升级未生效 |
-| NV1=TRYING 后反复重启    | try_cnt 递增，≥3 次自动回滚旧固件                  | 自动恢复 |
+| NV1=TRYING 后反复重启    | try_cnt 递增，≥3 次且已使能自动回滚则回滚旧固件（默认关闭） | 自动恢复（需使能） |
 | 试运行中应用层自检失败    | 应用层 `ota_ab_rollback()` 置 NV1=ROLLBACK_REQ 并重启 | 手动回滚 |
 | NVDS 写入本身掉电        | NVDS 为乒乓双区+标志扇区，最多丢最后一次写入，不会凭空造出危险状态 | 安全 |
 
@@ -155,6 +165,8 @@ int  ota_ab_get_status(ota_ab_status_t*);/* state/active/try/cnt/running 快照 
 int  ota_ab_request_try(uint8_t slot);   /* 请求下次开机试运行 slot（OTA 下载校验后调用）*/
 int  ota_ab_confirm(void);               /* 新固件自检通过后确认（仅 TRYING 态可调用）*/
 int  ota_ab_rollback(void);              /* 请求回滚，成功后调用方负责重启 */
+int  ota_ab_auto_rollback_enable(uint8_t en); /* "3次未确认自动回滚"开关，默认关闭，应用层决定是否打开 */
+int  ota_ab_auto_rollback_is_enabled(void);   /* 查询该开关当前状态（AT+OTA_STATUS 亦可见） */
 ```
 
 `app/usr_app.c` 内置了使用模板：
@@ -164,15 +176,15 @@ int  ota_ab_rollback(void);              /* 请求回滚，成功后调用方负
 - `ota_ab_post_process()`：开机联网后 3 秒执行——处于 TRYING 态时，自检通过 →
   `ota_ab_confirm()` 转正；自检失败 → `ota_ab_rollback()` + `ln_chip_reboot()` 回滚。
 
-> 即使应用层自检代码永远执行不到（新固件早期 hardfault），boot 侧 try_cnt≥3 的
-> 自动回滚仍然兜底。
+> 若已调用 `ota_ab_auto_rollback_enable(LN_TRUE)` 使能自动回滚，即使应用层自检
+> 代码永远执行不到（新固件早期 hardfault），boot 侧 try_cnt≥3 的强制回滚仍然兜底。
 
 ## 6. AT 命令
 
 | 命令                              | 说明                                        |
 |-----------------------------------|---------------------------------------------|
 | `AT+START_HTTPC_OTA=<uri>`        | 从 HTTP 服务器下载固件到备用槽并自动进入试运行（下载结束后无论校验/提交成败均重启恢复系统） |
-| `AT+OTA_STATUS`                   | 查询 A/B 状态（state/运行槽/active/try/次数） |
+| `AT+OTA_STATUS`                   | 查询 A/B 状态（state/运行槽/active/try/次数/自动回滚开关） |
 | `AT+OTA_CONFIRM`                  | 手动确认当前试运行固件                        |
 | `AT+OTA_ROLLBACK`                 | 手动回滚到另一槽（校验通过后自动重启）          |
 

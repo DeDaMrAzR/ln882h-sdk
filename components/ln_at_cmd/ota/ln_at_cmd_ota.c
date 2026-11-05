@@ -449,6 +449,8 @@ static ln_at_err_t ln_at_get_ota_ab_status(const char *name)
     ln_at_printf("%s: state=0x%08x(%s)\r\n", name, st.state, ota_ab_state_str(st.state));
     ln_at_printf("%s: running=slot%d active=slot%d try=slot%d(cnt=%d)\r\n", name,
                  st.running_slot, st.active_slot, st.try_slot, st.try_cnt);
+    ln_at_printf("%s: auto-rollback(3-boot retry)=%s\r\n", name,
+                 (LN_TRUE == ota_ab_auto_rollback_is_enabled()) ? "enabled" : "disabled(default)");
     ln_at_printf("%s: slot0=APP@0x%08x slot1=APP2@0x%08x\r\n", name,
                  APP_SPACE_OFFSET, APP2_SPACE_OFFSET);
     ln_at_printf(LN_AT_RET_OK_STR);

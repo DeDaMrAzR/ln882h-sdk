@@ -62,13 +62,23 @@ typedef struct {
     uint8_t  active_slot;   /*< slot which boot considers as the running/confirmed one */
     uint8_t  try_slot;      /*< slot whose image is being tried, OTA_AB_SLOT_NONE if none */
     uint8_t  try_cnt;       /*< how many times boot has (re)started the unconfirmed image */
-    uint8_t  reserved;      /*< 0xFF */
+    uint8_t  flags;         /*< feature switches, see OTA_AB_FLAG_*, erased NVDS reads 0xFF */
 } ota_ab_ctrl_t;
 
 typedef union {
     ota_ab_ctrl_t   ctrl;
     uint32_t        value;
 } ota_ab_ctrl_u;
+
+/* NV14 flags(byte [31:24]):
+ * OTA_AB_FLAG_AUTO_RB_DIS: set = DISABLE the "try_cnt >= OTA_AB_MAX_BOOT_RETRY
+ * forced rollback" logic in 2nd boot. Erased NVDS reads 0xFF, so the flag is SET
+ * and the feature is DISABLED by default; the app decides whether to enable it
+ * via ota_ab_auto_rollback_enable(LN_TRUE). Rationale: with an unstable customer
+ * power supply the device may power-cycle rapidly several times inside the trying
+ * window, which is NOT a firmware fault and must not cause a rollback.
+ */
+#define OTA_AB_FLAG_AUTO_RB_DIS    (0x01u)
 
 /* max boot retries of an unconfirmed image before automatic rollback */
 #ifndef OTA_AB_MAX_BOOT_RETRY
