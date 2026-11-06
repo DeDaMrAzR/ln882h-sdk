@@ -8,6 +8,7 @@
 #include "colink_light_control.h"
 #include "colink_light_timer.h"
 #include "colink_lan.h"
+#include "colink_network.h"
 #include "colink_plug_control.h"
 #include "colink_remote_control.h"
 #include "colink_mcu_driver_port.h"
@@ -392,46 +393,70 @@ static int colink_plug_set_alarmType(cJSON *obj, char **rsp)
 
     alarmType = cJSON_GetObjectItem(obj, "alarmType");
     //Log_i("%s", alarmType->valuestring);
+    //告警类型字段缺失或非字符串时，保持默认告警配置直接返回，防止空指针解引用
+    if(!alarmType || !alarmType->valuestring)
+    {
+        Log_e("alarmType invalid");
+        return -1;
+    }
     if(strchr(alarmType->valuestring, 'p')) {
         alarmItem = cJSON_GetObjectItem(obj, "alarmPValue");
         t_min = cJSON_GetArrayItem(alarmItem, 0);
         t_max = cJSON_GetArrayItem(alarmItem, 1);
-        plug_alarm->alarm_pv[0] = t_min->valuedouble;
-        plug_alarm->alarm_pv[1] = t_max->valuedouble;
-        if(plug_alarm->alarm_pv[0] > 0)
-            plug_alarm->alarm_type |= COLINK_ENERGY_ALARM_PV_MIN;
-        if(plug_alarm->alarm_pv[1] > 0)
-            plug_alarm->alarm_type |= COLINK_ENERGY_ALARM_PV_MAX;
-        Log_i("pv min %02f, max %02f", plug_alarm->alarm_pv[0], plug_alarm->alarm_pv[1]);
+        if(t_min && t_max) {
+            plug_alarm->alarm_pv[0] = t_min->valuedouble;
+            plug_alarm->alarm_pv[1] = t_max->valuedouble;
+            if(plug_alarm->alarm_pv[0] > 0)
+                plug_alarm->alarm_type |= COLINK_ENERGY_ALARM_PV_MIN;
+            if(plug_alarm->alarm_pv[1] > 0)
+                plug_alarm->alarm_type |= COLINK_ENERGY_ALARM_PV_MAX;
+            Log_i("pv min %02f, max %02f", plug_alarm->alarm_pv[0], plug_alarm->alarm_pv[1]);
+        }
     }
 
     if(strchr(alarmType->valuestring, 'c')) {
         alarmItem = cJSON_GetObjectItem(obj, "alarmCValue");
         t_min = cJSON_GetArrayItem(alarmItem, 0);
         t_max = cJSON_GetArrayItem(alarmItem, 1);
-        plug_alarm->alarm_cv[0] = t_min->valuedouble;
-        plug_alarm->alarm_cv[1] = t_max->valuedouble;
-        if(plug_alarm->alarm_cv[0] > 0)
-            plug_alarm->alarm_type |= COLINK_ENERGY_ALARM_CV_MIN;
-        if(plug_alarm->alarm_cv[1] > 0)
-            plug_alarm->alarm_type |= COLINK_ENERGY_ALARM_CV_MAX;
-        Log_i("cv min %02f, max %02f", plug_alarm->alarm_cv[0], plug_alarm->alarm_cv[1]);
+        if(t_min && t_max) {
+            plug_alarm->alarm_cv[0] = t_min->valuedouble;
+            plug_alarm->alarm_cv[1] = t_max->valuedouble;
+            if(plug_alarm->alarm_cv[0] > 0)
+                plug_alarm->alarm_type |= COLINK_ENERGY_ALARM_CV_MIN;
+            if(plug_alarm->alarm_cv[1] > 0)
+                plug_alarm->alarm_type |= COLINK_ENERGY_ALARM_CV_MAX;
+            Log_i("cv min %02f, max %02f", plug_alarm->alarm_cv[0], plug_alarm->alarm_cv[1]);
+        }
     }
 
     if(strchr(alarmType->valuestring, 'v')) {
         alarmItem = cJSON_GetObjectItem(obj, "alarmVValue");
         t_min = cJSON_GetArrayItem(alarmItem, 0);
         t_max = cJSON_GetArrayItem(alarmItem, 1);
-        plug_alarm->alarm_vv[0] = t_min->valuedouble;
-        plug_alarm->alarm_vv[1] = t_max->valuedouble;
-        if(plug_alarm->alarm_vv[0] > 0)
-            plug_alarm->alarm_type |= COLINK_ENERGY_ALARM_VV_MIN;
-        if(plug_alarm->alarm_vv[1] > 0)
-            plug_alarm->alarm_type |= COLINK_ENERGY_ALARM_VV_MAX;
-        Log_i("vv min %02f, max %02f", plug_alarm->alarm_vv[0], plug_alarm->alarm_vv[1]);
+        if(t_min && t_max) {
+            plug_alarm->alarm_vv[0] = t_min->valuedouble;
+            plug_alarm->alarm_vv[1] = t_max->valuedouble;
+            if(plug_alarm->alarm_vv[0] > 0)
+                plug_alarm->alarm_type |= COLINK_ENERGY_ALARM_VV_MIN;
+            if(plug_alarm->alarm_vv[1] > 0)
+                plug_alarm->alarm_type |= COLINK_ENERGY_ALARM_VV_MAX;
+            Log_i("vv min %02f, max %02f", plug_alarm->alarm_vv[0], plug_alarm->alarm_vv[1]);
+        }
     }
 
     ln_kv_set((const char *)DEVICE_COLINK_MENERGY_ALARM, (void *)plug_alarm, sizeof(colink_energy_alarm_t));
+
+    //局域网设置时,云端不感知,通过长链接上报同步告警配置到APP/云端
+    if(COLINK_APP_CMD_LAN == g_cmd_src_type && DEVICE_ONLINE == colinkGetNetStatus())
+    {
+        char *alarm_pkt = NULL;
+        colink_plug_pkt_alarmType(&alarm_pkt);
+        if(alarm_pkt)
+        {
+            colinkSendUpdate(alarm_pkt);
+            OS_Free(alarm_pkt);
+        }
+    }
     //colink_plug_pkt_common(rsp);
 
     return 0;
@@ -594,6 +619,12 @@ static int colink_plug_set_oneKwh(cJSON *obj, char **rsp)
         return -1;
     }
     oneKwh = cJSON_GetObjectItem(obj, "oneKwh");
+    //oneKwh字段缺失或非字符串(嵌套对象内无"oneKwh"键/值为数字等)时直接返回，防止空指针解引用
+    if(!oneKwh || !oneKwh->valuestring)
+    {
+        Log_e("oneKwh invalid");
+        return -1;
+    }
     if(!colinkStrcmp(oneKwh->valuestring, "start")) {
         //start = cJSON_GetObjectItem(obj, "startTime");
         energy_env->record_en = 1;
@@ -611,7 +642,7 @@ static int colink_plug_set_oneKwh(cJSON *obj, char **rsp)
 
     if(!is_get) {
         colink_energy_msg_send(COLINK_ENERGY_MSG_STORE_FORCE, NULL, 0);
-        //colink_plug_pkt_common(rsp);
+        colink_plug_pkt_common(rsp);
     } else {
         colink_plug_pkt_oneKwh(rsp);
     }
@@ -1019,22 +1050,56 @@ int colink_plug_pkt_configure(char **data)
     return 0;
 }
 
+//构造告警阈值数组,如[-1,240]
+//阈值按两位小数四舍五入,避免float直接转double后同步出精度噪声(如0.3 -> 0.30000001192092896)
+static double colink_alarm_thd_round(float v)
+{
+    return (double)((int)(v * 100 + ((v >= 0) ? 0.5f : -0.5f))) / 100.0;
+}
+
+static cJSON *colink_alarm_threshold_arr(float *thd)
+{
+    cJSON *arr = cJSON_CreateArray();
+    if(arr) {
+        cJSON_AddItemToArray(arr, cJSON_CreateNumber(colink_alarm_thd_round(thd[0])));
+        cJSON_AddItemToArray(arr, cJSON_CreateNumber(colink_alarm_thd_round(thd[1])));
+    }
+    return arr;
+}
+
 static int colink_plug_pkt_alarmType(char **data)
 {
     cJSON *root = NULL;
-    //cJSON *type = NULL;
-    colink_energy_env_t *p_energy_drv = get_colink_energy_handle();
+    char alarm_type_str[4] = {0};
+    uint8_t type_idx = 0;
+    colink_energy_alarm_t *p_alarm = &get_colink_energy_handle()->alarm;
 
     root = cJSON_CreateObject();
     if (!root)
     {
-        Log_e("cJSON_PrintUnformatted failed");
+        Log_e("cJSON_CreateObject failed");
         cJSON_Delete(root);
         return -1;
     }
 
+    //按告警使能位重建alarmType字符串,如"pcv"
+    if(p_alarm->alarm_type & (COLINK_ENERGY_ALARM_PV_MIN | COLINK_ENERGY_ALARM_PV_MAX))
+        alarm_type_str[type_idx++] = 'p';
+    if(p_alarm->alarm_type & (COLINK_ENERGY_ALARM_CV_MIN | COLINK_ENERGY_ALARM_CV_MAX))
+        alarm_type_str[type_idx++] = 'c';
+    if(p_alarm->alarm_type & (COLINK_ENERGY_ALARM_VV_MIN | COLINK_ENERGY_ALARM_VV_MAX))
+        alarm_type_str[type_idx++] = 'v';
+
+    cJSON_AddStringToObject(root, "alarmType", alarm_type_str);
+    cJSON_AddItemToObject(root, "alarmVValue", colink_alarm_threshold_arr(p_alarm->alarm_vv));
+    cJSON_AddItemToObject(root, "alarmCValue", colink_alarm_threshold_arr(p_alarm->alarm_cv));
+    cJSON_AddItemToObject(root, "alarmPValue", colink_alarm_threshold_arr(p_alarm->alarm_pv));
+
     *data = cJSON_PrintUnformatted(root);
-    Log_i("json packet [%s]", *data);
+    if(*data)
+        Log_i("json packet [%s]", *data);
+    else
+        Log_e("cJSON_PrintUnformatted failed");
 
     cJSON_Delete(root);
 
@@ -1570,6 +1635,12 @@ int colink_cmd_json_parse(char *data, char *seq, uint8_t type)
         if (item_obj)
         {
             Log_i("item [%s] handle", colink_plug_cmd_map[i].item);
+            //同一报文命中多个item时，释放上一个handler已生成的应答，避免被覆盖后泄漏(应答以最后一个handler为准)
+            if(rsp)
+            {
+                OS_Free(rsp);
+                rsp = NULL;
+            }
             colink_plug_cmd_map[i].func_entry(json_root, &rsp);
             //break;
         }
