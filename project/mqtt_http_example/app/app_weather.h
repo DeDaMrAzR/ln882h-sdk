@@ -1,0 +1,29 @@
+#ifndef __APP_WEATHER_H__
+#define __APP_WEATHER_H__
+
+#include "app_types.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef void (*app_weather_update_cb_t)(const app_weather_t *w, void *arg);
+
+int app_weather_init(void);
+int app_weather_reg_update_cb(app_weather_update_cb_t cb, void *arg);
+int app_weather_refresh_now(uint8_t relocate);
+int app_weather_get(app_weather_t *out);
+int app_weather_get_location(app_location_t *out);
+int app_weather_is_refreshing(uint8_t *yes);
+
+int app_weather_locate   (app_location_t *out);
+int app_weather_fetch    (const app_location_t *loc, app_weather_t *out);
+int app_weather_parse_loc(const char *json, app_location_t *out);
+int app_weather_parse_now(const char *json, app_weather_t *out);
+const char *app_weather_wmo_text(int code);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* __APP_WEATHER_H__ */

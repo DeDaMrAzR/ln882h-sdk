@@ -58,13 +58,22 @@
  */
 #define CFG_UART0_TX_BUF_SIZE      256
 #define CFG_UART0_RX_BUF_SIZE      256
-#define CFG_UART1_TX_BUF_SIZE      128
-#define CFG_UART1_RX_BUF_SIZE      256
+#define CFG_UART1_TX_BUF_SIZE      512
+#define CFG_UART1_RX_BUF_SIZE      512
 #define CFG_UART2_TX_BUF_SIZE      128
 #define CFG_UART2_RX_BUF_SIZE      256
 
 #define CFG_UART_BAUDRATE_LOG      921600
 #define CFG_UART_BAUDRATE_CONSOLE  115200
+
+/*
+ * Application config: web provisioning / weather / AT.
+ * See the project interface spec V1.0 under proj_ref/
+ */
+#define CFG_WEB_PORT                (80)
+#define CFG_WEBCFG_TIMEOUT_S        (180)
+#define CFG_WIFI_CONN_TIMEOUT_MS    (30000)
+#define CFG_AP_SSID_PREFIX          "DUKA_"
 
 
 #endif /* _PROJ_CONFIG_H_ */

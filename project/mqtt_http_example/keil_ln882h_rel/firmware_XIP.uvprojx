@@ -614,6 +614,56 @@
               <FileType>1</FileType>
               <FilePath>..\app\usr_ble_app.c</FilePath>
             </File>
+            <File>
+              <FileName>app_types.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\app\app_types.h</FilePath>
+            </File>
+            <File>
+              <FileName>app_config.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\app\app_config.c</FilePath>
+            </File>
+            <File>
+              <FileName>app_core.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\app\app_core.c</FilePath>
+            </File>
+            <File>
+              <FileName>app_wifi.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\app\app_wifi.c</FilePath>
+            </File>
+            <File>
+              <FileName>app_web.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\app\app_web.c</FilePath>
+            </File>
+            <File>
+              <FileName>app_captive_dns.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\app\app_captive_dns.c</FilePath>
+            </File>
+            <File>
+              <FileName>app_time.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\app\app_time.c</FilePath>
+            </File>
+            <File>
+              <FileName>app_weather.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\app\app_weather.c</FilePath>
+            </File>
+            <File>
+              <FileName>app_at.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\app\app_at.c</FilePath>
+            </File>
+            <File>
+              <FileName>cJSON.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\app\cJSON.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
@@ -1009,6 +1059,11 @@
         <Group>
           <GroupName>lwip213/core</GroupName>
           <Files>
+            <File>
+              <FileName>sntp.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\..\components\net\lwip-2.1.3\src\apps\sntp\sntp.c</FilePath>
+            </File>
             <File>
               <FileName>autoip.c</FileName>
               <FileType>1</FileType>

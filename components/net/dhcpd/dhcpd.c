@@ -2,6 +2,7 @@
 #include "dhcpd.h"
 #include "dhcpd_api.h"
 #include "lwip/sockets.h"
+#include "lwip/etharp.h"
 #include "osal/osal.h"
 #include "ln_types.h"
 
@@ -297,9 +298,22 @@ void dhcpd_handle_msg(struct raw_msg *msg)
     DHCPD_PRINTF("+--------------------------------------------\r\n\r\n");
 
     if(send_pkt_len > 0) {
+        struct dhcp_packet *reply = (struct dhcp_packet *)msg->send_buff;
+        struct eth_addr client_ethaddr;
+        ip4_addr_t offered_ip;
+
+        /* APSTA coexistence: the SoftAP's host->air BROADCAST path is
+         * unreliable - a broadcast OFFER/ACK never reaches the phone although
+         * unicast AP->STA works. Reply unicast to the client's MAC via a
+         * static ARP entry so the frame egresses as a normal unicast data
+         * frame (RFC 2131 permits a unicast reply once the chaddr is known). */
+        memcpy(client_ethaddr.addr, reply->chaddr, 6);
+        memcpy(&offered_ip.addr, reply->yiaddr, 4);
+        (void)etharp_add_static_entry(&offered_ip, &client_ethaddr);
+
         sockaddr_to.sin_family = AF_INET;
         sockaddr_to.sin_port = htons(BOOTP_REPLAY_PORT);
-        sockaddr_to.sin_addr.s_addr = htonl(INADDR_BROADCAST);
+        sockaddr_to.sin_addr.s_addr = offered_ip.addr;
 
         send_len = sendto(msg->socket_fd, msg->send_buff, send_pkt_len, 0, (struct sockaddr*)&sockaddr_to, sizeof(struct sockaddr_in));//200Byte
         if(send_len < 0) {

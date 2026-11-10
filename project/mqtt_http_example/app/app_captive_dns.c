@@ -1,0 +1,137 @@
+#include <string.h>
+
+#include "app_captive_dns.h"
+#include "app_types.h"
+#include "osal/osal.h"
+#include "utils/debug/log.h"
+#include "lwip/sockets.h"
+#include "lwip/inet.h"
+#include "lwip/ip4_addr.h"
+
+#define DNS_THREAD_STACK   (2 * 1024)
+#define DNS_RECV_TIMEOUT_MS (500)
+#define DNS_BUF_SIZE        (512)
+#define DNS_ANSWER_TAIL     (16)
+#define DNS_AP_IP           "192.168.4.1"   /* D9: fixed SoftAP address */
+
+static OS_Thread_t g_dns_thread;
+static uint8_t g_thread_created = 0;
+static volatile uint8_t g_enabled = 0;
+static volatile int     g_sock    = -1;
+
+static void dns_task_entry(void *params)
+{
+    char buf[DNS_BUF_SIZE];
+    struct sockaddr_in from;
+    socklen_t from_len;
+    ip4_addr_t ap_ip;
+
+    (void)params;
+    ap_ip.addr = ipaddr_addr(DNS_AP_IP);
+
+    while (1) {
+        int n;
+
+        if (!g_enabled || g_sock < 0) {
+            OS_MsDelay(200);
+            continue;
+        }
+
+        memset(buf, 0, sizeof(buf));
+        from_len = sizeof(from);
+        n = recvfrom(g_sock, buf, DNS_BUF_SIZE - DNS_ANSWER_TAIL, 0,
+                     (struct sockaddr *)&from, &from_len);
+        if (n < 12 || !g_enabled) {
+            continue;
+        }
+        if ((buf[2] & 0x80) != 0) { /* not a query */
+            continue;
+        }
+
+        /* forged answer: QR + RA, ANCOUNT = 1, name ptr -> original query */
+        buf[2] |= 0x80;
+        buf[3] |= 0x80;
+        buf[7]  = 1;
+        buf[n++] = (char)0xC0;
+        buf[n++] = (char)0x0C;
+        buf[n++] = 0x00; buf[n++] = 0x01;  /* TYPE   = A  */
+        buf[n++] = 0x00; buf[n++] = 0x01;  /* CLASS  = IN */
+        buf[n++] = 0x00; buf[n++] = 0x00;
+        buf[n++] = 0x00; buf[n++] = 0x0A;  /* TTL    = 10 */
+        buf[n++] = 0x00; buf[n++] = 0x04;  /* RDLEN  = 4  */
+        buf[n++] = (char)ip4_addr1(&ap_ip);
+        buf[n++] = (char)ip4_addr2(&ap_ip);
+        buf[n++] = (char)ip4_addr3(&ap_ip);
+        buf[n++] = (char)ip4_addr4(&ap_ip);
+
+        (void)sendto(g_sock, buf, (size_t)n, 0,
+                     (const struct sockaddr *)&from, from_len);
+    }
+}
+
+int app_captive_dns_start(void)
+{
+    struct sockaddr_in addr;
+    struct timeval rcv_to;
+    int sock;
+
+    if (g_enabled) {
+        return APP_ERR_NONE;
+    }
+
+    if (!g_thread_created) {
+        if (OS_OK != OS_ThreadCreate(&g_dns_thread, "DnsSvr", dns_task_entry, NULL,
+                                     OS_PRIORITY_BELOW_NORMAL, DNS_THREAD_STACK)) {
+            LOG(LOG_LVL_ERROR, "[DNS] thread create failed\r\n");
+            return APP_ERR_NO_MEM;
+        }
+        g_thread_created = 1;
+    }
+
+    sock = socket(AF_INET, SOCK_DGRAM, 0);
+    if (sock < 0) {
+        LOG(LOG_LVL_ERROR, "[DNS] socket failed\r\n");
+        return APP_ERR_NETWORK;
+    }
+
+    rcv_to.tv_sec  = 0;
+    rcv_to.tv_usec = DNS_RECV_TIMEOUT_MS * 1000;
+    (void)setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &rcv_to, sizeof(rcv_to));
+
+    memset(&addr, 0, sizeof(addr));
+    addr.sin_family      = AF_INET;
+    addr.sin_addr.s_addr = INADDR_ANY;
+    addr.sin_port        = htons(53);
+    if (0 != bind(sock, (struct sockaddr *)&addr, sizeof(addr))) {
+        LOG(LOG_LVL_ERROR, "[DNS] bind:53 failed\r\n");
+        closesocket(sock);
+        return APP_ERR_NETWORK;
+    }
+
+    g_sock    = sock;
+    g_enabled = 1;
+    LOG(LOG_LVL_INFO, "[DNS] captive portal DNS started\r\n");
+    return APP_ERR_NONE;
+}
+
+int app_captive_dns_stop(void)
+{
+    int sock;
+
+    if (!g_enabled) {
+        return APP_ERR_NONE;
+    }
+    g_enabled = 0;
+    sock = g_sock;
+    g_sock = -1;
+    if (sock >= 0) {
+        closesocket(sock);
+    }
+    LOG(LOG_LVL_INFO, "[DNS] captive portal DNS stopped\r\n");
+    return APP_ERR_NONE;
+}
+
+uint8_t app_captive_dns_is_running(void)
+{
+    return g_enabled;
+}

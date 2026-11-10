@@ -9,6 +9,18 @@
 #define LWIP_USE_LN_USER_CHANGE    1
 /* ---------- User options end ------ */
 
+/* ------------------------------------------------------------------------- *
+ * SNTP for the weather/time feature (see project interface spec V1.0).
+ * NOTE: this is a shared SDK header - all projects using this lwip port are
+ * affected. sntp.c only includes lwIP headers, so the application callback
+ * must be declared here for SNTP_SET_SYSTEM_TIME() to compile.
+ * ------------------------------------------------------------------------- */
+#include <time.h>
+extern void app_time_on_sntp_update(time_t utc_sec);
+#define SNTP_SET_SYSTEM_TIME(sec)  app_time_on_sntp_update((time_t)(sec))
+#define SNTP_SERVER_DNS            1
+#define SNTP_MAX_SERVERS           2
+
 #define ETHARP_TRUST_IP_MAC        0
 #define IP_REASSEMBLY              1
 #define IP_FRAG                    1
@@ -54,9 +66,9 @@ a lot of data that needs to be copied, this should be set high. */
 /* MEMP_NUM_UDP_PCB: the number of UDP protocol control blocks. One per active UDP "connection". */
 #define MEMP_NUM_UDP_PCB        (4)
 /* MEMP_NUM_TCP_PCB: the number of simulatenously active TCP connections. */
-#define MEMP_NUM_TCP_PCB        (8)
+#define MEMP_NUM_TCP_PCB        (10)  /* + web server / httpsclient */
 /* MEMP_NUM_TCP_PCB_LISTEN: the number of listening TCP connections. */
-#define MEMP_NUM_TCP_PCB_LISTEN (3)
+#define MEMP_NUM_TCP_PCB_LISTEN (5)
 /* MEMP_NUM_TCP_SEG: the number of simultaneously queued TCP segments. */
 #define MEMP_NUM_TCP_SEG        TCP_SND_QUEUELEN
 /* MEMP_NUM_SYS_TIMEOUT: the number of simulateously active timeouts. */
@@ -108,6 +120,12 @@ a lot of data that needs to be copied, this should be set high. */
 /* ---------- DHCP options ---------- */
 #define LWIP_DHCP               1
 #define DHCP_CREATE_RAND_XID    1
+
+/* ---------- ARP options ---------- */
+/* dhcpd replies to DHCP clients unicast (APSTA SoftAP broadcast TX is
+ * unreliable), which adds a static ARP entry per reply. Default 0 compiles
+ * etharp_add_static_entry() out of the library -> link error in dhcpd.o. */
+#define ETHARP_SUPPORT_STATIC_ENTRIES 1
 
 
 #define LWIP_IPV4               1
@@ -195,7 +213,7 @@ a lot of data that needs to be copied, this should be set high. */
 /*----------- OS options ------------*/
 #define TCPIP_THREAD_NAME              "TCP/IP"
 #define TCPIP_THREAD_PRIO               OS_PRIORITY_ABOVE_NORMAL
-#define TCPIP_THREAD_STACKSIZE          (3*1024)
+#define TCPIP_THREAD_STACKSIZE          (6*1024)
 
 #define TCPIP_MBOX_SIZE                 (MEMP_NUM_TCPIP_MSG_INPKT + MEMP_NUM_TCPIP_MSG_API)
 #define DEFAULT_RAW_RECVMBOX_SIZE       (MEMP_NUM_NETBUF)

@@ -1,0 +1,696 @@
+#include <string.h>
+#include <stdio.h>
+
+#include "app_wifi.h"
+#include "app_config.h"
+#include "app_core.h"
+#include "proj_config.h"
+#include "osal/osal.h"
+#include "utils/debug/log.h"
+#include "utils/ln_list.h"
+#include "utils/system_parameter.h"
+#include "wifi.h"
+#include "wifi_manager.h"
+#include "wifi_port.h"
+#include "netif/ethernetif.h"
+#include "lwip/ip4_addr.h"
+#include "dhcpd_api.h"
+#include "hal/hal_flash.h"
+#include "ln_wifi_err.h"
+
+#ifndef CFG_WIFI_CONN_TIMEOUT_MS
+#define CFG_WIFI_CONN_TIMEOUT_MS   (30000)
+#endif
+#ifndef CFG_AP_SSID_PREFIX
+#define CFG_AP_SSID_PREFIX         "DUKA_"
+#endif
+
+#define AP_SCAN_DEFAULT_TIMEOUT_MS  (3000)
+#define AP_SOFTAP_CHANNEL           (6)
+#define AP_IP_ADDR                  "192.168.4.1"
+#define AP_NETMASK                  "255.255.255.0"
+#define AP_DHCP_START               "192.168.4.100"
+#define AP_DHCP_END                 "192.168.4.150"
+#define AP_DHCP_CLIENT_MAX          (3)
+#define CONNECT_POLL_MS             (200)
+
+typedef struct {
+    volatile uint8_t    scan_done;
+    volatile uint8_t    sta_up;
+    volatile uint8_t    sta_down;
+    volatile uint8_t    sta_fail;
+    wifi_sta_connect_failed_reason_t fail_reason;
+
+    OS_Semaphore_t scan_sem;
+    OS_Mutex_t     lock;
+    OS_Mutex_t     conn_lock;
+
+    uint8_t   sta_mac[6];
+    uint8_t   ap_mac[6];
+    char      ap_ssid[SSID_MAX_LEN];
+
+    char      cur_ssid[SSID_MAX_LEN];
+    char      cur_pwd[PASSWORD_MAX_LEN];
+    uint8_t   cur_bssid[BSSID_LEN];
+
+    app_net_state_t     state;
+    uint8_t             sta_num;
+    uint8_t             apsta_started;
+    uint8_t             softap_started;
+    uint8_t             softap_ever_started;
+    uint8_t             softap_netif_up;
+    volatile uint8_t    softap_startup_evt;
+    uint8_t             reconnect_running;
+    app_wifi_state_cb_t state_cb;
+    void               *state_cb_arg;
+} app_wifi_ctx_t;
+
+static app_wifi_ctx_t g_wifi = {0};
+static wifi_softap_cfg_t g_ap_cfg;
+
+/* Required by the SDK AT layer (ln_at_cmd_wifi.c declares these extern):
+ * AT+CWSAP reads g_apsta_ap_started and sets g_apsta_need_restart. */
+uint8_t          g_apsta_ap_started   = 0;
+volatile uint8_t g_apsta_need_restart = 0;
+
+/* Exported by ln882h_wifi.lib (used by wifi_mcu_basic_example's APSTA
+ * supervisor): 1 while the SoftAP beacon engine (TSF1/TBTT1) is alive. */
+extern uint8_t machw_apsta_ap_engine_alive(void);
+
+static void wifi_set_state(app_net_state_t st)
+{
+    if (g_wifi.state == st) {
+        return;
+    }
+    g_wifi.state = st;
+    if (g_wifi.state_cb) {
+        g_wifi.state_cb(st, g_wifi.state_cb_arg);
+    }
+    {
+        app_msg_t msg;
+        memset(&msg, 0, sizeof(msg));
+        msg.id         = APP_EVT_NET_STATE_CHANGED;
+        msg.u.net_state = st;
+        (void)app_core_post(&msg);
+    }
+}
+
+static void on_sta_scan_complete(void *arg)
+{
+    (void)arg;
+    g_wifi.scan_done = 1;
+    OS_SemaphoreRelease(&g_wifi.scan_sem);
+}
+
+static void on_sta_connected(void *arg)
+{
+    (void)arg;
+    g_wifi.sta_up = 1;
+}
+
+static void on_sta_disconnected(void *arg)
+{
+    (void)arg;
+    g_wifi.sta_down = 1;
+}
+
+static void on_sta_connect_failed(void *arg)
+{
+    if (arg) {
+        g_wifi.fail_reason = *(wifi_sta_connect_failed_reason_t *)arg;
+    }
+    g_wifi.sta_fail = 1;
+}
+
+/* netdev_set_state(NETIF_IDX_AP, NETDEV_UP) already does
+ * dhcpd_stop() + dhcpd_start() internally (ethernetif.c). Calling it twice
+ * restarts the DHCP server in the middle of a phone's DISCOVER, so both the
+ * startup callback and app_wifi_start_softap() share this one-shot helper. */
+static void softap_netif_bring_up(void)
+{
+    if (g_wifi.softap_netif_up) {
+        return;
+    }
+    g_wifi.softap_netif_up = 1;
+    (void)netdev_set_state(NETIF_IDX_AP, NETDEV_UP);
+}
+
+static void on_softap_startup(void *arg)
+{
+    (void)arg;
+    g_wifi.softap_startup_evt = 1;
+    softap_netif_bring_up();
+}
+
+static void on_ap_associated(void *arg)
+{
+    (void)arg;
+    if (g_wifi.sta_num < 255) {
+        g_wifi.sta_num++;
+    }
+    LOG(LOG_LVL_INFO, "[WIFI] AP station associated, num=%d, ap_engine=%d\r\n",
+        g_wifi.sta_num, machw_apsta_ap_engine_alive());
+}
+
+static void on_ap_disassociated(void *arg)
+{
+    (void)arg;
+    if (g_wifi.sta_num > 0) {
+        g_wifi.sta_num--;
+    }
+    LOG(LOG_LVL_INFO, "[WIFI] AP station disassociated, num=%d\r\n", g_wifi.sta_num);
+}
+
+static void chip_uuid_generate_mac(uint8_t mac[6])
+{
+    uint8_t uid[16] = {0};
+    uint32_t hash = 5381;
+    uint32_t i;
+
+    hal_flash_read_unique_id(uid);
+    for (i = 0; i < sizeof(uid); i++) {
+        hash = ((hash << 5) + hash) + uid[i];
+    }
+    mac[0] = 0x00;
+    mac[1] = 0x50;
+    mac[2] = (uint8_t)(hash & 0xFF);
+    mac[3] = (uint8_t)((hash >> 8) & 0xFF);
+    mac[4] = (uint8_t)((hash >> 16) & 0xFF);
+    mac[5] = (uint8_t)((hash >> 24) & 0xFF);
+}
+
+int app_wifi_init(void)
+{
+    memset(&g_wifi, 0, sizeof(g_wifi));
+    OS_SemaphoreCreate(&g_wifi.scan_sem, 0, 1);
+    OS_MutexCreate(&g_wifi.lock);
+    OS_MutexCreate(&g_wifi.conn_lock);
+    g_wifi.state = APP_NET_UNCONFIGURED;
+
+    /* wifi_manager_init() returns LN_TRUE(1), not WIFI_ERR_NONE(0) */
+    (void)wifi_manager_init();
+
+    wifi_manager_reg_event_callback(WIFI_MGR_EVENT_STA_SCAN_COMPLETE,    on_sta_scan_complete);
+    wifi_manager_reg_event_callback(WIFI_MGR_EVENT_STA_CONNECTED,        on_sta_connected);
+    wifi_manager_reg_event_callback(WIFI_MGR_EVENT_STA_DISCONNECTED,     on_sta_disconnected);
+    wifi_manager_reg_event_callback(WIFI_MGR_EVENT_STA_CONNECT_FAILED,   on_sta_connect_failed);
+    wifi_manager_reg_event_callback(WIFI_MGR_EVENT_SOFTAP_STARTUP,       on_softap_startup);
+    wifi_manager_reg_event_callback(WIFI_MGR_EVENT_SOFTAP_ASSOCIATED,    on_ap_associated);
+    wifi_manager_reg_event_callback(WIFI_MGR_EVENT_SOFTAP_DISASSOCIATED, on_ap_disassociated);
+    wifi_manager_set_ap_list_sort_rule(RSSI_SORT);
+
+    chip_uuid_generate_mac(g_wifi.sta_mac);
+    memcpy(g_wifi.ap_mac, g_wifi.sta_mac, 6);
+    g_wifi.ap_mac[5] += 1;
+    snprintf(g_wifi.ap_ssid, sizeof(g_wifi.ap_ssid), "%s%02X%02X",
+             CFG_AP_SSID_PREFIX, g_wifi.sta_mac[4], g_wifi.sta_mac[5]);
+
+    sysparam_sta_mac_update((const uint8_t *)g_wifi.sta_mac);
+    sysparam_softap_mac_update((const uint8_t *)g_wifi.ap_mac);
+    netdev_set_mac_addr(NETIF_IDX_STA, g_wifi.sta_mac);
+    netdev_set_mac_addr(NETIF_IDX_AP,  g_wifi.ap_mac);
+    netdev_set_active(NETIF_IDX_STA);
+
+    LOG(LOG_LVL_INFO, "[WIFI] SoftAP SSID=%s (open)\r\n", g_wifi.ap_ssid);
+    return APP_ERR_NONE;
+}
+
+int app_wifi_reg_state_cb(app_wifi_state_cb_t cb, void *arg)
+{
+    g_wifi.state_cb     = cb;
+    g_wifi.state_cb_arg = arg;
+    return APP_ERR_NONE;
+}
+
+int app_wifi_start_apsta(void)
+{
+    tcpip_ip_info_t ip_info;
+    server_config_t dhcp_cfg;
+
+    if (g_wifi.apsta_started) {
+        return APP_ERR_NONE;
+    }
+
+    memset(&ip_info, 0, sizeof(ip_info));
+    ip_info.ip.addr      = ipaddr_addr(AP_IP_ADDR);
+    ip_info.gw.addr      = ipaddr_addr(AP_IP_ADDR);
+    ip_info.netmask.addr = ipaddr_addr(AP_NETMASK);
+
+    memset(&dhcp_cfg, 0, sizeof(dhcp_cfg));
+    dhcp_cfg.server.addr   = ip_info.ip.addr;
+    dhcp_cfg.port          = 67;
+    dhcp_cfg.lease         = 2880;
+    dhcp_cfg.renew         = 2880;
+    dhcp_cfg.ip_start.addr = ipaddr_addr(AP_DHCP_START);
+    dhcp_cfg.ip_end.addr   = ipaddr_addr(AP_DHCP_END);
+    dhcp_cfg.client_max    = AP_DHCP_CLIENT_MAX;
+    (void)dhcpd_curr_config_set(&dhcp_cfg);
+
+    netdev_set_ip_info(NETIF_IDX_AP, &ip_info);
+    netdev_set_active(NETIF_IDX_STA); /* STA stays the route default in APSTA */
+
+    if (WIFI_ERR_NONE != wifi_apsta_start(g_wifi.sta_mac, WIFI_NO_POWERSAVE)) {
+        LOG(LOG_LVL_ERROR, "[WIFI] wifi_apsta_start failed\r\n");
+        return APP_ERR_STATE;
+    }
+    g_wifi.apsta_started = 1;
+    LOG(LOG_LVL_INFO, "[WIFI] APSTA started\r\n");
+    return APP_ERR_NONE;
+}
+
+int app_wifi_start_softap(void)
+{
+    uint8_t ch = 0;
+    wifi_sta_status_t sta_status = WIFI_STA_STATUS_DISCONNECTED;
+
+    if (g_wifi.softap_started) {
+        return APP_ERR_NONE;
+    }
+
+    /* APSTA SoftAP is deferred: wifi_apsta_start() kicks off an internal
+     * scan / MAC reset that tears down an AP BSS started too early (see
+     * wifi_mcu_basic_example supervisor: 15 s idle / 45 s hard fallback).
+     * The caller (webcfg_bringup_task in app_core.c) paces and retries,
+     * so this function is a single attempt only. */
+    if (g_wifi.softap_ever_started) {
+        (void)wifi_apsta_softap_rearm();
+    }
+
+    g_wifi.softap_startup_evt = 0;
+
+    memset(&g_ap_cfg, 0, sizeof(g_ap_cfg));
+    g_ap_cfg.ssid  = g_wifi.ap_ssid;
+    g_ap_cfg.pwd   = "";
+    g_ap_cfg.bssid = g_wifi.ap_mac;
+    g_ap_cfg.ext_cfg.channel         = AP_SOFTAP_CHANNEL;
+    g_ap_cfg.ext_cfg.authmode        = WIFI_AUTH_OPEN; /* D3: WPA chain not ported for mode 3 */
+    g_ap_cfg.ext_cfg.ssid_hidden     = 0;
+    g_ap_cfg.ext_cfg.beacon_interval = 100;
+    g_ap_cfg.ext_cfg.psk_value       = NULL;
+
+    if ((WIFI_ERR_NONE == wifi_get_sta_status(&sta_status)) &&
+        (WIFI_STA_STATUS_CONNECTED == sta_status) &&
+        (WIFI_ERR_NONE == wifi_get_channel(&ch)) && (ch != 0)) {
+        g_ap_cfg.ext_cfg.channel = ch;
+    }
+
+    if (WIFI_ERR_NONE != wifi_apsta_softap_start(&g_ap_cfg)) {
+        LOG(LOG_LVL_WARN, "[WIFI] wifi_apsta_softap_start failed (ch=%d)\r\n",
+            g_ap_cfg.ext_cfg.channel);
+        return APP_ERR_STATE;
+    }
+
+    /* Do not rely solely on WIFI_MGR_EVENT_SOFTAP_STARTUP: if that callback
+     * is missed the AP netif stays DOWN and DHCP/HTTP are unreachable.
+     * This also starts the DHCP server (see softap_netif_bring_up). */
+    softap_netif_bring_up();
+
+    g_wifi.softap_started      = 1;
+    g_wifi.softap_ever_started = 1;
+    g_apsta_ap_started         = 1;
+
+    /* dhcpd task is created by netdev_set_state() but has not been scheduled
+     * yet, so dhcpd_is_running() is still 0 here on purpose; core checks it
+     * 1.5 s later via app_wifi_softap_is_ready(). */
+    LOG(LOG_LVL_INFO, "[WIFI] SoftAP up ch=%d, netif_up=%d, startup_evt=%d, ap_engine=%d\r\n",
+        g_ap_cfg.ext_cfg.channel, g_wifi.softap_netif_up,
+        g_wifi.softap_startup_evt, machw_apsta_ap_engine_alive());
+    return APP_ERR_NONE;
+}
+
+int app_wifi_stop_softap(void)
+{
+    if (!g_wifi.softap_started) {
+        return APP_ERR_NONE;
+    }
+    (void)wifi_softap_deauth_all();
+    (void)netdev_set_state(NETIF_IDX_AP, NETDEV_DOWN); /* also stops dhcpd */
+    g_wifi.sta_num             = 0;
+    g_wifi.softap_started      = 0;
+    g_wifi.softap_netif_up     = 0;
+    g_wifi.softap_startup_evt  = 0;
+    g_apsta_ap_started         = 0;
+    LOG(LOG_LVL_INFO, "[WIFI] SoftAP stopped, STA untouched (D2)\r\n");
+    return APP_ERR_NONE;
+}
+
+uint8_t app_wifi_softap_is_ready(void)
+{
+    if (!g_wifi.softap_started || !g_wifi.softap_netif_up) {
+        return 0;
+    }
+    if (NETDEV_LINK_UP != netdev_get_link_state(NETIF_IDX_AP)) {
+        return 0;
+    }
+    return dhcpd_is_running() ? 1 : 0;
+}
+
+uint8_t app_wifi_softap_engine_alive(void)
+{
+    return machw_apsta_ap_engine_alive() ? 1 : 0;
+}
+
+void app_wifi_quiesce_sta(void)
+{
+    wifi_sta_status_t st = WIFI_STA_STATUS_DISCONNECTED;
+
+    /* A failed join leaves the FW join state armed; its background retry
+     * triggers a full MAC reset that tears the APSTA SoftAP BSS down (see
+     * wifi_apsta_softap_rearm() contract in wifi.h). Clear it BEFORE the
+     * deferred SoftAP starts, but never drop a working uplink. */
+    if ((WIFI_ERR_NONE == wifi_get_sta_status(&st)) &&
+        (WIFI_STA_STATUS_CONNECTED != st)) {
+        (void)wifi_sta_disconnect();
+        LOG(LOG_LVL_INFO, "[WIFI] STA join state cleared for portal\r\n");
+    }
+}
+
+/* A5: STA scan. wifi_manager owns the AP list (40 nodes, 60s lifetime). */
+int app_wifi_scan(app_ap_item_t *out, uint8_t max_items, uint8_t *out_cnt,
+                  uint32_t timeout_ms)
+{
+    wifi_scan_cfg_t scan_cfg;
+    ln_list_t *list = NULL;
+    uint8_t node_count = 0;
+    uint8_t cnt = 0;
+    ap_info_node_t *pnode;
+
+    if (!out || !out_cnt || max_items == 0) {
+        return APP_ERR_PARAM;
+    }
+    *out_cnt = 0;
+    if (max_items > APP_SCAN_MAX_ITEMS) {
+        max_items = APP_SCAN_MAX_ITEMS;
+    }
+    if (timeout_ms == 0) {
+        timeout_ms = AP_SCAN_DEFAULT_TIMEOUT_MS;
+    }
+
+    OS_MutexLock(&g_wifi.lock, OS_WAIT_FOREVER);
+
+    memset(&scan_cfg, 0, sizeof(scan_cfg));
+    scan_cfg.channel   = 0;
+    scan_cfg.scan_type = WIFI_SCAN_TYPE_ACTIVE;
+    scan_cfg.scan_time = 50;
+
+    g_wifi.scan_done = 0;
+    if (WIFI_ERR_NONE != wifi_sta_scan(&scan_cfg)) {
+        OS_MutexUnlock(&g_wifi.lock);
+        return APP_ERR_STATE;
+    }
+    if (OS_OK != OS_SemaphoreWait(&g_wifi.scan_sem, timeout_ms)) {
+        OS_MutexUnlock(&g_wifi.lock);
+        LOG(LOG_LVL_WARN, "[WIFI] STA scan timeout\r\n");
+        return APP_ERR_TIMEOUT;
+    }
+
+    wifi_manager_ap_list_update_enable(0);   /* freeze list while walking */
+    if (WIFI_ERR_NONE == wifi_manager_get_ap_list(&list, &node_count)) {
+        LN_LIST_FOR_EACH_ENTRY(pnode, ap_info_node_t, list, list) {
+            ap_info_t *ap = &pnode->info;
+
+            if (cnt >= max_items) {
+                break;
+            }
+            if (ap->ssid[0] == '\0' || ap->rssi < -95) {
+                continue;
+            }
+            {
+                uint8_t i;
+                uint8_t dup = 0;
+                for (i = 0; i < cnt; i++) {
+                    if (0 == strcmp(out[i].ssid, (const char *)ap->ssid)) {
+                        dup = 1;
+                        break;
+                    }
+                }
+                if (dup) {
+                    continue;
+                }
+            }
+            snprintf(out[cnt].ssid, sizeof(out[cnt].ssid), "%s", (const char *)ap->ssid);
+            out[cnt].rssi     = ap->rssi;
+            out[cnt].channel  = ap->channel;
+            out[cnt].authmode = (uint8_t)ap->authmode;
+            cnt++;
+        }
+    }
+    wifi_manager_ap_list_update_enable(1);
+    OS_MutexUnlock(&g_wifi.lock);
+
+    /* RSSI descending (list is already RSSI-sorted, keep deterministic here) */
+    {
+        uint8_t i, j;
+        for (i = 0; i < cnt; i++) {
+            for (j = i + 1; j < cnt; j++) {
+                if (out[j].rssi > out[i].rssi) {
+                    app_ap_item_t tmp = out[i];
+                    out[i] = out[j];
+                    out[j] = tmp;
+                }
+            }
+        }
+    }
+    *out_cnt = cnt;
+    LOG(LOG_LVL_INFO, "[WIFI] STA scan -> %d APs\r\n", cnt);
+    return APP_ERR_NONE;
+}
+
+static app_wifi_result_t map_fail_reason(void)
+{
+    wifi_sta_connect_failed_reason_t r = WIFI_STA_CONN_TIMEOUT;
+
+    (void)wifi_get_sta_conn_fail_reason(&r);
+    switch (r) {
+        case WIFI_STA_CONN_WRONG_PWD:          return APP_WIFI_ERR_WRONG_PWD;
+        case WIFI_STA_CONN_TARGET_AP_NOT_FOUND: return APP_WIFI_ERR_AP_NOT_FOUND;
+        case WIFI_STA_CONN_TIMEOUT:            return APP_WIFI_ERR_TIMEOUT;
+        case WIFI_STA_CONN_REFUSED:            return APP_WIFI_ERR_REFUSED;
+        default:                               return (app_wifi_result_t)g_wifi.fail_reason;
+    }
+}
+
+/* Synchronous. Called by the WebSvr task; may block up to timeout_ms. */
+int app_wifi_connect(const char *ssid, const char *pwd,
+                     uint32_t timeout_ms, app_wifi_result_t *result)
+{
+    wifi_sta_connect_t conn;
+    wifi_scan_cfg_t scan_cfg;
+    uint32_t waited = 0;
+    uint8_t got_ip = 0;
+
+    if (!ssid || !pwd || !result) {
+        return APP_ERR_PARAM;
+    }
+    if (ssid[0] == '\0' || strlen(ssid) >= SSID_MAX_LEN ||
+        strlen(pwd) >= PASSWORD_MAX_LEN) {
+        *result = APP_WIFI_ERR_PARAM;
+        return APP_ERR_PARAM;
+    }
+    if (timeout_ms == 0) {
+        timeout_ms = CFG_WIFI_CONN_TIMEOUT_MS;
+    }
+
+    OS_MutexLock(&g_wifi.conn_lock, OS_WAIT_FOREVER);
+
+    memset(g_wifi.cur_ssid, 0, sizeof(g_wifi.cur_ssid));
+    memset(g_wifi.cur_pwd,  0, sizeof(g_wifi.cur_pwd));
+    memset(g_wifi.cur_bssid, 0, sizeof(g_wifi.cur_bssid));
+    snprintf(g_wifi.cur_ssid, sizeof(g_wifi.cur_ssid), "%s", ssid);
+    snprintf(g_wifi.cur_pwd,  sizeof(g_wifi.cur_pwd),  "%s", pwd);
+
+    conn.ssid      = g_wifi.cur_ssid;
+    conn.pwd       = g_wifi.cur_pwd;
+    conn.bssid     = NULL;
+    conn.psk_value = NULL;
+
+    memset(&scan_cfg, 0, sizeof(scan_cfg));
+    scan_cfg.channel   = 0;
+    scan_cfg.scan_type = WIFI_SCAN_TYPE_ACTIVE;
+    scan_cfg.scan_time = 20;
+
+    g_wifi.sta_up   = 0;
+    g_wifi.sta_down = 0;
+    g_wifi.sta_fail = 0;
+    wifi_set_state(APP_NET_CONNECTING);
+
+    if (WIFI_ERR_NONE != wifi_sta_connect_v2(&conn, &scan_cfg,
+                                             (uint16_t)(timeout_ms / 1000))) {
+        OS_MutexUnlock(&g_wifi.conn_lock);
+        *result = APP_WIFI_ERR_TIMEOUT;
+        return APP_ERR_STATE;
+    }
+
+    while (waited < timeout_ms) {
+        if (g_wifi.sta_fail) {
+            break;
+        }
+        if (g_wifi.sta_up && netdev_got_ip()) {
+            got_ip = 1;
+            break;
+        }
+        OS_MsDelay(CONNECT_POLL_MS);
+        waited += CONNECT_POLL_MS;
+    }
+
+    if (!got_ip && !g_wifi.sta_fail && netdev_got_ip()) {
+        got_ip = 1;
+    }
+
+    OS_MutexUnlock(&g_wifi.conn_lock);
+
+    if (!got_ip) {
+        *result = g_wifi.sta_fail ? map_fail_reason() : APP_WIFI_ERR_NO_IP;
+        wifi_set_state(APP_NET_FAILED);
+        LOG(LOG_LVL_WARN, "[WIFI] connect failed, result=%d\r\n", *result);
+        return APP_ERR_NONE;
+    }
+
+    *result = APP_WIFI_OK;
+    {
+        tcpip_ip_info_t info;
+        char ip[APP_IP_MAX_LEN] = {0};
+        if (0 == netdev_get_ip_info(NETIF_IDX_STA, &info)) {
+            snprintf(ip, sizeof(ip), "%s", ip4addr_ntoa(&info.ip));
+        }
+        (void)app_core_set_ip(ip);
+    }
+    wifi_set_state(APP_NET_CONNECTED);
+
+    (void)app_core_post_simple(APP_EVT_GOT_IP);
+    LOG(LOG_LVL_INFO, "[WIFI] connected to \"%s\"\r\n", g_wifi.cur_ssid);
+    return APP_ERR_NONE;
+}
+
+app_net_state_t app_wifi_get_state(void)
+{
+    return g_wifi.state;
+}
+
+int app_wifi_get_ip(char *buf, size_t len)
+{
+    tcpip_ip_info_t info;
+
+    if (!buf || len < 8) {
+        return APP_ERR_PARAM;
+    }
+    if (0 != netdev_get_ip_info(NETIF_IDX_STA, &info)) {
+        snprintf(buf, len, "%s", "");
+        return APP_ERR_NOT_READY;
+    }
+    snprintf(buf, len, "%s", ip4addr_ntoa(&info.ip));
+    return APP_ERR_NONE;
+}
+
+int app_wifi_get_rssi(int8_t *rssi)
+{
+    if (!rssi) {
+        return APP_ERR_PARAM;
+    }
+    if (WIFI_ERR_NONE != wifi_sta_get_rssi(rssi)) {
+        *rssi = 0;
+        return APP_ERR_NOT_READY;
+    }
+    return APP_ERR_NONE;
+}
+
+int app_wifi_is_online(uint8_t *yes)
+{
+    wifi_sta_status_t st = WIFI_STA_STATUS_DISCONNECTED;
+
+    if (!yes) {
+        return APP_ERR_PARAM;
+    }
+    *yes = 0;
+    if (WIFI_ERR_NONE == wifi_get_sta_status(&st) &&
+        WIFI_STA_STATUS_CONNECTED == st && netdev_got_ip()) {
+        *yes = 1;
+    }
+    return APP_ERR_NONE;
+}
+
+int app_wifi_get_sta_num(uint8_t *num)
+{
+    if (!num) {
+        return APP_ERR_PARAM;
+    }
+    *num = g_wifi.sta_num;
+    return APP_ERR_NONE;
+}
+
+static void reconnect_task(void *params)
+{
+    uint32_t backoff_ms = 1000;
+    app_wifi_cred_t cred;
+    app_wifi_result_t res;
+
+    (void)params;
+    if (APP_ERR_NONE != app_config_get_cred(&cred)) {
+        g_wifi.reconnect_running = 0;
+        return;
+    }
+
+    while (1) {
+        uint8_t online = 0;
+
+        OS_MsDelay(backoff_ms);
+        if (APP_ERR_NONE == app_wifi_is_online(&online) && online) {
+            break;
+        }
+        (void)app_wifi_connect(cred.ssid, cred.pwd, 15000, &res);
+        if (res == APP_WIFI_OK) {
+            break;
+        }
+        backoff_ms *= 2;
+        if (backoff_ms > 30000) {
+            backoff_ms = 30000;
+        }
+    }
+
+    /* D6: only a WiFi reconnect triggers relocation */
+    (void)app_core_post_simple(APP_EVT_STA_RECONNECTED);
+    g_wifi.reconnect_running = 0;
+    OS_ThreadDelete(NULL);
+}
+
+int app_wifi_reconnect_start(void)
+{
+    static OS_Thread_t th;
+
+    if (g_wifi.reconnect_running) {
+        return APP_ERR_NONE;
+    }
+    g_wifi.reconnect_running = 1;
+    wifi_set_state(APP_NET_DISCONNECTED);
+    if (OS_OK != OS_ThreadCreate(&th, "WifiReconn", reconnect_task, NULL,
+                                 OS_PRIORITY_BELOW_NORMAL, 2 * 1024)) {
+        g_wifi.reconnect_running = 0;
+        return APP_ERR_NO_MEM;
+    }
+    return APP_ERR_NONE;
+}
+
+void app_wifi_reset_runtime_state(void)
+{
+    /* AT+CWMODE already called wifi_stop() and put both netifs down.
+     * Drop our bookkeeping so app_wifi_start_apsta() does a clean bring-up;
+     * the wifi_manager callbacks registered in app_wifi_init() stay valid. */
+    g_wifi.apsta_started       = 0;
+    g_wifi.softap_started      = 0;
+    g_wifi.softap_ever_started = 0;
+    g_wifi.softap_netif_up     = 0;
+    g_wifi.softap_startup_evt  = 0;
+    g_wifi.sta_num             = 0;
+    g_wifi.reconnect_running   = 0;
+    g_apsta_ap_started         = 0;
+    g_apsta_need_restart       = 0;
+}
+
+int app_wifi_ap_reload(void)
+{
+    /* AT+CWSAP changed the SoftAP config while it was up: tear the BSS down
+     * and start it again from the fresh KV config. */
+    (void)app_wifi_stop_softap();
+    OS_MsDelay(200);
+    return app_wifi_start_softap();
+}
