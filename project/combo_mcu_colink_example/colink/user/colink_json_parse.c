@@ -72,6 +72,9 @@ static int colink_plug_pkt_oneKwh(char **data);
 static int colink_plug_pkt_hundredDaysKwh(char **data);
 static int colink_plug_pkt_h186DaysKwh(char **data);
 static int colink_plug_pkt_remoteCtrlList(char **data);
+static int colink_plug_pkt_swMode(char **data);
+static int colink_plug_pkt_backlight(char **data);
+static int colink_plug_pkt_locks(char **data);
 static int colink_plug_pkt_fwVersion(char **data);
 static int colink_plug_pkt_common(char **data);
 static int colink_plug_pkt_lan(char **data);
@@ -115,13 +118,15 @@ colink_item_pkt_entry_t colink_plug_pkt_map[] = {
     COLINK_LIGHT_PKT_ENTRY(h186DaysKwh),
 
     COLINK_LIGHT_PKT_ENTRY(remoteCtrlList),
+    COLINK_LIGHT_PKT_ENTRY(swMode),
+    COLINK_LIGHT_PKT_ENTRY(backlight),
+    COLINK_LIGHT_PKT_ENTRY(locks),
 
     COLINK_LIGHT_PKT_ENTRY(common),
     COLINK_LIGHT_PKT_ENTRY(fwVersion),
     COLINK_LIGHT_PKT_ENTRY(lan),
     COLINK_LIGHT_PKT_ENTRY(mdns),
 };
-
 
 #define COLINK_PLUG_CMD_MAP_SIZE  (sizeof(colink_plug_cmd_map)/sizeof(colink_item_parse_entry_t))
 #define COLINK_PLUG_PKT_MAP_SIZE  (sizeof(colink_plug_pkt_map)/sizeof(colink_item_pkt_entry_t))
@@ -239,6 +244,10 @@ static int colink_plug_set_configure(cJSON *obj, char **rsp)
         ln_kv_set((const char *)DEVICE_COLINK_PLUG_STATUS, (void *)sta, sizeof(usrPlugState)*MAX_PLUG_OUTLET_NUM);
     }
     //colink_plug_pkt_common(rsp);
+    if(COLINK_APP_CMD_LAN == g_cmd_src_type && DEVICE_ONLINE == colinkGetNetStatus())
+    {
+        colink_plug_pkt_configure(rsp);
+    }
 
     return 0;
 }
@@ -447,7 +456,7 @@ static int colink_plug_set_alarmType(cJSON *obj, char **rsp)
     ln_kv_set((const char *)DEVICE_COLINK_MENERGY_ALARM, (void *)plug_alarm, sizeof(colink_energy_alarm_t));
 
     //局域网设置时,云端不感知,通过长链接上报同步告警配置到APP/云端
-    if(COLINK_APP_CMD_LAN == g_cmd_src_type && DEVICE_ONLINE == colinkGetNetStatus())
+    /*if(COLINK_APP_CMD_LAN == g_cmd_src_type && DEVICE_ONLINE == colinkGetNetStatus())
     {
         char *alarm_pkt = NULL;
         colink_plug_pkt_alarmType(&alarm_pkt);
@@ -456,6 +465,11 @@ static int colink_plug_set_alarmType(cJSON *obj, char **rsp)
             colinkSendUpdate(alarm_pkt);
             OS_Free(alarm_pkt);
         }
+    }*/
+
+    if(COLINK_APP_CMD_LAN == g_cmd_src_type && DEVICE_ONLINE == colinkGetNetStatus())
+    {
+        colink_plug_pkt_alarmType(rsp);
     }
     //colink_plug_pkt_common(rsp);
 
@@ -485,6 +499,11 @@ static int colink_plug_set_sledOnline(cJSON *obj, char **rsp)
     }
     Log_e("sledOnline %d\r\n", p_mcu_drv->cfg.led_online);
     ln_kv_set((const char *)DEVICE_COLINK_MCU_CFG, (void *)&p_mcu_drv->cfg, sizeof(mcu_usr_config_t));
+
+    if(COLINK_APP_CMD_LAN == g_cmd_src_type && DEVICE_ONLINE == colinkGetNetStatus())
+    {
+        colink_plug_pkt_sledOnline(rsp);
+    }
 
     return 0;
 }
@@ -570,6 +589,10 @@ static int colink_plug_set_pulses(cJSON *obj, char **rsp)
         ln_kv_set((const char *)DEVICE_COLINK_PLUG_STATUS, (void *)sta, sizeof(usrPlugState)*MAX_PLUG_OUTLET_NUM);
     }
     //colink_plug_pkt_common(rsp);
+    if(COLINK_APP_CMD_LAN == g_cmd_src_type && DEVICE_ONLINE == colinkGetNetStatus())
+    {
+        colink_plug_pkt_pulses(rsp);
+    }
 
     return 0;
 }
@@ -873,6 +896,10 @@ static int colink_plug_set_swMode(cJSON *obj, char **rsp)
         ln_kv_set((const char *)DEVICE_COLINK_SW_MODE, (void *)&p_mcu_drv->sw_cfg, sizeof(mcu_sw_cfg_t));
     }
     //colink_plug_pkt_common(rsp);
+    if(COLINK_APP_CMD_LAN == g_cmd_src_type && DEVICE_ONLINE == colinkGetNetStatus())
+    {
+        colink_plug_pkt_swMode(rsp);
+    }
 
     return 0;
 }
@@ -898,6 +925,10 @@ static int colink_plug_set_backlight(cJSON *obj, char **rsp)
             mcu_drv->backlight_en = 1;
         colink_light_set_backlight(mcu_drv->backlight_en);
         ln_kv_set((const char *)DEVICE_COLINK_BACK_LIGHT, (void *)&mcu_drv->backlight_en, sizeof(uint8_t));
+    }
+    if(COLINK_APP_CMD_LAN == g_cmd_src_type && DEVICE_ONLINE == colinkGetNetStatus())
+    {
+        colink_plug_pkt_backlight(rsp);
     }
 
     //colink_plug_pkt_common(rsp);
@@ -966,6 +997,10 @@ static int colink_plug_set_locks(cJSON *obj, char **rsp)
         ln_kv_set((const char *)DEVICE_COLINK_PLUG_MUTEX, (void *)pPlugDrv->lock, sizeof(usrPlugMutex)*MAX_PLUG_MUTEX_NUM);
     }
     //colink_plug_pkt_common(rsp);
+    if(COLINK_APP_CMD_LAN == g_cmd_src_type && DEVICE_ONLINE == colinkGetNetStatus())
+    {
+        colink_plug_pkt_locks(rsp);
+    }
 
     return 0;
 }
@@ -1358,6 +1393,102 @@ static int colink_plug_pkt_remoteCtrlList(char **data)
     return 0;
 }
 
+static int colink_plug_pkt_swMode(char **data)
+{
+    cJSON *root = NULL;
+    COLINK_MCU_DRIVER_ADAPTER *p_mcu_drv = get_colink_mcu_handle();
+
+    root = cJSON_CreateObject();
+    if (!root)
+    {
+        Log_e("cJSON_CreateObject failed");
+        cJSON_Delete(root);
+        return -1;
+    }
+
+    cJSON_AddNumberToObject(root, "swMode", p_mcu_drv->sw_cfg.swMode);
+    cJSON_AddStringToObject(root, "swCtrlReverse", (COLINK_SW_TYPE_ON == p_mcu_drv->sw_cfg.swCtrlReverse) ? "on" : "off");
+
+    *data = cJSON_PrintUnformatted(root);
+    if(*data)
+        Log_i("json packet [%s]", *data);
+    else
+        Log_e("cJSON_PrintUnformatted failed");
+
+    cJSON_Delete(root);
+
+    return 0;
+}
+
+static int colink_plug_pkt_backlight(char **data)
+{
+    cJSON *root = NULL;
+    COLINK_MCU_DRIVER_ADAPTER *p_mcu_drv = get_colink_mcu_handle();
+
+    root = cJSON_CreateObject();
+    if (!root)
+    {
+        Log_e("cJSON_CreateObject failed");
+        cJSON_Delete(root);
+        return -1;
+    }
+
+    cJSON_AddStringToObject(root, "backlight", p_mcu_drv->backlight_en ? "on" : "off");
+
+    *data = cJSON_PrintUnformatted(root);
+    if(*data)
+        Log_i("json packet [%s]", *data);
+    else
+        Log_e("cJSON_PrintUnformatted failed");
+
+    cJSON_Delete(root);
+
+    return 0;
+}
+
+static int colink_plug_pkt_locks(char **data)
+{
+    cJSON *root = NULL;
+    cJSON *locks = NULL;
+    COLINK_PLUG_DRIVER_ADAPTER *pPlugDrv = colink_plug_get_info();
+
+    root = cJSON_CreateObject();
+    if (!root)
+    {
+        Log_e("cJSON_CreateObject failed");
+        cJSON_Delete(root);
+        return -1;
+    }
+    locks = cJSON_CreateArray();
+
+    for (int i = 0; i < MAX_PLUG_MUTEX_NUM; i++)
+    {
+        //num为0的组为未使能或空的互锁组,不组包
+        if (0 == pPlugDrv->lock[i].num)
+            continue;
+
+        cJSON *lock_item = cJSON_CreateObject();
+        cJSON *outlets = cJSON_CreateArray();
+        for (int j = 0; j < pPlugDrv->lock[i].num; j++)
+            cJSON_AddItemToArray(outlets, cJSON_CreateNumber(pPlugDrv->lock[i].ch[j]));
+
+        cJSON_AddItemToObject(lock_item, "outlets", outlets);
+        cJSON_AddNumberToObject(lock_item, "enabled", 1);
+        cJSON_AddItemToArray(locks, lock_item);
+    }
+    cJSON_AddItemToObject(root, "locks", locks);
+
+    *data = cJSON_PrintUnformatted(root);
+    if(*data)
+        Log_i("json packet [%s]", *data);
+    else
+        Log_e("cJSON_PrintUnformatted failed");
+
+    cJSON_Delete(root);
+
+    return 0;
+}
+
 int colink_plug_pkt_fwVersion(char **data)
 {
     cJSON *root = NULL;
@@ -1505,6 +1636,7 @@ static int colink_plug_pkt_mdns(char **data)
 
     char tmp_str[20] = {0};
     int8_t rssi = 0;
+    uint8_t type_idx = 0;
 
     root = cJSON_CreateObject();
     if(!root)
@@ -1568,6 +1700,19 @@ static int colink_plug_pkt_mdns(char **data)
         sprintf(tmp_str,"%.2f", pMerengy->day_energy);
         cJSON_AddStringToObject(root, "dayKwh", tmp_str);
         cJSON_AddNumberToObject(root, "dayWorkTime", pMerengy->day_work_time/60);
+
+        memset(tmp_str, 0, sizeof(tmp_str));
+        if(pMerengy->alarm.alarm_type & (COLINK_ENERGY_ALARM_PV_MIN | COLINK_ENERGY_ALARM_PV_MAX))
+            tmp_str[type_idx++] = 'p';
+        if(pMerengy->alarm.alarm_type & (COLINK_ENERGY_ALARM_CV_MIN | COLINK_ENERGY_ALARM_CV_MAX))
+            tmp_str[type_idx++] = 'c';
+        if(pMerengy->alarm.alarm_type & (COLINK_ENERGY_ALARM_VV_MIN | COLINK_ENERGY_ALARM_VV_MAX))
+            tmp_str[type_idx++] = 'v';
+
+        cJSON_AddStringToObject(root, "alarmType", tmp_str);
+        cJSON_AddItemToObject(root, "alarmVValue", colink_alarm_threshold_arr(pMerengy->alarm.alarm_vv));
+        cJSON_AddItemToObject(root, "alarmCValue", colink_alarm_threshold_arr(pMerengy->alarm.alarm_cv));
+        cJSON_AddItemToObject(root, "alarmPValue", colink_alarm_threshold_arr(pMerengy->alarm.alarm_pv));
     }
 
     if(COLINK_DEV_TYPE_SW_ONOFF == get_colink_usr_cfg()->type) {
@@ -1650,14 +1795,16 @@ int colink_cmd_json_parse(char *data, char *seq, uint8_t type)
 
     Log_i("type %d, rsp %p", type, rsp);
 
-    if(COLINK_APP_CMD_NET_UPDATE == type)
-    {
+    if(COLINK_APP_CMD_NET_UPDATE == type) {
         if(!rsp)
             colink_plug_pkt_common(&rsp);
         colinkSendResponse(rsp);
-    }
-    if(rsp && COLINK_APP_CMD_NET_PWR_GET == type) {
-        colinkResponsePowerData(rsp, seq);
+    } else if(COLINK_APP_CMD_LAN == type) {
+        if(rsp && DEVICE_ONLINE == colinkGetNetStatus())
+            colinkSendUpdate(rsp);
+    } else if(COLINK_APP_CMD_NET_PWR_GET == type) {
+        if(rsp)
+            colinkResponsePowerData(rsp, seq);
     }
 
     if(rsp)
