@@ -9,7 +9,6 @@
 #define DHCPD_TASK_STACK_SIZE   256*5
 
 #define DHCP_HOST_NETMASK                 ("255.255.255.0")
-#define DHCP_HOST_DNS1                    ("114.114.114.114")
 #define DHCP_SERVER_NAME_STR              ("LN-DHCP-Server")
 #define DHCP_HOST_NAME_STR                ("LN882H-SoftAP")
 
@@ -466,11 +465,13 @@ int do_discover(struct raw_msg *msg, uint16_t *send_pkt_len, uint16_t max_mtu)
     memcpy(&optionptr[offset], &ip_tmp.addr, 4);
     offset += 4;
 
-    //DNS1
+    //DNS1: the SoftAP itself - the captive-portal hijack listens on UDP/53.
+    //A public resolver is unreachable during provisioning (no uplink), and
+    //the phone's portal probes would die at the gateway with no sign-in
+    //popup. Hand out the AP address so the queries land on the device.
     optionptr[offset++] = DHO_DOMAIN_NAME_SERVERS;
     optionptr[offset++] = 4;
-    ip4addr_aton(DHCP_HOST_DNS1, &ip_tmp);
-    memcpy(&optionptr[offset], &ip_tmp.addr, 4);
+    memcpy(&optionptr[offset], &server_config->server.addr, 4);
     offset += 4;
 
     //DHCP_HOST_NAME
@@ -620,11 +621,11 @@ int do_request(struct raw_msg *msg, uint16_t *send_pkt_len, uint16_t max_mtu)
         memcpy(&optionptr[offset], &ip_tmp.addr, 4);
         offset += 4;
 
-        //DNS1
+        //DNS1: the SoftAP itself - see do_discover (portal probes must not
+        //be pointed at an unreachable public resolver).
         optionptr[offset++] = DHO_DOMAIN_NAME_SERVERS;
         optionptr[offset++] = 4;
-        ip4addr_aton(DHCP_HOST_DNS1, &ip_tmp);
-        memcpy(&optionptr[offset], &ip_tmp.addr, 4);
+        memcpy(&optionptr[offset], &server_config->server.addr, 4);
         offset += 4;
     }
 
@@ -741,11 +742,13 @@ int do_inform(struct raw_msg *msg, uint16_t *send_pkt_len, uint16_t max_mtu)
     memcpy(&optionptr[offset], &ip_tmp.addr, 4);
     offset += 4;
 
-    //DNS1
+    //DNS1: the SoftAP itself - the captive-portal hijack listens on UDP/53.
+    //A public resolver is unreachable during provisioning (no uplink), and
+    //the phone's portal probes would die at the gateway with no sign-in
+    //popup. Hand out the AP address so the queries land on the device.
     optionptr[offset++] = DHO_DOMAIN_NAME_SERVERS;
     optionptr[offset++] = 4;
-    ip4addr_aton(DHCP_HOST_DNS1, &ip_tmp);
-    memcpy(&optionptr[offset], &ip_tmp.addr, 4);
+    memcpy(&optionptr[offset], &server_config->server.addr, 4);
     offset += 4;
 
     //DHCP_HOST_NAME

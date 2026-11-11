@@ -21,6 +21,9 @@ int app_weather_fetch    (const app_location_t *loc, app_weather_t *out);
 int app_weather_parse_loc(const char *json, app_location_t *out);
 int app_weather_parse_now(const char *json, app_weather_t *out);
 const char *app_weather_wmo_text(int code);
+/* WMO code -> AT/URC protocol enum (doc 6.3.3); same grouping as
+ * app_weather_wmo_text(), APP_WX_UNKNOWN for unmapped codes. */
+app_wx_t app_weather_wmo_enum(int code);
 
 #ifdef __cplusplus
 }

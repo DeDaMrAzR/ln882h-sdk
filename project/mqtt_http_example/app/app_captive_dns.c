@@ -48,6 +48,13 @@ static void dns_task_entry(void *params)
             continue;
         }
 
+        /* Visible proof the hijack is receiving queries (pairs with the
+         * dhcpd "rx DHCP type=" trace): no line here means the phone's DNS
+         * still points somewhere else (DHCP option 6) or DHCP never
+         * completed - i.e. the popup cannot trigger. */
+        LOG(LOG_LVL_INFO, "[DNS] query from %s (%d bytes)\r\n",
+            inet_ntoa(from.sin_addr), n);
+
         /* forged answer: QR + RA, ANCOUNT = 1, name ptr -> original query */
         buf[2] |= 0x80;
         buf[3] |= 0x80;

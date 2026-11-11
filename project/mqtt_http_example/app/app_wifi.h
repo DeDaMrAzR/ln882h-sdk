@@ -24,6 +24,15 @@ uint8_t app_wifi_softap_engine_alive(void);
 /* Clear a failed STA join before serving the portal, so the FW does not
  * keep retrying in the background and resetting the MAC / AP BSS. */
 void app_wifi_quiesce_sta(void);
+/* Pure AP portal bring-up (no STA role): the bench-validated SoftAP path,
+ * used while the APSTA data-TX issue is being isolated. */
+int  app_wifi_start_ap_only(void);
+
+/* True while a STA join attempt (or its FW scan/connect phase) is driving
+ * the radio. SoftAP health-check / reload callers must keep out of the FW
+ * for that period: the join's MAC reset tears the BSS down by design and
+ * the re-arm belongs to the join's own settle path (reference supervisor). */
+uint8_t app_wifi_join_in_progress(void);
 
 /* A5: STA scan via wifi_sta_scan() + wifi_manager AP list */
 int app_wifi_scan(app_ap_item_t *out, uint8_t max_items, uint8_t *out_cnt,

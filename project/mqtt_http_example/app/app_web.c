@@ -420,6 +420,11 @@ static void web_handle_conn(int fd)
     to.tv_sec  = WEB_RECV_TIMEOUT_MS / 1000;
     to.tv_usec = 0;
     (void)setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &to, sizeof(to));
+    /* The phone is de-associated by the join's MAC reset right after the
+     * POST is parsed; without a send timeout the final page write blocks
+     * inside TCP retransmission for up to ~1 minute (the peer is gone, no
+     * RST will ever arrive), delaying CONNECT_RESULT and the portal close. */
+    (void)setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &to, sizeof(to));
 
     if (APP_ERR_NONE != web_read_request(fd, &req, body, sizeof(body), &body_len)) {
         return;

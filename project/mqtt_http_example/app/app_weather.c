@@ -13,7 +13,7 @@
 
 #define LOCATE_URL  "http://ip-api.com/json/?fields=status,message,country,regionName,city,lat,lon,timezone,offset,query"
 #define WEATHER_URL "https://api.open-meteo.com/v1/forecast"
-#define WEATHER_TASK_STACK (6 * 1024)
+#define WEATHER_TASK_STACK (8 * 1024)   /* TLS handshake needs headroom */
 #define HTTP_RETRY_MAX     (6)
 
 typedef struct {
@@ -59,6 +59,11 @@ static int http_get_json(const char *url)
     }
     ret = http_get(hi, (char *)url, g_http_buf, (int)sizeof(g_http_buf) - 1);
     http_close(hi);
+    /* http_close() only closes the connection/TLS state - the HTTP_INFO
+     * allocated by http_init() must be freed here. Without this every
+     * attempt (3 locate + 6 weather retries, then an hourly refresh)
+     * leaks the struct plus its sub-buffers. */
+    httpinfo_delete(hi);
 
     if (ret <= 0) {
         LOG(LOG_LVL_ERROR, "[WEA] http_get failed(%d)\r\n", ret);
@@ -185,6 +190,30 @@ int app_weather_parse_now(const char *json, app_weather_t *out)
     out->update_utc   = time(NULL);
     out->valid        = 1;
     return APP_ERR_NONE;
+}
+
+/* AT/URC protocol enum (doc 6.3.3). Keep the case grouping in sync with
+ * app_weather_wmo_text() above - same buckets, numeric wire format. */
+app_wx_t app_weather_wmo_enum(int code)
+{
+    switch (code) {
+        case 0:  return APP_WX_SUNNY;
+        case 1:  return APP_WX_MOSTLY_SUNNY;
+        case 2:  return APP_WX_PARTLY_CLOUDY;
+        case 3:  return APP_WX_OVERCAST;
+        case 45: case 48: return APP_WX_FOG;
+        case 51: case 53: case 55: return APP_WX_DRIZZLE;
+        case 56: case 57: return APP_WX_FREEZING_DRIZZLE;
+        case 61: case 63: case 65: return APP_WX_RAIN;
+        case 66: case 67: return APP_WX_FREEZING_RAIN;
+        case 71: case 73: case 75: return APP_WX_SNOW;
+        case 77: return APP_WX_SNOW_GRAINS;
+        case 80: case 81: case 82: return APP_WX_RAIN_SHOWERS;
+        case 85: case 86: return APP_WX_SNOW_SHOWERS;
+        case 95: return APP_WX_THUNDERSTORM;
+        case 96: case 99: return APP_WX_THUNDER_HAIL;
+        default: return APP_WX_UNKNOWN;
+    }
 }
 
 int app_weather_locate(app_location_t *out)
@@ -320,8 +349,10 @@ static void weather_task_entry(void *params)
             relocate = g_weather.req_relocate;
             g_weather.req_relocate = 0;
             OS_MutexUnlock(&g_weather.lock);
+            LOG(LOG_LVL_INFO, "[WEA] refresh requested (relocate=%d)\r\n", relocate);
         } else {
             /* timeout == local hour tick: weather only, no locate (D6) */
+            LOG(LOG_LVL_INFO, "[WEA] hour tick refresh\r\n");
             (void)app_core_post_simple(APP_EVT_HOUR_TICK);
             relocate = 0;
         }
@@ -348,8 +379,13 @@ int app_weather_init(void)
     if (OS_OK != OS_ThreadCreate(&g_weather.thread, "WeatherTask",
                                  weather_task_entry, NULL,
                                  OS_PRIORITY_BELOW_NORMAL, WEATHER_TASK_STACK)) {
+        /* Silent failure here would leave app_weather_refresh_now() posting
+         * to a semaphore nobody waits on - i.e. "connected but nothing is
+         * ever fetched". Make it visible. */
+        LOG(LOG_LVL_ERROR, "[WEA] WeatherTask create failed (heap?)\r\n");
         return APP_ERR_NO_MEM;
     }
+    LOG(LOG_LVL_INFO, "[WEA] task up\r\n");
     return APP_ERR_NONE;
 }
 

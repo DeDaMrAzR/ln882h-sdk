@@ -1153,6 +1153,21 @@ void httpinfo_delete(HTTP_INFO *hi)
  */
 int http_init(HTTP_INFO **hi, bool verify)
 {
+    if (hi == NULL) {
+        return -1;
+    }
+    if (*hi == NULL) {
+        /* https_init() only initializes the contexts of an ALREADY
+         * allocated HTTP_INFO; it does not allocate. The documented
+         * "HTTP_INFO *hi = NULL; http_init(&hi, ...)" pattern therefore
+         * dereferenced NULL (write through a NULL+offset pointer) and
+         * left *hi NULL, which http_get() then rejects with
+         * "hi MUST NOT be NULL". Allocate here so the contract holds. */
+        *hi = httpinfo_new();
+        if (*hi == NULL) {
+            return -1;
+        }
+    }
     return https_init(hi, 0, verify);
 }
 

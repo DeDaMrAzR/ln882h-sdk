@@ -301,6 +301,15 @@ static void core_check_softap_health(void)
         dead_cnt = 0;
         return;
     }
+    if (app_wifi_join_in_progress()) {
+        /* A portal join (POST) is driving the radio: its MAC reset tears
+         * the BSS down BY DESIGN and the join's own settle path re-arms
+         * the SoftAP afterwards (reference supervisor contract). A reload
+         * fired from here would land inside the join's scan/reset window
+         * and abort it - exactly the "POST never connects" failure. */
+        dead_cnt = 0;
+        return;
+    }
     if (cooldown > 0) {
         cooldown--;
         return;
@@ -350,11 +359,58 @@ static void core_check_webcfg_timeout(void)
     }
 }
 
+/* Set when APP_EVT_GOT_IP is first handled (normal or adopted); keeps the
+ * late-success poll below from re-raising it every second afterwards. */
+static uint8_t g_core_got_ip_seen = 0;
+
 static void core_handle_got_ip(void)
 {
+    /* Chain marker: if this line is missing after "[WIFI] connected", the
+     * GOT_IP event never reached the core task (queue/event bug); if it is
+     * present but nothing follows, the break is in SNTP / weather task. */
+    LOG(LOG_LVL_INFO, "[CORE] got IP -> SNTP + weather refresh\r\n");
+    g_core_got_ip_seen = 1;
     (void)app_time_sync_sntp(2000);
     /* D6: first attach counts as a (re)connect -> location is refreshed */
     (void)app_weather_refresh_now(1);
+}
+
+/* app_wifi_connect() can only judge inside its window (+settle) budget, but
+ * the FW join may land after the verdict (bench 2026-11-11 17:44: verdict
+ * NO_IP at 43.506, DHCP address at 44.287). Poll for the late success and
+ * adopt it: persist pending credentials, publish CONNECTED, raise GOT_IP,
+ * and close the portal if one was opened by the misjudged failure. */
+static void core_check_sta_online(void)
+{
+    app_ctx_t snap;
+    uint8_t online = 0;
+    char ip[APP_IP_MAX_LEN] = {0};
+
+    if (g_core_got_ip_seen || g_webcfg_bringup_running ||
+        app_wifi_join_in_progress()) {
+        return;
+    }
+    if (APP_ERR_NONE != app_wifi_is_online(&online) || !online) {
+        return;
+    }
+
+    (void)app_core_get_ctx(&snap);
+    LOG(LOG_LVL_INFO, "[CORE] late STA online, adopting (webcfg=%d)\r\n",
+        snap.webcfg_running);
+
+    if (snap.cred.ssid[0] != '\0') {
+        (void)app_config_set_cred(&snap.cred);   /* POSTed creds may be unsaved */
+    }
+    if (APP_ERR_NONE == app_wifi_get_ip(ip, sizeof(ip))) {
+        (void)app_core_set_ip(ip);
+    }
+    core_publish_state(APP_NET_CONNECTED);
+    (void)app_core_post_simple(APP_EVT_GOT_IP);
+
+    if (snap.webcfg_running) {
+        (void)app_at_urc_webcfg(APP_WEBCFG_EVT_OK, snap.cred.ssid);
+        core_stop_webcfg();   /* portal was opened by the misjudged failure */
+    }
 }
 
 static void core_handle_connect_result(app_wifi_result_t result)
@@ -466,6 +522,7 @@ void app_core_task_entry(void *params)
             core_check_ap_reload();
             core_check_softap_health();
             core_check_webcfg_timeout();
+            core_check_sta_online();
         }
     }
 }

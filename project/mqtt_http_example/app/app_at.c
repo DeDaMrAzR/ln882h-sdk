@@ -54,8 +54,12 @@ static ln_at_err_t at_weather_get(const char *name)
 
     (void)name;
     (void)app_weather_get(&w);
-    ln_at_printf("+WEATHER:\"%s\",%d,%d,%u,%ld,%d\r\n",
-                 w.text, (int)w.temperature, (int)w.humidity,
+    /* wx enum per doc 6.3.3; valid=0 forces UNKNOWN(0) - no UTF-8 text
+     * crosses the AT link, the MCU maps the enum itself. */
+    ln_at_printf("+WEATHER:%d,%d,%d,%u,%ld,%d\r\n",
+                 w.valid ? (int)app_weather_wmo_enum((int)w.weather_code)
+                         : (int)APP_WX_UNKNOWN,
+                 (int)w.temperature, (int)w.humidity,
                  (unsigned)w.wind_speed, (long)w.update_utc, (int)w.valid);
     at_ok();
     return LN_AT_ERR_NONE;
@@ -163,8 +167,10 @@ int app_at_urc_weather(const app_weather_t *w)
     if (!w) {
         return APP_ERR_PARAM;
     }
-    ln_at_printf("+WEATHER:\"%s\",%d,%d,%u,%ld,%d\r\n",
-                 w->text, (int)w->temperature, (int)w->humidity,
+    ln_at_printf("+WEATHER:%d,%d,%d,%u,%ld,%d\r\n",
+                 w->valid ? (int)app_weather_wmo_enum((int)w->weather_code)
+                          : (int)APP_WX_UNKNOWN,
+                 (int)w->temperature, (int)w->humidity,
                  (unsigned)w->wind_speed, (long)w->update_utc, (int)w->valid);
     return APP_ERR_NONE;
 }
