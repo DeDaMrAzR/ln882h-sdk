@@ -144,8 +144,12 @@ static void core_start_webcfg(void)
     if (g_core.ctx.webcfg_running) {
         return;
     }
-    (void)app_wifi_start_apsta();      /* no-op when already up */
-    (void)app_wifi_start_softap();     /* no-op when already up */
+    if (app_wifi_in_pure_ap()) {
+        (void)app_wifi_start_ap_only();     /* no-op when already up */
+    } else {
+        (void)app_wifi_start_apsta();       /* no-op when already up */
+        (void)app_wifi_start_softap();      /* no-op when already up */
+    }
 
     /* While the web plane is up, provisioning owns the STA story: stop
      * the background reconnect loop - every retry's MAC reset tears the
@@ -243,7 +247,7 @@ static void core_check_softap_health(void)
         return;
     }
     ticks = 0;
-    if (!app_wifi_apsta_is_started()) {
+    if (!app_wifi_ap_plane_active()) {
         dead_cnt = 0;
         return;
     }
@@ -267,13 +271,16 @@ static void core_check_softap_health(void)
         ready, engine);
 
     if (ready && !engine) {
-        /* netif/DHCP look fine but a STA join / MAC reset killed the BSS.
-         * Require 3 consecutive samples (45 s) before touching a live AP. */
+        /* netif/DHCP look fine but a join's MAC reset killed the BSS.
+         * LIGHT rearm only (no deauth/netif cycle): the heavy reload tears
+         * this lib's cross-wired router station entry and kills the
+         * uplink (bench 17:39/17:59). Require 3 consecutive samples (45 s)
+         * before touching the radio. */
         if (++dead_cnt >= 3) {
             dead_cnt = 0;
-            cooldown = 4;   /* 4 * 15 s = 60 s between reloads */
+            cooldown = 4;   /* 4 * 15 s = 60 s between rearm attempts */
             LOG(LOG_LVL_WARN, "[CORE] SoftAP BSS torn down, rearming\r\n");
-            (void)app_wifi_ap_reload();
+            (void)app_wifi_softap_rearm_bss();
         }
         return;
     }
@@ -544,10 +551,15 @@ int app_core_init(void)
             (void)app_wifi_reconnect_start();
         }
     } else {
-        /* No credentials: AP plane still comes up; web waits for AT. */
-        (void)app_wifi_start_apsta();
-        (void)app_wifi_start_softap();
-        LOG(LOG_LVL_INFO, "[CORE] no credentials, AP up, web waits for AT\r\n");
+        /* No usable credentials: bring the BSS up in PURE AP mode. A
+         * never-joined APSTA boot leaves the deferred-AP data path
+         * unreliable on this FW (bench 17:09: associations rejected;
+         * 17:14: assoc OK but DHCP OFFER never lands - only DISCOVER
+         * loops), while pure AP is the vendor-validated portal path
+         * (13.11). The first POST join switches to APSTA inside
+         * app_wifi_connect(). */
+        (void)app_wifi_start_ap_only();
+        LOG(LOG_LVL_INFO, "[CORE] no credentials, pure AP up, web waits for AT\r\n");
     }
 
     LOG(LOG_LVL_INFO, "[CORE] init done\r\n");

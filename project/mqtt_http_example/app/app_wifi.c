@@ -15,6 +15,7 @@
 #include "netif/ethernetif.h"
 #include "lwip/ip4_addr.h"
 #include "dhcpd_api.h"
+#include "utils/ln_psk_calc.h"
 #include "hal/hal_flash.h"
 #include "ln_wifi_err.h"
 
@@ -242,6 +243,12 @@ int app_wifi_start_apsta(void)
     if (g_wifi.apsta_started) {
         return APP_ERR_NONE;
     }
+    if (WIFI_MODE_AP == wifi_current_mode_get()) {
+        /* Pure AP (no-cred boot) -> APSTA: full stop first, the caller
+         * (app_wifi_connect) re-creates the BSS after the switch. */
+        wifi_stop();
+        app_wifi_reset_runtime_state();
+    }
     memset(&ip_info, 0, sizeof(ip_info));
     ip_info.ip.addr      = ipaddr_addr(AP_IP_ADDR);
     ip_info.gw.addr      = ipaddr_addr(AP_IP_ADDR);
@@ -402,6 +409,42 @@ int app_wifi_start_ap_only(void)
 void app_wifi_softap_kick_stations(void)
 {
     (void)wifi_softap_deauth_all();
+}
+
+/* Reference-supervisor post-join restart (usr_app.c:609-611): re-arm and
+ * restart the BSS ONLY. Deliberately NO wifi_softap_deauth_all() and NO
+ * netif/dhcpd down-up cycle: on this lib the APSTA station table is
+ * cross-wired (the router MAC shows up as a SoftAP station), so the
+ * deauth tears the STA's own uplink SE - "SE NULL, Cant Send NULL Frame"
+ * every second and ALL uplink TX dead (bench 17:39/17:59). The netif and
+ * dhcpd never need to cycle for a BSS restart. */
+int app_wifi_softap_rearm_bss(void)
+{
+    uint8_t ch = 0;
+    wifi_sta_status_t st = WIFI_STA_STATUS_DISCONNECTED;
+
+    if (!g_wifi.softap_started) {
+        return APP_ERR_STATE;
+    }
+
+    /* channel-follow: same rule as app_wifi_start_softap() - only while
+     * the STA is actually associated does wifi_get_channel() report the
+     * live channel worth following. */
+    if ((WIFI_ERR_NONE == wifi_get_sta_status(&st)) &&
+        (WIFI_STA_STATUS_CONNECTED == st) &&
+        (WIFI_ERR_NONE == wifi_get_channel(&ch)) && (ch != 0)) {
+        g_ap_cfg.ext_cfg.channel = ch;
+    }
+
+    g_wifi.softap_startup_evt = 0;
+    (void)wifi_apsta_softap_rearm();     /* softap_ever_started == 1 here */
+    if (WIFI_ERR_NONE != wifi_apsta_softap_start(&g_ap_cfg)) {
+        LOG(LOG_LVL_WARN, "[WIFI] BSS rearm start failed (ch=%d)\r\n",
+            g_ap_cfg.ext_cfg.channel);
+        return APP_ERR_STATE;
+    }
+    LOG(LOG_LVL_INFO, "[WIFI] BSS rearmed ch=%d\r\n", g_ap_cfg.ext_cfg.channel);
+    return APP_ERR_NONE;
 }
 
 int app_wifi_stop_softap(void)
@@ -686,6 +729,21 @@ int app_wifi_connect(const char *ssid, const char *pwd,
     OS_MutexLock(&g_wifi.conn_lock, OS_WAIT_FOREVER);
     g_wifi.sta_joining = 1;
 
+    /* Pure AP portal (no-cred boot): joining needs the STA role. Switch
+     * to APSTA first - wifi_stop() tears the pure-AP BSS (phone kicked,
+     * same known blink as any join), then bring APSTA + SoftAP back so
+     * the join's own rearm path has the roles it expects. */
+    if (WIFI_MODE_AP == wifi_current_mode_get()) {
+        LOG(LOG_LVL_INFO, "[WIFI] pure AP -> APSTA for join\r\n");
+        if ((APP_ERR_NONE != app_wifi_start_apsta()) ||
+            (APP_ERR_NONE != app_wifi_start_softap())) {
+            g_wifi.sta_joining = 0;
+            OS_MutexUnlock(&g_wifi.conn_lock);
+            *result = APP_WIFI_ERR_REFUSED;
+            return APP_ERR_STATE;
+        }
+    }
+
     memset(g_wifi.cur_ssid, 0, sizeof(g_wifi.cur_ssid));
     memset(g_wifi.cur_pwd,  0, sizeof(g_wifi.cur_pwd));
     memset(g_wifi.cur_bssid, 0, sizeof(g_wifi.cur_bssid));
@@ -695,26 +753,42 @@ int app_wifi_connect(const char *ssid, const char *pwd,
     conn.ssid      = g_wifi.cur_ssid;
     conn.pwd       = g_wifi.cur_pwd;
     conn.bssid     = NULL;
+
+    /* SDK AT+CWJAP parity (ln_at_cmd_wifi.c:694-703): precompute the PMK
+     * and hand it to the FW. With psk_value=NULL the FW derives the PMK
+     * itself, and in the APSTA boot state that derivation yields wrong
+     * key material: the 4-way handshake dies with a perfect wrong-
+     * password signature (assoc OK, AP deauths ~4 s later, status 0xc4)
+     * even though the password is correct - while CWJAP (psk passed) on
+     * the same FW state connects (bench 17:34). This retroactively
+     * explains every pwd_len=9 deauth loop since 10:23. Static so it
+     * outlives this call for the post-scan join WID. */
     conn.psk_value = NULL;
+    if (g_wifi.cur_pwd[0] != '\0') {
+        static uint8_t join_psk[40];
+        if (0 == ln_psk_calc(g_wifi.cur_ssid, g_wifi.cur_pwd,
+                             join_psk, sizeof(join_psk))) {
+            conn.psk_value = join_psk;
+        } else {
+            LOG(LOG_LVL_WARN, "[WIFI] ln_psk_calc failed, FW derives PMK\r\n");
+        }
+    }
 
     memset(&scan_cfg, 0, sizeof(scan_cfg));
     scan_cfg.channel   = 0;
     scan_cfg.scan_type = WIFI_SCAN_TYPE_ACTIVE;
     scan_cfg.scan_time = 20;
 
-    /* Reference-supervisor parity (usr_app.c:784): clear any stale FW
-     * join/scan state BEFORE issuing the join. After a deauth the FW
-     * auto-rejoins the last credential by itself (~4 s cadence, seen on
-     * the 10:23/10:43 bench logs), and the portal page fires a background
-     * /wifi_scan on load - a connect_v2 issued into that busy FW fails
-     * SYNCHRONOUSLY with no scan ever going on air (bench 10:58: join
-     * logged, state -> 2, then silence). Skipped for the very first join
-     * after a fresh bring-up: nothing is armed yet, and a disconnect WID
-     * into a never-armed STA has a history of wedging the SoftAP TX path
-     * (13.10 suspicion 2). */
-    if (g_wifi.join_ever_issued) {
-        (void)wifi_sta_disconnect();
-    }
+    /* Pre-join disconnect: clear any FW join/scan/transitional state.
+     * Reference-supervisor parity (usr_app.c:784) - and the SDK's own
+     * AT+CWJAP does the same (ln_at_cmd_wifi.c:705). Bench 17:29: the
+     * boot join issued right after the deferred-AP start was SWALLOWED
+     * by the FW without a single scan on air (result=2 after 30 s),
+     * while the reconnect attempt WITH this disconnect associated at
+     * once, and CWJAP (disconnect-first) works - same credentials. The
+     * old join_ever_issued gate (13.10 wedge suspicion) only covered
+     * the never-armed case; quiesce-at-web-start keeps that gate. */
+    (void)wifi_sta_disconnect();
     g_wifi.join_ever_issued = 1;
 
     g_wifi.sta_up   = 0;
@@ -726,9 +800,10 @@ int app_wifi_connect(const char *ssid, const char *pwd,
      * WRONG_PWD" signature: pwd_len=0 means an empty password reached the
      * join (torn/mis-stored credential), pwd_len>0 but failing means the
      * stored password no longer matches the router. */
-    LOG(LOG_LVL_INFO, "[WIFI] join ssid=%s pwd_len=%s\r\n",
+    LOG(LOG_LVL_INFO, "[WIFI] join ssid=%s pwd=%s\r\n",
         g_wifi.cur_ssid, g_wifi.cur_pwd);
-
+    LOG(LOG_LVL_INFO, "[WIFI] join ssidlen=%d pwdlen=%d\r\n",
+        strlen(g_wifi.cur_ssid), strlen(g_wifi.cur_pwd));
     {
         int  jrc  = WIFI_ERR_NONE;
         uint8_t jtry;
@@ -804,14 +879,14 @@ int app_wifi_connect(const char *ssid, const char *pwd,
         wifi_set_state(APP_NET_FAILED);
         LOG(LOG_LVL_WARN, "[WIFI] connect failed, result=%d\r\n", *result);
 
-        if (g_wifi.softap_started) {
-            /* The join's MAC reset tore the SoftAP BSS down; the reference
-             * supervisor re-arms and restarts it after every attempt. Do
-             * the same so the phone can reassociate and re-submit
-             * (D10=A unlimited retry). Must run while sta_joining is still
-             * set so the health check stays out of the radio. */
-            LOG(LOG_LVL_WARN, "[WIFI] portal join failed, rearming SoftAP\r\n");
-            (void)app_wifi_ap_reload();
+        if (g_wifi.softap_started && !app_wifi_softap_engine_alive()) {
+            /* The join's MAC reset tore the SoftAP BSS down; bring it back
+             * with the LIGHT rearm (no deauth/netif cycle - see
+             * app_wifi_softap_rearm_bss) so the phone can reassociate.
+             * Must run while sta_joining is still set so the health check
+             * stays out of the radio. */
+            LOG(LOG_LVL_WARN, "[WIFI] portal join failed, BSS down, rearming\r\n");
+            (void)app_wifi_softap_rearm_bss();
         }
         g_wifi.sta_joining = 0;
         return APP_ERR_NONE;
@@ -830,14 +905,14 @@ int app_wifi_connect(const char *ssid, const char *pwd,
 
     (void)app_core_post_simple(APP_EVT_GOT_IP);
 
-    if (g_wifi.softap_started) {
-        /* The join's MAC reset tore the SoftAP BSS down. With the portal
-         * always-on at boot (D7 v3) the BSS must come back on a SUCCESSFUL
-         * join too - restart it following the now-known STA channel
-         * (reference supervisor rearms after every settled attempt). Runs
-         * while sta_joining is still set so the health check stays out. */
-        LOG(LOG_LVL_INFO, "[WIFI] join done, rearming SoftAP\r\n");
-        (void)app_wifi_ap_reload();
+    if (g_wifi.softap_started && !app_wifi_softap_engine_alive()) {
+        /* The join's MAC reset tore the BSS; bring it back with the LIGHT
+         * rearm following the now-known STA channel (reference supervisor
+         * parity). The heavy reload (deauth_all + netif cycle) is poison
+         * here: it tears the cross-wired router SE and kills the uplink
+         * (bench 17:39/17:59). */
+        LOG(LOG_LVL_INFO, "[WIFI] join done, BSS down, rearming\r\n");
+        (void)app_wifi_softap_rearm_bss();
     }
 
     g_wifi.sta_joining = 0;
@@ -863,6 +938,19 @@ uint8_t app_wifi_apsta_is_started(void)
 uint8_t app_wifi_join_ever_issued(void)
 {
     return g_wifi.join_ever_issued ? 1 : 0;
+}
+
+/* True while the portal BSS runs in pure AP mode (no-cred boot). */
+uint8_t app_wifi_in_pure_ap(void)
+{
+    return (WIFI_MODE_AP == wifi_current_mode_get()) ? 1 : 0;
+}
+
+/* True when any AP plane is up (APSTA SoftAP or pure AP) - health-check
+ * gate, independent of the web plane. */
+uint8_t app_wifi_ap_plane_active(void)
+{
+    return (g_wifi.softap_started || g_wifi.apsta_started) ? 1 : 0;
 }
 
 /* True while a STA join attempt is driving the FW. The join WIDs carry a

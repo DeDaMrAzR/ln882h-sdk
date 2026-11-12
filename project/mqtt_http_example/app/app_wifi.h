@@ -14,6 +14,10 @@ int app_wifi_start_apsta(void);
 int app_wifi_start_softap(void);
 /* Deauth associated stations, BSS keeps running (D2 kick on success). */
 void app_wifi_softap_kick_stations(void);
+/* LIGHT BSS restart for APSTA (rearm + start, NO deauth/netif cycle):
+ * the post-join restore path - the heavy reload tears this lib's
+ * cross-wired router station entry and kills the uplink. */
+int  app_wifi_softap_rearm_bss(void);
 
 int app_wifi_stop_softap(void);
 int app_wifi_reg_state_cb(app_wifi_state_cb_t cb, void *arg);
@@ -27,6 +31,10 @@ uint8_t app_wifi_apsta_is_started(void);
  * the portal-start quiesce (a disconnect into a never-armed STA has a
  * history of wedging the SoftAP TX path, 13.10). */
 uint8_t app_wifi_join_ever_issued(void);
+/* True while the portal BSS runs in pure AP mode (no-cred boot). */
+uint8_t app_wifi_in_pure_ap(void);
+/* True when any AP plane is up (APSTA SoftAP or pure AP). */
+uint8_t app_wifi_ap_plane_active(void);
 /* Hardware witness (TSF1/TBTT1) for the SoftAP beacon engine, exported by
  * ln882h_wifi.lib. 0 means a STA join / MAC reset tore the AP BSS down. */
 uint8_t app_wifi_softap_engine_alive(void);

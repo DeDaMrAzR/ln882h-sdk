@@ -85,6 +85,11 @@ int usr_app_wifi_mode_bringup(wifi_mode_t mode)
     int supported = (WIFI_MODE_AP_STATION == mode);
 
     /* AT+CWMODE has already called wifi_stop() and put both netifs down. */
+    /* Pure AP origin (no-cred boot portal): the FW is still running the */
+    /* pure-AP image - stop it before the APSTA bring-up.                */
+    if (WIFI_MODE_AP == wifi_current_mode_get()) {
+        wifi_stop();
+    }
     app_wifi_reset_runtime_state();
     if (APP_ERR_NONE != app_wifi_start_apsta() ||
         APP_ERR_NONE != app_wifi_start_softap()) {
