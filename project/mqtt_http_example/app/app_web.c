@@ -20,6 +20,13 @@
 #define WEB_RECV_TIMEOUT_MS (10000)
 #define WEB_PORTAL_HOST     "http://192.168.4.1/"
 
+/* Bench aid (2026-11-12): echo the submitted credentials - INCLUDING the
+ * password - on the log port right after the POST body is parsed, so the
+ * provisioning chain can be debugged end to end (what the page sent vs
+ * what was stored/joined). CLEartext secret on the log UART: set 0 for
+ * production builds. */
+#define WEB_LOG_CRED        (1)
+
 typedef struct {
     char method[8];
     char uri[128];
@@ -347,7 +354,8 @@ static void web_handle_post(int fd, const web_req_t *req,
         return;
     }
     if (APP_ERR_NONE != web_parse_plain_body(body, &cred)) {
-        LOG(LOG_LVL_WARN, "[WEB] POST /post invalid params\r\n");
+        LOG(LOG_LVL_WARN, "[WEB] POST /post invalid params, body: \"%s\"\r\n",
+            body);
         (void)web_send_page(fd, "text/html; charset=UTF-8",
                             g_page_err_html, G_PAGE_ERR_HTML_LEN);
         memset(&msg, 0, sizeof(msg));
@@ -356,6 +364,11 @@ static void web_handle_post(int fd, const web_req_t *req,
         (void)app_core_post(&msg);
         return;
     }
+
+#if WEB_LOG_CRED
+    LOG(LOG_LVL_INFO, "[WEB] cred: ssid=\"%s\" pwd=\"%s\" (pwd_len=%d)\r\n",
+        cred.ssid, cred.pwd, (int)strlen(cred.pwd));
+#endif
 
     memset(&msg, 0, sizeof(msg));
     msg.id     = APP_EVT_WIFI_CRED_RECEIVED;

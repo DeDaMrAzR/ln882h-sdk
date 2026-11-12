@@ -14,6 +14,19 @@
 
 #define DEFAULT_WEB_TIMEOUT (180u)
 
+/* Factory/bench test credential burned into sysparam on test units
+ * (components/utils/sysparam_factory_setting.h: TARGET_AP_SSID/PWD).
+ * A device still carrying it was never actually provisioned: treat it as
+ * "no credentials" - no boot join, no background reconnect. Reference the
+ * SDK macro so a vendor change of the factory default auto-tracks. */
+#include "utils/sysparam_factory_setting.h"
+#define FACTORY_TEST_SSID TARGET_AP_SSID
+
+static int cred_is_factory_test(const app_wifi_cred_t *c)
+{
+    return (0 == strcmp(c->ssid, FACTORY_TEST_SSID));
+}
+
 static int kv_get_str(const char *key, char *buf, size_t len)
 {
     size_t vlen = 0;
@@ -78,14 +91,40 @@ int app_config_get_cred(app_wifi_cred_t *out)
 {
     char ssid[APP_SSID_MAX_LEN] = {0};
     char pwd[APP_PWD_MAX_LEN]   = {0};
+    int kv_ssid_ok, kv_pwd_ok;
 
     if (!out) {
         return APP_ERR_PARAM;
     }
     memset(out, 0, sizeof(*out));
 
-    if (APP_ERR_NONE != kv_get_str(KV_STA_SSID, ssid, sizeof(ssid))) {
-        /* fall back to the Wi-Fi stack's own stored credentials */
+    /* KV stores ssid and pwd as two independent keys: a torn clear/write
+     * (AT+FACTORY deletes them one by one, set_cred writes them one by
+     * one) can leave ssid present with pwd missing. The old code ignored
+     * the pwd read result and silently joined a WPA2 router with an EMPTY
+     * password: association succeeds (802.11 auth is open under WPA2-PSK),
+     * the EAPOL handshake never completes, and the AP deauths ~4 s later
+     * - mapped to WRONG_PWD and retried forever (bench 2026-11-12 10:23).
+     * A FAILED pwd read now means "KV torn" -> fall back to the stack's
+     * own (sysparam) copy. An empty pwd that reads back fine is honored:
+     * an open network is a legal configuration (web_parse_plain_body). */
+    kv_ssid_ok = (APP_ERR_NONE == kv_get_str(KV_STA_SSID, ssid, sizeof(ssid)));
+    kv_pwd_ok  = (APP_ERR_NONE == kv_get_str(KV_STA_PWD, pwd, sizeof(pwd)));
+
+    if (kv_ssid_ok && kv_pwd_ok) {
+        snprintf(out->ssid, sizeof(out->ssid), "%s", ssid);
+        snprintf(out->pwd,  sizeof(out->pwd),  "%s", pwd);
+        if (cred_is_factory_test(out)) {
+            LOG(LOG_LVL_INFO, "[CFG] factory test cred \"%s\" ignored\r\n",
+                FACTORY_TEST_SSID);
+            memset(out, 0, sizeof(*out));
+            return APP_ERR_NOT_READY;
+        }
+        return APP_ERR_NONE;
+    }
+
+    /* fall back to the Wi-Fi stack's own stored credentials */
+    {
         char sp_ssid[SSID_MAX_LEN]       = {0};
         char sp_pwd[PASSWORD_MAX_LEN]    = {0};
         uint8_t sp_bssid[BSSID_LEN]      = {0};
@@ -102,13 +141,23 @@ int app_config_get_cred(app_wifi_cred_t *out)
         }
         snprintf(out->ssid, sizeof(out->ssid), "%s", sp_ssid);
         snprintf(out->pwd,  sizeof(out->pwd),  "%s", sp_pwd);
+        if (cred_is_factory_test(out)) {
+            LOG(LOG_LVL_INFO, "[CFG] factory test cred \"%s\" ignored\r\n",
+                FACTORY_TEST_SSID);
+            memset(out, 0, sizeof(*out));
+            return APP_ERR_NOT_READY;
+        }
+
+        /* self-heal a torn KV pair so the next boot takes the KV path */
+        if (kv_ssid_ok != kv_pwd_ok) {
+            LOG(LOG_LVL_WARN,
+                "[CFG] torn KV cred (ssid=%d pwd=%d), healed from sysparam\r\n",
+                kv_ssid_ok, kv_pwd_ok);
+            (void)kv_set_str(KV_STA_SSID, out->ssid);
+            (void)kv_set_str(KV_STA_PWD, out->pwd);
+        }
         return APP_ERR_NONE;
     }
-
-    (void)kv_get_str(KV_STA_PWD, pwd, sizeof(pwd));
-    snprintf(out->ssid, sizeof(out->ssid), "%s", ssid);
-    snprintf(out->pwd,  sizeof(out->pwd),  "%s", pwd);
-    return APP_ERR_NONE;
 }
 
 int app_config_set_cred(const app_wifi_cred_t *in)

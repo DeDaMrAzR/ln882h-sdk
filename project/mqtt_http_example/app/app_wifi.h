@@ -12,15 +12,27 @@ typedef void (*app_wifi_state_cb_t)(app_net_state_t state, void *arg);
 int app_wifi_init(void);
 int app_wifi_start_apsta(void);
 int app_wifi_start_softap(void);
+/* Deauth associated stations, BSS keeps running (D2 kick on success). */
+void app_wifi_softap_kick_stations(void);
+
 int app_wifi_stop_softap(void);
 int app_wifi_reg_state_cb(app_wifi_state_cb_t cb, void *arg);
 
 /* True only when the AP netif is UP and the DHCP server task is running,
  * i.e. a phone can actually get 192.168.4.x and reach 192.168.4.1. */
 uint8_t app_wifi_softap_is_ready(void);
+/* True when the APSTA stack is already running (portal pacing input). */
+uint8_t app_wifi_apsta_is_started(void);
+/* True once any join WID has been issued since the last FW reset - gates
+ * the portal-start quiesce (a disconnect into a never-armed STA has a
+ * history of wedging the SoftAP TX path, 13.10). */
+uint8_t app_wifi_join_ever_issued(void);
 /* Hardware witness (TSF1/TBTT1) for the SoftAP beacon engine, exported by
  * ln882h_wifi.lib. 0 means a STA join / MAC reset tore the AP BSS down. */
 uint8_t app_wifi_softap_engine_alive(void);
+/* Channel-split witness: 1 when the SoftAP is up on a different channel
+ * than the CONNECTED STA (reload should re-home the BSS). */
+uint8_t app_wifi_channel_split(void);
 /* Clear a failed STA join before serving the portal, so the FW does not
  * keep retrying in the background and resetting the MAC / AP BSS. */
 void app_wifi_quiesce_sta(void);
@@ -47,6 +59,8 @@ int  app_wifi_get_ip   (char *buf, size_t len);
 int  app_wifi_get_rssi (int8_t *rssi);
 int  app_wifi_is_online(uint8_t *yes);
 int  app_wifi_reconnect_start(void);
+/* Ask the background reconnect loop to exit (portal owns the radio). */
+void app_wifi_reconnect_stop(void);
 int  app_wifi_get_sta_num(uint8_t *num);
 
 /* SDK AT compatibility bridge (AT+CWMODE / AT+CWSAP) */

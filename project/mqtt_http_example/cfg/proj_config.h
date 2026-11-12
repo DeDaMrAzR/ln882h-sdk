@@ -64,7 +64,7 @@
 #define CFG_UART2_RX_BUF_SIZE      256
 
 #define CFG_UART_BAUDRATE_LOG      921600
-#define CFG_UART_BAUDRATE_CONSOLE  115200
+#define CFG_UART_BAUDRATE_CONSOLE  9600
 
 /*
  * Application config: web provisioning / weather / AT.

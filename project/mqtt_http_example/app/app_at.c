@@ -104,6 +104,7 @@ static ln_at_err_t at_webserver_set(uint8_t para_num, const char *name)
     int timeout = 0;
     app_msg_t msg;
 
+    LOG(LOG_LVL_INFO, "!%s %d\r\n", name, para_num);
     (void)name;
     if (para_num < 1 || para_num > 2) {
         at_err();

@@ -95,9 +95,7 @@ char g_softap_ssid[SSID_MAX_LEN]    = DEFAULT_SSID_PREFIX;
 char g_softap_pwd[PASSWORD_MAX_LEN] = "12345678";
 
 wifi_sta_connect_t connect = {
-    //.ssid    = "LN_LAB_TEST",
-    .ssid    = "T",
-    //.ssid    = "MiWrt_2.4G",
+    .ssid    = "LN882H_TEST",
     .pwd     = "12345678",
     .bssid   = NULL,
     .psk_value = NULL,

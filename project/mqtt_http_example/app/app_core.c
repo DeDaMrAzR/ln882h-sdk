@@ -21,6 +21,11 @@ typedef struct {
     OS_Mutex_t  lock;
     app_ctx_t   ctx;
     uint32_t    webcfg_elapsed_s;
+    /* Set on APP_EVT_WIFI_CRED_RECEIVED (POSTed credentials): the next
+     * successful connect result closes the portal (D2). A boot/auto join
+     * success keeps it - the portal is always-on at power-on (D7 v3). */
+    uint8_t     portal_cred_pending;
+    uint8_t     webcfg_timeout_reported;  /* one URC per webcfg session */
 } app_core_ctx_t;
 
 static app_core_ctx_t g_core = {0};
@@ -116,149 +121,86 @@ static void core_publish_state(app_net_state_t st)
     LOG(LOG_LVL_INFO, "[CORE] net state -> %d\r\n", st);
 }
 
-#define WEBCFG_BRINGUP_FIRST_DELAY_MS (15000)
-#define WEBCFG_BRINGUP_SETTLE_MS     (1500)
-#define WEBCFG_BRINGUP_PERIOD_MS     (5000)
-#define WEBCFG_BRINGUP_MAX_RETRY     (10)
+/* D7 v4 (2026-11-12): the AP PLANE (SoftAP BSS + dhcpd) is power-on
+ * always-on and is healed by the health check below; the WEB PLANE
+ * (captive DNS + HTTP) is AT-gated only (AT+WEBSERVER=1/0) and never
+ * starts at boot. The retired webcfg bring-up task/pacing (13.21) and
+ * the quiesce/reconnect_stop at web start (13.17) are gone: the STA
+ * reconnect task keeps running through web mode by design - only a
+ * POST join briefly shares conn_lock with it. */
 #define WEBCFG_HEALTH_PERIOD_S       (15)
 
-/* Set/cleared across tasks; volatile so ARMCC does not cache them in loops. */
-static volatile uint8_t g_webcfg_bringup_running = 0;
-static volatile uint8_t g_webcfg_bringup_abort   = 0;
-
-/* APSTA SoftAP cannot start immediately after wifi_apsta_start(): the FW
- * runs an internal scan / MAC reset that tears down an early AP BSS. The
- * reference supervisor waits 15 s (idle STA) / 45 s (fallback) for the
- * same reason. Run this on its own task so app_core_init() and the AT
- * console stay responsive, and only expose DNS/HTTP once the AP netif is
- * UP and the DHCP server task is actually running. */
-static void webcfg_bringup_task(void *params)
-{
-    int i;
-    int ret;
-    int dns_ret;
-    int web_ret;
-
-    (void)params;
-    g_webcfg_bringup_running = 1;
-
-    OS_MsDelay(WEBCFG_BRINGUP_FIRST_DELAY_MS);
-
-    for (i = 0; i < WEBCFG_BRINGUP_MAX_RETRY; i++) {
-        if (g_webcfg_bringup_abort) {
-            LOG(LOG_LVL_INFO, "[CORE] webcfg cancelled during SoftAP bring-up\r\n");
-            goto out;
-        }
-
-        ret = app_wifi_start_softap();
-        LOG(LOG_LVL_INFO, "[CORE] SoftAP bring-up attempt %d/%d start=%d\r\n",
-            i + 1, WEBCFG_BRINGUP_MAX_RETRY, ret);
-
-        /* dhcpd_is_running() is set by the dhcpd TASK, not by dhcpd_start(),
-         * so give the scheduler time before judging readiness. */
-        OS_MsDelay(WEBCFG_BRINGUP_SETTLE_MS);
-        if (app_wifi_softap_is_ready()) {
-            break;
-        }
-
-        LOG(LOG_LVL_WARN, "[CORE] SoftAP not ready (netif/dhcpd), reloading\r\n");
-        (void)app_wifi_ap_reload();
-        OS_MsDelay(WEBCFG_BRINGUP_PERIOD_MS);
-    }
-    if (i >= WEBCFG_BRINGUP_MAX_RETRY) {
-        LOG(LOG_LVL_ERROR, "[CORE] SoftAP bring-up gave up; portal unavailable\r\n");
-        goto out;
-    }
-
-    /* Serialize with core_stop_webcfg(): if it already flipped the abort
-     * flag, it owns stopping the services; do not resurrect them here. */
-    OS_MutexLock(&g_core.lock, OS_WAIT_FOREVER);
-    if (g_webcfg_bringup_abort || !g_core.ctx.webcfg_running) {
-        OS_MutexUnlock(&g_core.lock);
-        goto out;
-    }
-    dns_ret = app_captive_dns_start();
-    web_ret = app_web_start();
-    OS_MutexUnlock(&g_core.lock);
-
-    LOG(LOG_LVL_INFO, "[CORE] dns_start=%d web_start=%d\r\n", dns_ret, web_ret);
-    LOG(LOG_LVL_INFO, "[CORE] webcfg services up\r\n");
-
-out:
-    g_webcfg_bringup_running = 0;
-    OS_ThreadDelete(NULL);
-}
-
-/* usr_app.c calls app_core_init() and app_core_task_entry() in the SAME
- * task, so any event emitted by the boot-time STA join is still queued when
- * init finishes. Drop them before entering the portal, otherwise the core
- * task later replays CONNECTING/FAILED over APP_NET_WEB_CONFIG. */
-static void core_drop_stale_events(void)
-{
-    app_msg_t msg;
-
-    while (OS_QueueMessagesWaiting(&g_core.queue) > 0) {
-        if (OS_OK != OS_QueueReceive(&g_core.queue, (void *)&msg, 0)) {
-            break;
-        }
-    }
-}
-
+/* WEB PLANE only (D7 v4): start the captive DNS + HTTP services. The AP
+ * plane (BSS + dhcpd) has been up since power-on; both ensure-calls are
+ * no-ops unless something tore it down (the health check heals that too).
+ * Deliberately NO quiesce / NO reconnect_stop: the STA reconnect task
+ * keeps retrying through web mode; a POST join only shares conn_lock. */
 static void core_start_webcfg(void)
 {
-    static OS_Thread_t bringup_th;
     uint32_t timeout = 180;
-    int ret;
+    int dns_ret;
+    int web_ret;
 
     if (g_core.ctx.webcfg_running) {
         return;
     }
-    ret = app_wifi_start_apsta();
-    if (APP_ERR_NONE != ret) {
-        LOG(LOG_LVL_ERROR, "[CORE] APSTA start failed(%d)\r\n", ret);
-        return;
+    (void)app_wifi_start_apsta();      /* no-op when already up */
+    (void)app_wifi_start_softap();     /* no-op when already up */
+
+    /* While the web plane is up, provisioning owns the STA story: stop
+     * the background reconnect loop - every retry's MAC reset tears the
+     * BSS once (the SSID blink the bench complained about) right while a
+     * phone may be provisioning. Clear an in-flight join's FW state too,
+     * but only if a join was ever armed: a disconnect WID into a
+     * never-armed STA wedges the SoftAP TX path (13.10 suspicion 2).
+     * core_stop_webcfg() resumes the loop unless already online. */
+    if (app_wifi_join_ever_issued()) {
+        app_wifi_quiesce_sta();
     }
+    app_wifi_reconnect_stop();
 
     (void)app_config_get_webcfg_timeout(&timeout);
     OS_MutexLock(&g_core.lock, OS_WAIT_FOREVER);
     g_core.ctx.webcfg_running     = 1;
     g_core.ctx.webcfg_timeout_sec = timeout;
-    g_webcfg_bringup_abort        = 0;
     OS_MutexUnlock(&g_core.lock);
-    g_core.webcfg_elapsed_s = 0;
+    g_core.webcfg_elapsed_s        = 0;
+    g_core.webcfg_timeout_reported = 0;
 
     (void)app_at_urc_webcfg(APP_WEBCFG_EVT_START, "");
-    core_publish_state(APP_NET_WEB_CONFIG);
-    LOG(LOG_LVL_INFO, "[CORE] web config starting, SoftAP bring-up in background\r\n");
-
-    if (g_webcfg_bringup_running) {
-        LOG(LOG_LVL_WARN, "[CORE] bring-up task already running\r\n");
-        return;
-    }
-    if (OS_OK != OS_ThreadCreate(&bringup_th, "WebCfgUp", webcfg_bringup_task,
-                                 NULL, OS_PRIORITY_BELOW_NORMAL, 2 * 1024)) {
-        LOG(LOG_LVL_ERROR, "[CORE] bring-up task create failed\r\n");
-        OS_MutexLock(&g_core.lock, OS_WAIT_FOREVER);
-        g_core.ctx.webcfg_running = 0;
-        OS_MutexUnlock(&g_core.lock);
-    }
+    dns_ret = app_captive_dns_start();
+    web_ret = app_web_start();
+    LOG(LOG_LVL_INFO, "[CORE] web services up (dns=%d web=%d)\r\n",
+        dns_ret, web_ret);
 }
 
+/* WEB PLANE only: stop DNS + HTTP. The SoftAP/dhcpd keep running (the AP
+ * plane is power-on always-on); associated phones simply lose the portal. */
 static void core_stop_webcfg(void)
 {
     if (!g_core.ctx.webcfg_running) {
         return;
     }
     OS_MutexLock(&g_core.lock, OS_WAIT_FOREVER);
-    g_webcfg_bringup_abort    = 1;
     g_core.ctx.webcfg_running = 0;
     OS_MutexUnlock(&g_core.lock);
     g_core.webcfg_elapsed_s = 0;
+    g_core.portal_cred_pending = 0;
 
     (void)app_web_stop();
     (void)app_captive_dns_stop();
-    (void)app_wifi_stop_softap();   /* D2: deauth phone, STA untouched */
-    LOG(LOG_LVL_INFO, "[CORE] web config stopped\r\n");
+    LOG(LOG_LVL_INFO, "[CORE] web services stopped (SoftAP untouched)\r\n");
+
+    /* Resume the background reconnect that core_start_webcfg() paused,
+     * unless already online (e.g. provisioning just succeeded - spawning
+     * the task there would only fire a redundant reconnect URC). The
+     * task self-exits at once on missing credentials. */
+    {
+        uint8_t online = 0;
+        if (APP_ERR_NONE != app_wifi_is_online(&online) || !online) {
+            (void)app_wifi_reconnect_start();
+        }
+    }
 }
 
 static void core_factory_reset(void)
@@ -268,7 +210,10 @@ static void core_factory_reset(void)
     memset(&g_core.ctx.cred, 0, sizeof(g_core.ctx.cred));
     memset(&g_core.ctx.location, 0, sizeof(g_core.ctx.location));
     OS_MutexUnlock(&g_core.lock);
-    core_stop_webcfg();   /* restart a clean portal even if one was running */
+    /* The running reconnect task still holds the OLD credential - stop it;
+     * new credentials arrive via the portal POST join. */
+    app_wifi_reconnect_stop();
+    core_stop_webcfg();   /* restart a clean web session if one was running */
     core_start_webcfg();
 }
 
@@ -281,9 +226,11 @@ static void core_check_ap_reload(void)
     }
 }
 
-/* A STA join / MAC reset can tear the AP BSS down after bring-up finished.
- * The reference supervisor uses a hardware beacon witness; here we use the
- * observable equivalent (AP netif UP + dhcpd task running) and reload. */
+/* AP PLANE health (D7 v4): the SoftAP is power-on always-on, so this runs
+ * regardless of the web services. A STA join / MAC reset can tear the AP
+ * BSS down; the reference supervisor uses a hardware beacon witness, here
+ * we use the observable equivalent (AP netif UP + dhcpd task running) and
+ * reload. */
 static void core_check_softap_health(void)
 {
     static uint16_t ticks    = 0;
@@ -296,17 +243,16 @@ static void core_check_softap_health(void)
         return;
     }
     ticks = 0;
-    if (!g_core.ctx.webcfg_running || g_webcfg_bringup_running ||
-        g_webcfg_bringup_abort) {
+    if (!app_wifi_apsta_is_started()) {
         dead_cnt = 0;
         return;
     }
     if (app_wifi_join_in_progress()) {
-        /* A portal join (POST) is driving the radio: its MAC reset tears
-         * the BSS down BY DESIGN and the join's own settle path re-arms
-         * the SoftAP afterwards (reference supervisor contract). A reload
-         * fired from here would land inside the join's scan/reset window
-         * and abort it - exactly the "POST never connects" failure. */
+        /* A join (POST / reconnect retry) is driving the radio: its MAC
+         * reset tears the BSS down BY DESIGN and the join's own settle
+         * path re-arms the SoftAP afterwards (reference supervisor
+         * contract). A reload fired from here would land inside the
+         * join's scan/reset window and abort it. */
         dead_cnt = 0;
         return;
     }
@@ -317,7 +263,7 @@ static void core_check_softap_health(void)
 
     ready  = app_wifi_softap_is_ready();
     engine = app_wifi_softap_engine_alive();
-    LOG(LOG_LVL_INFO, "[CORE] webcfg health: netif_ready=%d ap_engine=%d\r\n",
+    LOG(LOG_LVL_INFO, "[CORE] ap health: netif_ready=%d ap_engine=%d\r\n",
         ready, engine);
 
     if (ready && !engine) {
@@ -336,6 +282,14 @@ static void core_check_softap_health(void)
         cooldown = 4;
         LOG(LOG_LVL_WARN, "[CORE] webcfg SoftAP lost, reloading\r\n");
         (void)app_wifi_ap_reload();
+    } else if (app_wifi_channel_split()) {
+        /* Reference supervisor parity: the SoftAP must sit on the STA's
+         * channel once it is associated - a split means the BSS started
+         * before the join landed. start_softap() follows the STA channel,
+         * so the reload re-homes it. */
+        cooldown = 4;
+        LOG(LOG_LVL_WARN, "[CORE] SoftAP channel split, reloading\r\n");
+        (void)app_wifi_ap_reload();
     }
 }
 
@@ -350,9 +304,15 @@ static void core_check_webcfg_timeout(void)
     if (!snap.webcfg_running) {
         return;
     }
+    if (g_core.webcfg_timeout_reported) {
+        /* One URC per webcfg session (A11): the portal is always-on at
+         * power-on now (D7 v3) - repeating every 180 s forever would be
+         * pure noise on the AT link. */
+        return;
+    }
     g_core.webcfg_elapsed_s += CORE_POLL_MS / 1000;
     if (g_core.webcfg_elapsed_s >= snap.webcfg_timeout_sec) {
-        g_core.webcfg_elapsed_s = 0;
+        g_core.webcfg_timeout_reported = 1;
         /* D10=A / A11: report but KEEP the AP and web server alive */
         (void)app_at_urc_webcfg(APP_WEBCFG_EVT_TIMEOUT, "");
         LOG(LOG_LVL_INFO, "[CORE] web config session timeout\r\n");
@@ -386,8 +346,7 @@ static void core_check_sta_online(void)
     uint8_t online = 0;
     char ip[APP_IP_MAX_LEN] = {0};
 
-    if (g_core_got_ip_seen || g_webcfg_bringup_running ||
-        app_wifi_join_in_progress()) {
+    if (g_core_got_ip_seen || app_wifi_join_in_progress()) {
         return;
     }
     if (APP_ERR_NONE != app_wifi_is_online(&online) || !online) {
@@ -398,7 +357,7 @@ static void core_check_sta_online(void)
     LOG(LOG_LVL_INFO, "[CORE] late STA online, adopting (webcfg=%d)\r\n",
         snap.webcfg_running);
 
-    if (snap.cred.ssid[0] != '\0') {
+    if (g_core.portal_cred_pending && snap.cred.ssid[0] != '\0') {
         (void)app_config_set_cred(&snap.cred);   /* POSTed creds may be unsaved */
     }
     if (APP_ERR_NONE == app_wifi_get_ip(ip, sizeof(ip))) {
@@ -407,9 +366,13 @@ static void core_check_sta_online(void)
     core_publish_state(APP_NET_CONNECTED);
     (void)app_core_post_simple(APP_EVT_GOT_IP);
 
-    if (snap.webcfg_running) {
+    if (snap.webcfg_running && g_core.portal_cred_pending) {
+        /* Late success of a POSTed provisioning join: close the WEB plane
+         * and kick the phone (D2); the SoftAP stays. */
+        g_core.portal_cred_pending = 0;
         (void)app_at_urc_webcfg(APP_WEBCFG_EVT_OK, snap.cred.ssid);
-        core_stop_webcfg();   /* portal was opened by the misjudged failure */
+        core_stop_webcfg();
+        app_wifi_softap_kick_stations();
     }
 }
 
@@ -422,11 +385,20 @@ static void core_handle_connect_result(app_wifi_result_t result)
     OS_MutexUnlock(&g_core.lock);
 
     if (result == APP_WIFI_OK) {
-        /* A10: persist only after a confirmed association + DHCP */
-        (void)app_config_set_cred(&snap.cred);
-        (void)app_at_urc_webcfg(APP_WEBCFG_EVT_OK, snap.cred.ssid);
-        OS_MsDelay(WEB_STOP_DELAY_MS);
-        core_stop_webcfg();
+        if (g_core.portal_cred_pending) {
+            /* POSTed provisioning success: persist, notify, close the WEB
+             * plane and kick the phone (D2) - the SoftAP itself stays. */
+            g_core.portal_cred_pending = 0;
+            (void)app_config_set_cred(&snap.cred);
+            (void)app_at_urc_webcfg(APP_WEBCFG_EVT_OK, snap.cred.ssid);
+            OS_MsDelay(WEB_STOP_DELAY_MS);
+            core_stop_webcfg();
+            app_wifi_softap_kick_stations();
+        } else {
+            /* Boot / reconnect join succeeded: AP plane keeps running,
+             * web services (if any) untouched. */
+            LOG(LOG_LVL_INFO, "[CORE] STA up, AP plane kept\r\n");
+        }
     } else {
         /* D10=A: never tear down the AP on failure */
         (void)app_at_urc_webcfg(APP_WEBCFG_EVT_FAIL, snap.cred.ssid);
@@ -439,6 +411,7 @@ static void core_handle_msg(const app_msg_t *msg)
     switch (msg->id) {
         case APP_EVT_WIFI_CRED_RECEIVED:
             (void)app_core_set_cred(&msg->u.cred);
+            g_core.portal_cred_pending = 1;   /* next OK closes the portal */
             LOG(LOG_LVL_INFO, "[CORE] credentials received\r\n");
             break;
 
@@ -552,36 +525,29 @@ int app_core_init(void)
     (void)app_web_init(0);       /* port 0 -> 80 */
     (void)app_weather_init();
 
-    /* D7: with valid credentials try STA first; only serve the portal when
-     * there is nothing stored or the join failed. */
+    /* D7 v4 (2026-11-12): power-on brings up the AP PLANE (SoftAP BSS +
+     * dhcpd, always-on) together with the STA join. The WEB PLANE (DNS +
+     * HTTP portal) is NOT started here - it is AT-gated only
+     * (AT+WEBSERVER=1 / AT+FACTORY). Vendor bench dfad110 proved an early
+     * BSS is safe on this lib (only a join's MAC reset tears it, healed
+     * by the post-join rearm / health check). */
     (void)app_config_has_cred(&has_cred);
-    {
-        uint8_t enter_webcfg = 0;
-
-        if (has_cred && APP_ERR_NONE == app_config_get_cred(&cred)) {
-            (void)app_core_set_cred(&cred);
-            (void)app_wifi_start_apsta();
-            (void)app_wifi_connect(cred.ssid, cred.pwd, 15000, &result);
-            if (result != APP_WIFI_OK) {
-                LOG(LOG_LVL_WARN, "[CORE] auto join failed(%d), enter web config\r\n", result);
-                /* Clear the failed join BEFORE the deferred SoftAP starts: a
-                 * lingering FW join retry triggers a full MAC reset that tears
-                 * the AP BSS down. ONLY after a real join attempt: with no
-                 * credentials (AT+FACTORY path) the FW never armed a join, and
-                 * an unconditional wifi_sta_disconnect() wedges the SoftAP
-                 * data-TX path in APSTA mode (DHCP ACK stuck in the FW, vhost
-                 * mem_alloc failures). */
-                app_wifi_quiesce_sta();
-                enter_webcfg = 1;
-            }
-        } else {
-            enter_webcfg = 1;
+    if (has_cred && APP_ERR_NONE == app_config_get_cred(&cred)) {
+        (void)app_core_set_cred(&cred);
+        (void)app_wifi_start_apsta();
+        (void)app_wifi_start_softap();       /* sync, vendor-parity order */
+        (void)app_wifi_connect(cred.ssid, cred.pwd, 15000, &result);
+        if (result != APP_WIFI_OK) {
+            LOG(LOG_LVL_WARN,
+                "[CORE] auto join failed(%d), background retry started\r\n",
+                result);
+            (void)app_wifi_reconnect_start();
         }
-
-        if (enter_webcfg) {
-            core_drop_stale_events();
-            core_start_webcfg();
-        }
+    } else {
+        /* No credentials: AP plane still comes up; web waits for AT. */
+        (void)app_wifi_start_apsta();
+        (void)app_wifi_start_softap();
+        LOG(LOG_LVL_INFO, "[CORE] no credentials, AP up, web waits for AT\r\n");
     }
 
     LOG(LOG_LVL_INFO, "[CORE] init done\r\n");

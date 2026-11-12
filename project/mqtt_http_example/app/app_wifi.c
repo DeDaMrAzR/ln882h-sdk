@@ -61,7 +61,9 @@ typedef struct {
     uint8_t             softap_netif_up;
     volatile uint8_t    softap_startup_evt;
     uint8_t             reconnect_running;
-    volatile uint8_t    sta_joining;   /* app_wifi_connect() in progress */
+    volatile uint8_t    reconnect_stop;  /* ask reconnect_task to exit */
+    volatile uint8_t    sta_joining;     /* app_wifi_connect() in progress */
+    uint8_t             join_ever_issued; /* a join WID has armed the FW */
     app_wifi_state_cb_t state_cb;
     void               *state_cb_arg;
 } app_wifi_ctx_t;
@@ -240,7 +242,6 @@ int app_wifi_start_apsta(void)
     if (g_wifi.apsta_started) {
         return APP_ERR_NONE;
     }
-
     memset(&ip_info, 0, sizeof(ip_info));
     ip_info.ip.addr      = ipaddr_addr(AP_IP_ADDR);
     ip_info.gw.addr      = ipaddr_addr(AP_IP_ADDR);
@@ -395,6 +396,14 @@ int app_wifi_start_ap_only(void)
     return APP_ERR_NONE;
 }
 
+/* Deauth all associated stations without touching the BSS or the AP plane
+ * (D2's "kick the phone" on provisioning success - the always-on SoftAP
+ * keeps broadcasting). */
+void app_wifi_softap_kick_stations(void)
+{
+    (void)wifi_softap_deauth_all();
+}
+
 int app_wifi_stop_softap(void)
 {
     if (!g_wifi.softap_started) {
@@ -431,6 +440,33 @@ uint8_t app_wifi_softap_engine_alive(void)
         return 1;
     }
     return machw_apsta_ap_engine_alive() ? 1 : 0;
+}
+
+/* Channel-split witness (reference supervisor parity, usr_app.c:714-730):
+ * a SoftAP started while the STA was down sits on the configured channel;
+ * if the STA later associates on a different channel, both roles fight for
+ * the radio. wifi_get_channel() is meaningful only while CONNECTED, and
+ * app_wifi_start_softap() follows the STA channel, so the caller's reload
+ * re-homes the BSS. */
+uint8_t app_wifi_channel_split(void)
+{
+    uint8_t ch = 0;
+    wifi_sta_status_t st = WIFI_STA_STATUS_DISCONNECTED;
+
+    if (!g_wifi.softap_started) {
+        return 0;
+    }
+    if ((WIFI_ERR_NONE != wifi_get_sta_status(&st)) ||
+        (WIFI_STA_STATUS_CONNECTED != st)) {
+        return 0;
+    }
+    if ((WIFI_ERR_NONE != wifi_get_channel(&ch)) || (ch == 0) ||
+        (ch == g_ap_cfg.ext_cfg.channel)) {
+        return 0;
+    }
+    LOG(LOG_LVL_WARN, "[WIFI] channel split: sta ch=%d, ap ch=%d\r\n",
+        ch, g_ap_cfg.ext_cfg.channel);
+    return 1;
 }
 
 void app_wifi_quiesce_sta(void)
@@ -666,17 +702,54 @@ int app_wifi_connect(const char *ssid, const char *pwd,
     scan_cfg.scan_type = WIFI_SCAN_TYPE_ACTIVE;
     scan_cfg.scan_time = 20;
 
+    /* Reference-supervisor parity (usr_app.c:784): clear any stale FW
+     * join/scan state BEFORE issuing the join. After a deauth the FW
+     * auto-rejoins the last credential by itself (~4 s cadence, seen on
+     * the 10:23/10:43 bench logs), and the portal page fires a background
+     * /wifi_scan on load - a connect_v2 issued into that busy FW fails
+     * SYNCHRONOUSLY with no scan ever going on air (bench 10:58: join
+     * logged, state -> 2, then silence). Skipped for the very first join
+     * after a fresh bring-up: nothing is armed yet, and a disconnect WID
+     * into a never-armed STA has a history of wedging the SoftAP TX path
+     * (13.10 suspicion 2). */
+    if (g_wifi.join_ever_issued) {
+        (void)wifi_sta_disconnect();
+    }
+    g_wifi.join_ever_issued = 1;
+
     g_wifi.sta_up   = 0;
     g_wifi.sta_down = 0;
     g_wifi.sta_fail = 0;
     wifi_set_state(APP_NET_CONNECTING);
 
-    if (WIFI_ERR_NONE != wifi_sta_connect_v2(&conn, &scan_cfg,
-                                             (uint16_t)(timeout_ms / 1000))) {
-        g_wifi.sta_joining = 0;
-        OS_MutexUnlock(&g_wifi.conn_lock);
-        *result = APP_WIFI_ERR_TIMEOUT;
-        return APP_ERR_STATE;
+    /* Bench discriminator for the "assoc OK -> AP deauths ~4 s later ->
+     * WRONG_PWD" signature: pwd_len=0 means an empty password reached the
+     * join (torn/mis-stored credential), pwd_len>0 but failing means the
+     * stored password no longer matches the router. */
+    LOG(LOG_LVL_INFO, "[WIFI] join ssid=%s pwd_len=%s\r\n",
+        g_wifi.cur_ssid, g_wifi.cur_pwd);
+
+    {
+        int  jrc  = WIFI_ERR_NONE;
+        uint8_t jtry;
+
+        for (jtry = 0; jtry < 3; jtry++) {
+            jrc = wifi_sta_connect_v2(&conn, &scan_cfg,
+                                      (uint16_t)(timeout_ms / 1000));
+            if (WIFI_ERR_NONE == jrc) {
+                break;
+            }
+            LOG(LOG_LVL_ERROR, "[WIFI] connect_v2 rc=%d (try %d/3)\r\n",
+                jrc, jtry + 1);
+            (void)wifi_sta_disconnect();
+            OS_MsDelay(800);
+        }
+        if (WIFI_ERR_NONE != jrc) {
+            g_wifi.sta_joining = 0;
+            OS_MutexUnlock(&g_wifi.conn_lock);
+            *result = APP_WIFI_ERR_TIMEOUT;
+            return APP_ERR_STATE;
+        }
     }
 
     while (waited < timeout_ms) {
@@ -756,6 +829,17 @@ int app_wifi_connect(const char *ssid, const char *pwd,
     wifi_set_state(APP_NET_CONNECTED);
 
     (void)app_core_post_simple(APP_EVT_GOT_IP);
+
+    if (g_wifi.softap_started) {
+        /* The join's MAC reset tore the SoftAP BSS down. With the portal
+         * always-on at boot (D7 v3) the BSS must come back on a SUCCESSFUL
+         * join too - restart it following the now-known STA channel
+         * (reference supervisor rearms after every settled attempt). Runs
+         * while sta_joining is still set so the health check stays out. */
+        LOG(LOG_LVL_INFO, "[WIFI] join done, rearming SoftAP\r\n");
+        (void)app_wifi_ap_reload();
+    }
+
     g_wifi.sta_joining = 0;
     LOG(LOG_LVL_INFO, "[WIFI] connected to \"%s\"\r\n", g_wifi.cur_ssid);
     return APP_ERR_NONE;
@@ -764,6 +848,21 @@ int app_wifi_connect(const char *ssid, const char *pwd,
 app_net_state_t app_wifi_get_state(void)
 {
     return g_wifi.state;
+}
+
+/* Portal pacing input: whether the APSTA stack is already running. A
+ * FRESHLY started FW needs the conservative SoftAP delay (its internal
+ * scan / MAC reset tears an early BSS); one that has been up since boot
+ * and just got quiesced only needs a short settle. */
+uint8_t app_wifi_apsta_is_started(void)
+{
+    return g_wifi.apsta_started ? 1 : 0;
+}
+
+/* See header. Gate for core_start_webcfg()'s quiesce. */
+uint8_t app_wifi_join_ever_issued(void)
+{
+    return g_wifi.join_ever_issued ? 1 : 0;
 }
 
 /* True while a STA join attempt is driving the FW. The join WIDs carry a
@@ -849,10 +948,13 @@ static void reconnect_task(void *params)
         return;
     }
 
-    while (1) {
+    while (!g_wifi.reconnect_stop) {
         uint8_t online = 0;
 
         OS_MsDelay(backoff_ms);
+        if (g_wifi.reconnect_stop) {
+            break;
+        }
         if (APP_ERR_NONE == app_wifi_is_online(&online) && online) {
             break;
         }
@@ -866,8 +968,10 @@ static void reconnect_task(void *params)
         }
     }
 
-    /* D6: only a WiFi reconnect triggers relocation */
-    (void)app_core_post_simple(APP_EVT_STA_RECONNECTED);
+    if (!g_wifi.reconnect_stop) {
+        /* D6: only a WiFi reconnect triggers relocation */
+        (void)app_core_post_simple(APP_EVT_STA_RECONNECTED);
+    }
     g_wifi.reconnect_running = 0;
     OS_ThreadDelete(NULL);
 }
@@ -879,14 +983,22 @@ int app_wifi_reconnect_start(void)
     if (g_wifi.reconnect_running) {
         return APP_ERR_NONE;
     }
+    g_wifi.reconnect_stop    = 0;
     g_wifi.reconnect_running = 1;
-    wifi_set_state(APP_NET_DISCONNECTED);
     if (OS_OK != OS_ThreadCreate(&th, "WifiReconn", reconnect_task, NULL,
                                  OS_PRIORITY_BELOW_NORMAL, 2 * 1024)) {
         g_wifi.reconnect_running = 0;
         return APP_ERR_NO_MEM;
     }
     return APP_ERR_NONE;
+}
+
+void app_wifi_reconnect_stop(void)
+{
+    /* Portal owns the radio from here (AT+WEBSERVER=1 / AT+FACTORY): stop
+     * the boot retry loop so it does not fight the portal's POST join with
+     * stale credentials. The task exits within one backoff window. */
+    g_wifi.reconnect_stop = 1;
 }
 
 void app_wifi_reset_runtime_state(void)
@@ -901,6 +1013,7 @@ void app_wifi_reset_runtime_state(void)
     g_wifi.softap_startup_evt  = 0;
     g_wifi.sta_num             = 0;
     g_wifi.reconnect_running   = 0;
+    g_wifi.join_ever_issued    = 0;   /* FW is fresh after wifi_stop() */
     g_apsta_ap_started         = 0;
     g_apsta_need_restart       = 0;
 }
