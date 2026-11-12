@@ -464,8 +464,18 @@ int usr_app_wifi_mode_bringup(wifi_mode_t mode)
 
         apsta_softap_cfg_load_from_kv(1);
 
-        /* STA credentials from KV (written by AT+CWJAP). No credentials  */
-        /* -> no join; the supervisor fallback brings the SoftAP up alone.*/
+        /* Power-on SoftAP: start it HERE. The old deferred design (the     */
+        /* supervisor fallback window: 15 s idle / 45 s hard) made the AP   */
+        /* wait ~40 s at power-on whenever the STA join was busy failing -  */
+        /* that restriction is removed. The first join WID still carries    */
+        /* the MAC reset that tears this BSS down (HW behavior); the        */
+        /* supervisor's existing heal paths (CONNECTED-without-AP restart,  */
+        /* TSF1 engine watchdog, post-settle restart) bring it back once    */
+        /* the join settles.                                                */
+        apsta_start_softap_now();
+
+        /* STA credentials from KV (written by AT+CWJAP). No credentials   */
+        /* -> no join; the SoftAP is already up either way.                 */
         if (apsta_sta_cred_load_from_kv())
         {
 #if (APSTA_AP_FIRST == 0)
@@ -741,6 +751,8 @@ static void usr_app_task_entry(void *params)
                 uint8_t sta_busy = (WIFI_STA_STATUS_CONNECTING == sta_status) ||
                                    (WIFI_STA_STATUS_SCANING    == sta_status);
 
+                /* Safety net only: the SoftAP now starts in bring-up, so  */
+                /* this window can only fire if that start never happened. */
                 sta_wait_s += 5;
                 if ((sta_wait_s >= 45) || ((sta_wait_s >= 15) && (0 == sta_busy)))
                 {
