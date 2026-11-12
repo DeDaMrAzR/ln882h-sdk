@@ -66,6 +66,11 @@
 #define CFG_UART_BAUDRATE_LOG      921600
 #define CFG_UART_BAUDRATE_CONSOLE  9600
 
+/* UART1 (MCU link) mode: 0 = binary serial protocol (see app_proto.c,
+ * product default); 1 = classic AT console (bench debug,
+ * ln_at + full AT set). */
+#define CFG_AT_CONSOLE_EN          0
+
 /*
  * Application config: web provisioning / weather / AT.
  * See the project interface spec V1.0 under proj_ref/

@@ -113,6 +113,16 @@ typedef struct {
     uint8_t  valid;
 } app_weather_t;
 
+/* One forecast day (today/tomorrow/day-after) for the serial protocol
+ * (doc: 串口协议 0x83-0x85). Temps stored in 0.1 C; the wire format
+ * carries sign + integer part only. code is an app_wx_t value. */
+typedef struct {
+    uint8_t  valid;
+    uint8_t  code;      /* app_wx_t                            */
+    int16_t  t_max;     /* 0.1 C, e.g. 253 = 25.3 C            */
+    int16_t  t_min;     /* 0.1 C                               */
+} app_wx_day_t;
+
 typedef struct {
     time_t   utc_sec;
     int8_t   tz_hour;

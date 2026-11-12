@@ -136,6 +136,24 @@ time_t app_time_get_local(void)
     return time(NULL) + (time_t)tz_get() * 3600;
 }
 
+int app_time_get_local_tm(struct tm *out)
+{
+    time_t local;
+
+    if (!out) {
+        return APP_ERR_PARAM;
+    }
+    /* local seconds = utc + tz (app_time_get_local, the same source the
+     * hour-tick uses); gmtime_r breaks them down. Nothing in this
+     * firmware sets the TZ env var, so localtime_r would be UTC anyway -
+     * gmtime_r is the deterministic choice. */
+    local = app_time_get_local();
+    if (NULL == gmtime_r(&local, out)) {
+        return APP_ERR_STATE;
+    }
+    return APP_ERR_NONE;   /* out keeps standard tm fields (tm_year+1900) */
+}
+
 int app_time_format_local(char *buf, size_t len, const char *fmt)
 {
     time_t t;

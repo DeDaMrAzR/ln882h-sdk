@@ -31,6 +31,8 @@ typedef struct {
 static app_weather_ctx_t g_weather = {0};
 static char  g_http_buf[APP_HTTP_RSP_BUF_MAX];
 static int   g_http_len = 0;
+/* 3-day forecast cache (serial protocol 0x83-0x85) */
+static app_wx_day_t g_days[3];
 
 /* avoid float printf (newlib/ARMCC float formatting is not guaranteed) */
 static void fmt_coord(char *buf, size_t len, float v)
@@ -192,6 +194,65 @@ int app_weather_parse_now(const char *json, app_weather_t *out)
     return APP_ERR_NONE;
 }
 
+/* Serial protocol 0x83-0x85: parse the daily forecast arrays (3 days,
+ * local day boundaries via timezone=auto). day[i] = today+i. */
+int app_weather_parse_daily(const char *json, app_wx_day_t out[3])
+{
+    cJSON *root;
+    cJSON *daily;
+    cJSON *arr;
+    cJSON *item;
+    int i;
+
+    if (!json || !out) {
+        return APP_ERR_PARAM;
+    }
+    memset(out, 0, 3 * sizeof(app_wx_day_t));
+    root = cJSON_Parse(json);
+    if (!root) {
+        return APP_ERR_PARSE;
+    }
+    daily = cJSON_GetObjectItem(root, "daily");
+    if (!daily) {
+        cJSON_Delete(root);
+        return APP_ERR_PARSE;
+    }
+
+    for (i = 0; i < 3; i++) {
+        double v = 0.0;
+        int    c = -1;
+        int    got = 0;
+
+        arr = cJSON_GetObjectItem(daily, "weather_code");
+        if (arr && cJSON_GetArraySize(arr) > i &&
+            (item = cJSON_GetArrayItem(arr, i)) != NULL) {
+            c = (int)item->valuedouble;
+            got++;
+        }
+        arr = cJSON_GetObjectItem(daily, "temperature_2m_max");
+        if (arr && cJSON_GetArraySize(arr) > i &&
+            (item = cJSON_GetArrayItem(arr, i)) != NULL) {
+            v = item->valuedouble;
+            out[i].t_max = (int16_t)(v * 10.0);   /* 0.1 C */
+            got++;
+        }
+        arr = cJSON_GetObjectItem(daily, "temperature_2m_min");
+        if (arr && cJSON_GetArraySize(arr) > i &&
+            (item = cJSON_GetArrayItem(arr, i)) != NULL) {
+            v = item->valuedouble;
+            out[i].t_min = (int16_t)(v * 10.0);
+            got++;
+        }
+        if (got == 3) {
+            out[i].code  = (uint8_t)app_weather_wmo_enum(c);
+            out[i].valid = 1;
+        }
+    }
+    cJSON_Delete(root);
+    return (out[0].valid || out[1].valid || out[2].valid)
+               ? APP_ERR_NONE : APP_ERR_PARSE;
+}
+
 /* AT/URC protocol enum (doc 6.3.3). Keep the case grouping in sync with
  * app_weather_wmo_text() above - same buckets, numeric wire format. */
 app_wx_t app_weather_wmo_enum(int code)
@@ -250,11 +311,14 @@ int app_weather_fetch(const app_location_t *loc, app_weather_t *out)
     snprintf(url, sizeof(url),
              "%s?latitude=%s&longitude=%s"
              "&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code"
-             "&timezone=UTC", WEATHER_URL, lat, lon);
+             "&daily=weather_code,temperature_2m_max,temperature_2m_min"
+             "&forecast_days=3&timezone=auto", WEATHER_URL, lat, lon);
 
     for (attempt = 0; attempt < HTTP_RETRY_MAX; attempt++) {
         if (APP_ERR_NONE == http_get_json(url) &&
             APP_ERR_NONE == app_weather_parse_now(g_http_buf, out)) {
+            /* same response carries the 3-day forecast - cache it */
+            (void)app_weather_parse_daily(g_http_buf, g_days);
             LOG(LOG_LVL_INFO, "[WEA] %s %dC %d%% %d(0.1km/h) code=%ld\r\n",
                 out->text, out->temperature, out->humidity,
                 out->wind_speed, (long)out->weather_code);
@@ -414,6 +478,17 @@ int app_weather_get(app_weather_t *out)
     }
     OS_MutexLock(&g_weather.lock, OS_WAIT_FOREVER);
     *out = g_weather.cache;
+    OS_MutexUnlock(&g_weather.lock);
+    return APP_ERR_NONE;
+}
+
+int app_weather_get_days(app_wx_day_t out[3])
+{
+    if (!out) {
+        return APP_ERR_PARAM;
+    }
+    OS_MutexLock(&g_weather.lock, OS_WAIT_FOREVER);
+    memcpy(out, g_days, 3 * sizeof(app_wx_day_t));
     OS_MutexUnlock(&g_weather.lock);
     return APP_ERR_NONE;
 }

@@ -7,8 +7,18 @@
 #include "app_time.h"
 #include "app_weather.h"
 #include "app_wifi.h"
-#include "ln_at.h"
+#include "app_proto.h"
+#include "proj_config.h"
 #include "utils/debug/log.h"
+
+#if CFG_AT_CONSOLE_EN
+
+/* ============================ AT console mode ============================
+ * Bench/debug build (CFG_AT_CONSOLE_EN=1): the classic ln_at command set.
+ * The product firmware (CFG_AT_CONSOLE_EN=0) speaks the binary MCU serial
+ * protocol instead - see the #else half and app_proto.c. */
+
+#include "ln_at.h"
 
 static void at_ok(void)
 {
@@ -104,7 +114,6 @@ static ln_at_err_t at_webserver_set(uint8_t para_num, const char *name)
     int timeout = 0;
     app_msg_t msg;
 
-    LOG(LOG_LVL_INFO, "!%s %d\r\n", name, para_num);
     (void)name;
     if (para_num < 1 || para_num > 2) {
         at_err();
@@ -207,3 +216,59 @@ LN_AT_CMD_REG(LOCATION,       at_location_get,    NULL,               NULL, NULL
 LN_AT_CMD_REG(WEBSERVER,      at_webserver_get,   at_webserver_set,   NULL, NULL);
 LN_AT_CMD_REG(WEATHERREFRESH, NULL,               NULL,               NULL, at_weather_refresh_exec);
 LN_AT_CMD_REG(FACTORY,        NULL,               NULL,               NULL, at_factory_exec);
+
+#else /* !CFG_AT_CONSOLE_EN */
+
+/* ======================== MCU serial protocol mode ========================
+ * Product build: UART1 speaks the 12-byte binary frames of the MCU
+ * (app_proto.c). The app_at_* entry points stay so app_core is untouched;
+ * they forward to protocol frames. */
+
+int app_at_init(void)
+{
+    return app_proto_init();
+}
+
+int app_at_urc_netstate(app_net_state_t st, const char *ssid,
+                        const char *ip, int8_t rssi)
+{
+    (void)ssid;
+    (void)ip;
+    (void)rssi;
+    /* protocol 0x80: 00 not connected / 01 connected (local link only) */
+    return app_proto_send_net_status(st);
+}
+
+int app_at_urc_weather(const app_weather_t *w)
+{
+    app_wx_day_t days[3];
+
+    if (!w) {
+        return APP_ERR_PARAM;
+    }
+    (void)app_proto_send_current(w);                    /* 0x82 */
+    (void)app_weather_get_days(days);
+    (void)app_proto_send_day(0x83, &days[0]);
+    (void)app_proto_send_day(0x84, &days[1]);
+    (void)app_proto_send_day(0x85, &days[2]);
+    return APP_ERR_NONE;
+}
+
+int app_at_urc_location(const app_location_t *loc)
+{
+    /* no protocol frame for location - internal use only */
+    (void)loc;
+    return APP_ERR_NONE;
+}
+
+int app_at_urc_webcfg(uint8_t event, const char *ssid)
+{
+    (void)ssid;
+    if (APP_WEBCFG_EVT_OK == event) {
+        /* 0x80/02: provisioning succeeded */
+        return app_proto_send_status(2);
+    }
+    return APP_ERR_NONE;
+}
+
+#endif /* CFG_AT_CONSOLE_EN */

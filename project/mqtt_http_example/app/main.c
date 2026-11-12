@@ -40,10 +40,15 @@ int main (int argc, char* argv[])
 
     //3.init log&AT
     log_init();
+#if CFG_AT_CONSOLE_EN
     if (LN_AT_ERR_NONE != ln_at_init()) {
         LOG(LOG_LVL_ERROR, "ln at init fail.\r\n");
         return -1;
     }
+#else
+    /* product build: UART1 speaks the binary MCU protocol instead (the
+     * app_at_init() hook from app_core_init brings up app_proto). */
+#endif
 
     //4.cm backtrace
     cm_backtrace_init("mqtt_http_example", "hw", "sw");

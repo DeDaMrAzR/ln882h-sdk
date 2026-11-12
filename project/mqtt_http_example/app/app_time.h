@@ -17,6 +17,9 @@ int8_t   app_time_get_tz(void);
 int8_t   app_time_tz_from_offset(int32_t offset_sec);
 time_t   app_time_get_utc(void);
 time_t   app_time_get_local(void);
+/* Local time broken down - same source as app_time_format_local(); the
+ * serial protocol 0x81 frame is built from this. */
+int      app_time_get_local_tm(struct tm *out);
 int      app_time_format_local(char *buf, size_t len, const char *fmt);
 uint32_t app_time_secs_to_next_hour(void);
 int      app_time_get_info(app_time_info_t *out);
