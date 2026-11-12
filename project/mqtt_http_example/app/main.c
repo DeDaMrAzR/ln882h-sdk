@@ -46,7 +46,7 @@ int main (int argc, char* argv[])
     }
 
     //4.cm backtrace
-    cm_backtrace_init("combo_mcu_basic_example", "hw", "sw");
+    cm_backtrace_init("mqtt_http_example", "hw", "sw");
     LOG(LOG_LVL_INFO, "------  mqtt_http_example / DUKA web config  ------\r\n");
 
     //5. init NVDS&KV

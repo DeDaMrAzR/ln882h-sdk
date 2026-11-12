@@ -144,12 +144,20 @@ static void core_start_webcfg(void)
     if (g_core.ctx.webcfg_running) {
         return;
     }
-    if (app_wifi_in_pure_ap()) {
-        (void)app_wifi_start_ap_only();     /* no-op when already up */
-    } else {
-        (void)app_wifi_start_apsta();       /* no-op when already up */
-        (void)app_wifi_start_softap();      /* no-op when already up */
+    /* The portal is ALWAYS served from PURE AP on this lib: any AP-role
+     * data frame while the STA role is associated trips HW err EC=1 -
+     * the FW kicks the phone, restarts the BSS on its DEFAULT channel
+     * (invisible channel split) and every later association fails with
+     * status 11. Seen with the DHCP OFFER (18:10) and the DNS reply
+     * (18:18), both while the STA was associated/reconnecting. Pure AP
+     * has no STA role and is proven reliable. start_ap_only() is
+     * idempotent when pure AP is already up; otherwise it tears the
+     * running APSTA (the uplink pauses for the session - the POST join
+     * or the post-stop reconnect brings it back). */
+    if (!app_wifi_in_pure_ap()) {
+        LOG(LOG_LVL_INFO, "[CORE] portal served from pure AP\r\n");
     }
+    (void)app_wifi_start_ap_only();
 
     /* While the web plane is up, provisioning owns the STA story: stop
      * the background reconnect loop - every retry's MAC reset tears the

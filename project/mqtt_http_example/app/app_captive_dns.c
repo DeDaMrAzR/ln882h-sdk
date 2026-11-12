@@ -17,7 +17,7 @@
 static OS_Thread_t g_dns_thread;
 static uint8_t g_thread_created = 0;
 static volatile uint8_t g_enabled = 0;
-static volatile int     g_sock    = -1;
+static volatile int     g_sock    = -1;   /* task-private session marker */
 
 static void dns_task_entry(void *params)
 {
@@ -29,63 +29,94 @@ static void dns_task_entry(void *params)
     (void)params;
     ap_ip.addr = ipaddr_addr(DNS_AP_IP);
 
+    /* The socket is TASK-OWNED for its whole life: start/stop only flip
+     * g_enabled from other threads. A cross-thread closesocket() while
+     * this task sits in recvfrom() is what hard-faulted DnsSvr on
+     * AT+WEBSERVER=0 (bench 18:12:04) - lwIP does not survive closing an
+     * fd that another thread is using. */
     while (1) {
-        int n;
+        struct sockaddr_in addr;
+        struct timeval rcv_to;
+        int sock;
 
-        if (!g_enabled || g_sock < 0) {
+        if (!g_enabled || g_sock >= 0) {
             OS_MsDelay(200);
             continue;
         }
 
-        memset(buf, 0, sizeof(buf));
-        from_len = sizeof(from);
-        n = recvfrom(g_sock, buf, DNS_BUF_SIZE - DNS_ANSWER_TAIL, 0,
-                     (struct sockaddr *)&from, &from_len);
-        if (n < 12 || !g_enabled) {
+        sock = socket(AF_INET, SOCK_DGRAM, 0);
+        if (sock < 0) {
+            OS_MsDelay(500);
             continue;
         }
-        if ((buf[2] & 0x80) != 0) { /* not a query */
+        rcv_to.tv_sec  = 0;
+        rcv_to.tv_usec = DNS_RECV_TIMEOUT_MS * 1000;
+        (void)setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &rcv_to, sizeof(rcv_to));
+
+        memset(&addr, 0, sizeof(addr));
+        addr.sin_family      = AF_INET;
+        addr.sin_addr.s_addr = INADDR_ANY;
+        addr.sin_port        = htons(53);
+        if (0 != bind(sock, (struct sockaddr *)&addr, sizeof(addr))) {
+            closesocket(sock);
+            OS_MsDelay(500);
             continue;
         }
+        g_sock = sock;
+        LOG(LOG_LVL_INFO, "[DNS] captive portal DNS started\r\n");
 
-        /* Visible proof the hijack is receiving queries (pairs with the
-         * dhcpd "rx DHCP type=" trace): no line here means the phone's DNS
-         * still points somewhere else (DHCP option 6) or DHCP never
-         * completed - i.e. the popup cannot trigger. */
-        LOG(LOG_LVL_INFO, "[DNS] query from %s (%d bytes)\r\n",
-            inet_ntoa(from.sin_addr), n);
+        while (g_enabled) {
+            int n;
 
-        /* forged answer: QR + RA, ANCOUNT = 1, name ptr -> original query */
-        buf[2] |= 0x80;
-        buf[3] |= 0x80;
-        buf[7]  = 1;
-        buf[n++] = (char)0xC0;
-        buf[n++] = (char)0x0C;
-        buf[n++] = 0x00; buf[n++] = 0x01;  /* TYPE   = A  */
-        buf[n++] = 0x00; buf[n++] = 0x01;  /* CLASS  = IN */
-        buf[n++] = 0x00; buf[n++] = 0x00;
-        buf[n++] = 0x00; buf[n++] = 0x0A;  /* TTL    = 10 */
-        buf[n++] = 0x00; buf[n++] = 0x04;  /* RDLEN  = 4  */
-        buf[n++] = (char)ip4_addr1(&ap_ip);
-        buf[n++] = (char)ip4_addr2(&ap_ip);
-        buf[n++] = (char)ip4_addr3(&ap_ip);
-        buf[n++] = (char)ip4_addr4(&ap_ip);
+            memset(buf, 0, sizeof(buf));
+            from_len = sizeof(from);
+            n = recvfrom(sock, buf, DNS_BUF_SIZE - DNS_ANSWER_TAIL, 0,
+                         (struct sockaddr *)&from, &from_len);
+            if (n < 12 || !g_enabled) {
+                continue;
+            }
+            if ((buf[2] & 0x80) != 0) { /* not a query */
+                continue;
+            }
 
-        (void)sendto(g_sock, buf, (size_t)n, 0,
-                     (const struct sockaddr *)&from, from_len);
+            /* Visible proof the hijack is receiving queries (pairs with the
+             * dhcpd "rx DHCP type=" trace): no line here means the phone's DNS
+             * still points somewhere else (DHCP option 6) or DHCP never
+             * completed - i.e. the popup cannot trigger. */
+            LOG(LOG_LVL_INFO, "[DNS] query from %s (%d bytes)\r\n",
+                inet_ntoa(from.sin_addr), n);
+
+            /* forged answer: QR + RA, ANCOUNT = 1, name ptr -> original query */
+            buf[2] |= 0x80;
+            buf[3] |= 0x80;
+            buf[7]  = 1;
+            buf[n++] = (char)0xC0;
+            buf[n++] = (char)0x0C;
+            buf[n++] = 0x00; buf[n++] = 0x01;  /* TYPE   = A  */
+            buf[n++] = 0x00; buf[n++] = 0x01;  /* CLASS  = IN */
+            buf[n++] = 0x00; buf[n++] = 0x00;
+            buf[n++] = 0x00; buf[n++] = 0x0A;  /* TTL    = 10 */
+            buf[n++] = 0x00; buf[n++] = 0x04;  /* RDLEN  = 4  */
+            buf[n++] = (char)ip4_addr1(&ap_ip);
+            buf[n++] = (char)ip4_addr2(&ap_ip);
+            buf[n++] = (char)ip4_addr3(&ap_ip);
+            buf[n++] = (char)ip4_addr4(&ap_ip);
+
+            (void)sendto(sock, buf, (size_t)n, 0,
+                         (const struct sockaddr *)&from, from_len);
+        }
+
+        closesocket(sock);
+        g_sock = -1;
+        LOG(LOG_LVL_INFO, "[DNS] captive portal DNS stopped\r\n");
     }
 }
 
 int app_captive_dns_start(void)
 {
-    struct sockaddr_in addr;
-    struct timeval rcv_to;
-    int sock;
-
     if (g_enabled) {
         return APP_ERR_NONE;
     }
-
     if (!g_thread_created) {
         if (OS_OK != OS_ThreadCreate(&g_dns_thread, "DnsSvr", dns_task_entry, NULL,
                                      OS_PRIORITY_BELOW_NORMAL, DNS_THREAD_STACK)) {
@@ -94,47 +125,19 @@ int app_captive_dns_start(void)
         }
         g_thread_created = 1;
     }
-
-    sock = socket(AF_INET, SOCK_DGRAM, 0);
-    if (sock < 0) {
-        LOG(LOG_LVL_ERROR, "[DNS] socket failed\r\n");
-        return APP_ERR_NETWORK;
-    }
-
-    rcv_to.tv_sec  = 0;
-    rcv_to.tv_usec = DNS_RECV_TIMEOUT_MS * 1000;
-    (void)setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &rcv_to, sizeof(rcv_to));
-
-    memset(&addr, 0, sizeof(addr));
-    addr.sin_family      = AF_INET;
-    addr.sin_addr.s_addr = INADDR_ANY;
-    addr.sin_port        = htons(53);
-    if (0 != bind(sock, (struct sockaddr *)&addr, sizeof(addr))) {
-        LOG(LOG_LVL_ERROR, "[DNS] bind:53 failed\r\n");
-        closesocket(sock);
-        return APP_ERR_NETWORK;
-    }
-
-    g_sock    = sock;
+    /* The task creates and binds its own socket immediately after this. */
     g_enabled = 1;
-    LOG(LOG_LVL_INFO, "[DNS] captive portal DNS started\r\n");
     return APP_ERR_NONE;
 }
 
 int app_captive_dns_stop(void)
 {
-    int sock;
-
     if (!g_enabled) {
         return APP_ERR_NONE;
     }
+    /* Flag only - NEVER closesocket() from here (see dns_task_entry). The
+     * task closes its own socket within one 500 ms receive timeout. */
     g_enabled = 0;
-    sock = g_sock;
-    g_sock = -1;
-    if (sock >= 0) {
-        closesocket(sock);
-    }
-    LOG(LOG_LVL_INFO, "[DNS] captive portal DNS stopped\r\n");
     return APP_ERR_NONE;
 }
 

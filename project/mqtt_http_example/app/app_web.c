@@ -533,16 +533,15 @@ int app_web_start(void)
 
 int app_web_stop(void)
 {
-    int fd;
-
     if (!g_web.running) {
         return APP_ERR_NONE;
     }
     g_web.running = 0;
-    fd = g_web.listen_fd;
-    if (fd >= 0) {
-        closesocket(fd);   /* unblocks accept() */
-    }
+    /* Flag only - NEVER closesocket(listen_fd) from here: the WebSvr task
+     * may be inside accept()/recv() on it, and lwIP does not survive a
+     * cross-thread close of an in-use fd (same fault class as the DnsSvr
+     * HardFault, bench 18:12:04). accept() has a 500 ms timeout; the task
+     * sees running==0 and closes its own fd. */
     return APP_ERR_NONE;
 }
 
