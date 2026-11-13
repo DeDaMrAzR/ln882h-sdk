@@ -2928,65 +2928,8 @@ static ln_at_err_t ln_at_get_country_cfg_def(const char *name)
 
 
 /**
- * @brief AT+CWAPMUTE=<mute> - SoftAP TX mute ("AP silence")
- *     1: stop ALL AP-role active transmissions (beacon / management /
- *        data) while keeping the BSS state and the STA role untouched;
- *        HW ACKs are still sent.
- *     0: resume (beacon resumes at the next TBTT).
- *     Valid whenever the SoftAP role is running (AP or AP+STA mode).
- */
-static ln_at_err_t ln_at_set_ap_tx_mute(uint8_t para_num, const char *name)
-{
-    bool is_default = false;
-    int  mute       = 0;
-
-    if (para_num == 1)
-    {
-        if (LN_AT_PSR_ERR_NONE == ln_at_parser_get_int_param(1, &is_default, &mute))
-        {
-            if (is_default)
-            {
-                mute = 0;
-            }
-
-            if ((mute == 0) || (mute == 1))
-            {
-                if (WIFI_ERR_NONE == wifi_softap_tx_mute_set((uint8_t)mute))
-                {
-                    LOG(LOG_LVL_INFO, "AP TX mute=%d\r\n", mute);
-                    ln_at_printf(LN_AT_RET_OK_STR);
-                    return LN_AT_ERR_NONE;
-                }
-            }
-        }
-    }
-
-    ln_at_printf(LN_AT_RET_ERR_STR);
-    return LN_AT_ERR_COMMON;
-}
-
-/**
- * @brief AT+CWAPMUTE? - query the SoftAP TX mute state
- */
-static ln_at_err_t ln_at_get_ap_tx_mute(const char *name)
-{
-    uint8_t mute = 0;
-
-    if (WIFI_ERR_NONE == wifi_softap_tx_mute_get(&mute))
-    {
-        ln_at_printf("%s:%d\r\n", name, mute);
-        ln_at_printf(LN_AT_RET_OK_STR);
-        return LN_AT_ERR_NONE;
-    }
-
-    ln_at_printf(LN_AT_RET_ERR_STR);
-    return LN_AT_ERR_COMMON;
-}
-
-/**
  * name, get, set, test, exec
 */
-LN_AT_CMD_REG(CWAPMUTE,   ln_at_get_ap_tx_mute,        ln_at_set_ap_tx_mute,        NULL,                          NULL);
 LN_AT_CMD_REG(CWMODE,     ln_at_get_wifi_mode,         ln_at_set_wifi_mode,         ln_at_help_wifi_mode,         NULL);
 LN_AT_CMD_REG(CWMODE_CUR, ln_at_get_wifi_mode_current, ln_at_set_wifi_mode_current, ln_at_help_wifi_mode_current, NULL);
 LN_AT_CMD_REG(CWMODE_DEF, ln_at_get_wifi_mode_def,     ln_at_set_wifi_mode_def,     ln_at_help_wifi_mode_def,     NULL);

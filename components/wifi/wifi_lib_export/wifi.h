@@ -247,19 +247,6 @@ int     wifi_softap_deauth(uint8_t * mac_addr);
 int     wifi_softap_set_max_supp_sta_num(uint8_t num);
 int     wifi_softap_get_max_supp_sta_num(uint8_t *num);
 
-/**
- * @brief SoftAP TX mute ("AP silence"): stop all AP-role active
- *        transmissions - beacon, management frames (probe/assoc/deauth)
- *        and data frames - while keeping the BSS state, the association
- *        table and the STA role untouched. HW ACKs (SIFS responses) are
- *        still sent. Takes effect immediately; on unmute the beacon
- *        resumes at the next TBTT.
- * @param mute 1 -> mute AP TX, 0 -> resume
- * @return int 0 -> success, !0 -> failed
- */
-int     wifi_softap_tx_mute_set(uint8_t mute);
-int     wifi_softap_tx_mute_get(uint8_t *mute);
-
 int     wifi_softap_scan(wifi_scan_cfg_t *cfg, void *buff, int items, void (*cb)(void *arg));
 void    wifi_softap_scan_results_get(ap_info_t **buff, int *items);
 
