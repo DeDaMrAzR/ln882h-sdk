@@ -694,8 +694,14 @@
 // #define MBEDTLS_ECP_DP_SECP192R1_ENABLED
 // #define MBEDTLS_ECP_DP_SECP224R1_ENABLED
 #define MBEDTLS_ECP_DP_SECP256R1_ENABLED
-// #define MBEDTLS_ECP_DP_SECP384R1_ENABLED
-// #define MBEDTLS_ECP_DP_SECP521R1_ENABLED
+/* P-384 must stay enabled: Let's Encrypt's 2026 EC hierarchy (intermediate
+ * "YE2", "Root YE", ISRG Root X2) uses ECDSA P-384 keys, and mbedtls has to
+ * PARSE every cert in the served chain even with verify disabled - with
+ * only P-256 the handshake aborts with -0x3A00 (PK_FEATURE_UNAVAILABLE)
+ * while parsing the Certificate message (bench 2026-11-13, open-meteo).
+ * P-521: same reasoning, other CAs still use it. */
+#define MBEDTLS_ECP_DP_SECP384R1_ENABLED
+#define MBEDTLS_ECP_DP_SECP521R1_ENABLED
 // #define MBEDTLS_ECP_DP_SECP192K1_ENABLED
 // #define MBEDTLS_ECP_DP_SECP224K1_ENABLED
 // #define MBEDTLS_ECP_DP_SECP256K1_ENABLED

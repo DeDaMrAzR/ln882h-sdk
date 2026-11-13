@@ -61,9 +61,45 @@ static int wsa_init_done = 0;
 #endif
 
 #include "ca_cert_def.h"
+#include "mbedtls/debug.h"
 #include "httpsclient.h"
 
 static int _error;
+
+/* TLS trace & failure reporting.
+ * https_connect() used to fail with the mbedtls error code swallowed
+ * (http_get() just returned -1), so bring-up debugging was guesswork:
+ * alloc failure / timeout / server alert were all indistinguishable.
+ * _error is now set on every failure path so http_dump_err_msg() is
+ * truthful too. */
+#define HTTPS_TLS_TRACE             0
+#define HTTPS_TLS_TRACE_LEVEL       2   /* 0=off 2=state/record/alert 4=all */
+
+#if HTTPS_TLS_TRACE
+static void _mbedtls_dbg(void *ctx, int level,
+                         const char *file, int line, const char *str)
+{
+    const char *base = file;
+
+    (void)ctx;
+    (void)level;
+    if (strrchr(file, '/'))  base = strrchr(file, '/') + 1;
+    if (strrchr(file, '\\')) base = strrchr(file, '\\') + 1;
+    /* str already ends with '\n' from debug.c */
+    hc_printf("[TLS] %s:%d: %s", base, line, str ? str : "");
+}
+#endif
+
+static int https_fail(const char *stage, int ret)
+{
+    char errstr[96];
+
+    _error = ret;
+    mbedtls_strerror(ret, errstr, sizeof(errstr));
+    LOG_E("https %s failed: -0x%04X (%s)\r\n", stage, -ret, errstr);
+    return ret;
+}
+
 static int http_parse_header_field(HTTP_INFO *hi, char *param);
 static int https_init(HTTP_INFO **hi, bool is_https, bool verify);
 static int https_close(HTTP_INFO **hi);
@@ -740,13 +776,13 @@ static int https_connect(HTTP_INFO *hi, char *host, char *port)
 
         ret = mbedtls_ctr_drbg_seed( &hi->tls.ctr_drbg, mbedtls_entropy_func, &hi->tls.entropy, NULL, 0);
         if( ret != 0 ) {
-            return ret;
+            return https_fail("ctr_drbg_seed", ret);
         }
 
         // ca_crt_rsa[ca_crt_rsa_size - 1] = 0;
         ret = mbedtls_x509_crt_parse(&hi->tls.cacert, (uint8_t *)ca_crt_rsa, ca_crt_rsa_size);
         if( ret != 0 ) {
-            return ret;
+            return https_fail("x509_crt_parse", ret);
         }
 
         ret = mbedtls_ssl_config_defaults( &hi->tls.conf,
@@ -754,7 +790,7 @@ static int https_connect(HTTP_INFO *hi, char *host, char *port)
                                            MBEDTLS_SSL_TRANSPORT_STREAM,
                                            MBEDTLS_SSL_PRESET_DEFAULT );
         if( ret != 0 ) {
-            return ret;
+            return https_fail("ssl_config_defaults", ret);
         }
 
         /* OPTIONAL is not optimal for security,
@@ -763,23 +799,27 @@ static int https_connect(HTTP_INFO *hi, char *host, char *port)
         mbedtls_ssl_conf_ca_chain( &hi->tls.conf, &hi->tls.cacert, NULL );
         mbedtls_ssl_conf_rng( &hi->tls.conf, mbedtls_ctr_drbg_random, &hi->tls.ctr_drbg );
         mbedtls_ssl_conf_read_timeout( &hi->tls.conf, 5000 );
+#if HTTPS_TLS_TRACE
+        mbedtls_ssl_conf_dbg( &hi->tls.conf, _mbedtls_dbg, NULL );
+        mbedtls_debug_set_threshold( HTTPS_TLS_TRACE_LEVEL );
+#endif
 
         ret = mbedtls_ssl_setup( &hi->tls.ssl, &hi->tls.conf );
         if( ret != 0 ) {
-            return ret;
+            return https_fail("ssl_setup", ret);
         }
 
         ret = mbedtls_ssl_set_hostname( &hi->tls.ssl, host );
         if( ret != 0 )
         {
-            return ret;
+            return https_fail("ssl_set_hostname", ret);
         }
     }
 
     // ret = mbedtls_net_connect_timeout(&hi->tls.ssl_fd, host, port, MBEDTLS_NET_PROTO_TCP, 5000);
     ret = mbedtls_net_connect(&hi->tls.ssl_fd, host, port, MBEDTLS_NET_PROTO_TCP);
     if( ret != 0 ) {
-        return ret;
+        return https_fail("net_connect", ret);
     }
 
     if(is_https == 1) {
@@ -788,13 +828,13 @@ static int https_connect(HTTP_INFO *hi, char *host, char *port)
 
         while ( (ret = mbedtls_ssl_handshake(&hi->tls.ssl)) != 0 ) {
             if (ret != MBEDTLS_ERR_SSL_WANT_READ && ret != MBEDTLS_ERR_SSL_WANT_WRITE) {
-                return ret;
+                return https_fail("ssl_handshake", ret);
             }
         }
 
         /* In real life, we probably want to bail out when ret != 0 */
         if( hi->tls.verify && (mbedtls_ssl_get_verify_result(&hi->tls.ssl) != 0) ) {
-            return MBEDTLS_ERR_X509_CERT_VERIFY_FAILED;
+            return https_fail("cert_verify", MBEDTLS_ERR_X509_CERT_VERIFY_FAILED);
         }
     }
 

@@ -13,7 +13,10 @@
 
 #define LOCATE_URL  "http://ip-api.com/json/?fields=status,message,country,regionName,city,lat,lon,timezone,offset,query"
 #define WEATHER_URL "https://api.open-meteo.com/v1/forecast"
-#define WEATHER_TASK_STACK (8 * 1024)   /* TLS handshake needs headroom */
+#define WEATHER_TASK_STACK (16 * 1024)  /* vendor http_ota demo runs the SAME
+                                         * httpsclient/mbedtls TLS path with
+                                         * 16K; 8K is not enough for the
+                                         * ECDHE+RSA client handshake */
 #define HTTP_RETRY_MAX     (6)
 
 typedef struct {
@@ -59,6 +62,11 @@ static int http_get_json(const char *url)
         LOG(LOG_LVL_ERROR, "[WEA] http_init failed\r\n");
         return APP_ERR_NO_MEM;
     }
+    /* heap witness: the TLS handshake allocates ~21KB (16K in + 4K out
+     * buffers) plus per-handshake contexts ON TOP of this snapshot - the
+     * always-on SoftAP plane eats a chunk too. Correlate with failures. */
+    LOG(LOG_LVL_INFO, "[WEA] get %s (heap free %ld)\r\n", url,
+        (long)OS_GetFreeHeapSize());
     ret = http_get(hi, (char *)url, g_http_buf, (int)sizeof(g_http_buf) - 1);
     http_close(hi);
     /* http_close() only closes the connection/TLS state - the HTTP_INFO
