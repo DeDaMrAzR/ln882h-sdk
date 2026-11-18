@@ -120,7 +120,7 @@ static void colinkNotifyDevStatus(int32_t status)
         }
 #else
         char *info = NULL;
-        colink_cmd_json_packet("mdns", &info);
+        colink_cmd_json_packet("network", &info);
         if(info)
         {
             colinkSendUpdate(info);

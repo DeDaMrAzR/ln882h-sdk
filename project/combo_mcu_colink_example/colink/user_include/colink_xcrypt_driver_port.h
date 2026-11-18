@@ -60,8 +60,8 @@ typedef struct
 	void (*uuid)(char *pBuf);
 	void (*md5)(uint8_t *_src, uint8_t *_dst);
 	void (*sha256)(uint8_t *_src, uint8_t *_dst);
-	void (*encrypt)(uint8_t *_src, uint8_t *iv, uint8_t* _key, uint8_t *_dst);
-	void (*decrypt)(uint8_t *_src, uint8_t *iv, uint8_t* _key, uint8_t *_dst);
+	int (*encrypt)(uint8_t *_src, uint8_t *iv, uint8_t* _key, uint8_t *_dst, uint16_t _dst_len);
+	int (*decrypt)(uint8_t *_src, uint8_t *iv, uint8_t* _key, uint8_t *_dst, uint16_t _dst_len);
 }COLINK_XCRYPT_DRIVER_ADAPTER;
 
 extern COLINK_XCRYPT_DRIVER_ADAPTER* get_colink_xcrypt_handle(void);

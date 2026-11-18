@@ -294,7 +294,7 @@ static int ln_mdns_txt_src_encrypt(void)
 #if 1
     LOG(LOG_LVL_TRACE, "ln_mdns_txt_src_encrypt src: %d,%s\r\n", p->src_code_len, p->src_code);
     //lnAes128CBCEncrypt(p->src_code, p->src_code_len, p->pXcrypt->colinkApikey, p->iv, p->dst_code, &p->dst_code_len);
-    p->pXcrypt->encrypt(p->src_code, p->pXcrypt->iv, p->pXcrypt->pKeyMd5, p->dst_code);
+    p->pXcrypt->encrypt(p->src_code, p->pXcrypt->iv, p->pXcrypt->pKeyMd5, p->dst_code, AES_CBC_DST_BUF_LENGTH);
     p->dst_code_len = strlen(p->dst_code);
     //LOG(LOG_LVL_DEBUG, "ln_mdns_txt_src_encrypt dst:%d,%s\r\n", p->dst_code_len, p->dst_code);
     //p->pXcrypt->decrypt(p->dst_code, p->iv, p->pKeyMd5, tmp_drt_buf);
@@ -324,7 +324,7 @@ static int ln_mdns_txt_src_encrypt(void)
         tmp_src_buf[xcrypt_len] = '\0';
         LOG(LOG_LVL_INFO, "tmp_src_buf len:%d\r\n", strlen(tmp_src_buf));
 
-        get_colink_xcrypt_handle()->encrypt(tmp_src_buf, p->iv, p->pKeyMd5, tmp_drt_buf);
+        get_colink_xcrypt_handle()->encrypt(tmp_src_buf, p->iv, p->pKeyMd5, tmp_drt_buf, 128);
         LOG(LOG_LVL_INFO, "tmp_src_buf:%s,tmp_drt_buf:%s\r\n", tmp_src_buf, tmp_drt_buf);
 
         strcpy(p->dst_code+p->dst_code_len, tmp_drt_buf);
@@ -336,7 +336,8 @@ static int ln_mdns_txt_src_encrypt(void)
     OS_Free(tmp_drt_buf);
 #endif
 
-    LOG(LOG_LVL_TRACE, "dst_code:%d,%s\r\n", p->dst_code_len, p->dst_code);
+    LOG(LOG_LVL_INFO, "dst_code_len:%d\r\n", p->dst_code_len);
+    LOG(LOG_LVL_TRACE, "dst_code:%s\r\n", p->dst_code);
 
     return 0;
 }
@@ -463,7 +464,7 @@ static void colink_lan_task_entry(void *params)
                     strcpy(pWifi->ssid_buf(), s_colinkLanDrvAdapter.ssid);
                     strcpy(pWifi->pwd_buf(), s_colinkLanDrvAdapter.wifi_pwd);
 
-                    OS_MsDelay(100);
+                    OS_MsDelay(300);
                     wifi_sta_disconnect();
                     OS_MsDelay(200);
                     pWifi->sta_connect();

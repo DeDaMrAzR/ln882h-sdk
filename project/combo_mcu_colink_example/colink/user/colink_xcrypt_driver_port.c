@@ -11,8 +11,8 @@ static void ln_xcrypt_init(void);
 static void ln_random_uuid(char *pBuf);
 static void ln_md5_encrypt(uint8_t *_src, uint8_t *_dst);
 static void ln_sha256_encrypt(uint8_t *_src, uint8_t *_dst);
-static void ln_aes_cbc_pkcs7_128_encrypt(uint8_t *_src, uint8_t *iv, uint8_t* _key, uint8_t *_dst);
-static void ln_aes_cbc_pkcs7_128_decrypt(uint8_t *_src, uint8_t *iv, uint8_t* _key, uint8_t *_dst);
+static int ln_aes_cbc_pkcs7_128_encrypt(uint8_t *_src, uint8_t *iv, uint8_t* _key, uint8_t *_dst, uint16_t _dst_len);
+static int ln_aes_cbc_pkcs7_128_decrypt(uint8_t *_src, uint8_t *iv, uint8_t* _key, uint8_t *_dst, uint16_t _dst_len);
 
 static COLINK_XCRYPT_DRIVER_ADAPTER s_colinkXcryptDrvAdapter = {
     .iv = NULL,
@@ -103,13 +103,22 @@ static void ln_md5_encrypt(uint8_t *_src, uint8_t *_dst)
     mbedtls_md5_free(&md5_ctx);
 }
 
-static void ln_aes_cbc_pkcs7_128_encrypt(uint8_t *_src, uint8_t *iv, uint8_t* _key, uint8_t *_dst)
+static int ln_aes_cbc_pkcs7_128_encrypt(uint8_t *_src, uint8_t *iv, uint8_t* _key, uint8_t *_dst, uint16_t _dst_len)
 {
     //unsigned char cipher[128] = { 0 };
     uint8_t *cipher = NULL;
     int ret = 0;
 
+    if(NULL == _dst || _dst_len == 0)
+        return -1;
+
+    //cipher本地缓冲为AES_CBC_DST_BUF_LENGTH*2，PKCS7下明文最长为缓冲-16
+    if(strlen((char *)_src) > (AES_CBC_DST_BUF_LENGTH*2 - 16))
+        return -1;
+
     LN_COLINK_MALLOC(cipher, AES_CBC_DST_BUF_LENGTH*2, 0);
+    if(!cipher)
+        return -1;
 
     size_t olen = 0;
     mbedtls_cipher_context_t ctx;
@@ -135,18 +144,31 @@ static void ln_aes_cbc_pkcs7_128_encrypt(uint8_t *_src, uint8_t *iv, uint8_t* _k
     hexdump(LOG_LVL_TRACE, "[CBC_ENCRYPT]", (void *)cipher, inlen);
     mbedtls_cipher_free(&ctx);
 
-    ret = mbedtls_base64_encode(_dst, AES_CBC_DST_BUF_LENGTH*2, &olen, cipher, inlen);
+    //mbedtls要求dlen>=base64长度+1(预留NUL位)；dlen传真实缓冲大小即可
+    ret = mbedtls_base64_encode(_dst, _dst_len, &olen, cipher, inlen);
     LN_COLINK_FREE(cipher);
+    if(0 != ret) {
+        Log_e("base64 encode failed, ret=%d, need=%d, dst_len=%d", ret, (int)(olen + 1), _dst_len);
+        _dst[0] = 0;
+        return -1;
+    }
+    _dst[olen] = 0;//主动补'\0'，避免目标缓冲残留上次的旧数据干扰strlen
     Log_t("src_encrypt_base64:%d,%s", ret, _dst);
+    return 0;
 }
 
-static void ln_aes_cbc_pkcs7_128_decrypt(uint8_t *_src, uint8_t *iv, uint8_t* _key, uint8_t *_dst)
+static int ln_aes_cbc_pkcs7_128_decrypt(uint8_t *_src, uint8_t *iv, uint8_t* _key, uint8_t *_dst, uint16_t _dst_len)
 {
     //unsigned char cipher[128] = { 0 };
     uint8_t *cipher = NULL;
     size_t olen = 0;
 
+    if(NULL == _dst || _dst_len == 0)
+        return -1;
+
     LN_COLINK_MALLOC(cipher, AES_CBC_DST_BUF_LENGTH*2, 0);
+    if(!cipher)
+        return -1;
 
     mbedtls_cipher_context_t ctx;
     mbedtls_cipher_init(&ctx);
@@ -157,10 +179,22 @@ static void ln_aes_cbc_pkcs7_128_decrypt(uint8_t *_src, uint8_t *iv, uint8_t* _k
     mbedtls_cipher_reset(&ctx);
 
     Log_t("src_encrypt_base64:%s", _src);
-    mbedtls_base64_decode(cipher, AES_CBC_DST_BUF_LENGTH*2, &olen, _src, strlen((char *)_src));
+    if(0 != mbedtls_base64_decode(cipher, AES_CBC_DST_BUF_LENGTH*2, &olen, _src, strlen((char *)_src))) {
+        Log_e("base64 decode failed");
+        mbedtls_cipher_free(&ctx);
+        LN_COLINK_FREE(cipher);
+        return -1;
+    }
     hexdump(LOG_LVL_TRACE, "[BASE64_DECODE]", (void *)cipher, olen);
 
     int cipherLen = olen;
+    //PKCS7解密输出最长为密文长度-1(+1存'\0')，超限直接拒绝，防止溢出
+    if(cipherLen > _dst_len) {
+        Log_e("decrypt dst too small, cipherLen=%d, dst_len=%d", cipherLen, _dst_len);
+        mbedtls_cipher_free(&ctx);
+        LN_COLINK_FREE(cipher);
+        return -1;
+    }
     mbedtls_cipher_update(&ctx, cipher, cipherLen, _dst, &olen);
     Log_d("total_len:%d",olen);
     size_t total_len = olen;
@@ -172,6 +206,7 @@ static void ln_aes_cbc_pkcs7_128_decrypt(uint8_t *_src, uint8_t *iv, uint8_t* _k
     //hexdump(LOG_LVL_DEBUG, "[CBC_DECRYPT]", (void *)_dst, total_len);
     mbedtls_cipher_free(&ctx);
     LN_COLINK_FREE(cipher);
+    return 0;
 }
 
 static void ln_sha256_encrypt(uint8_t *_src, uint8_t *_dst)

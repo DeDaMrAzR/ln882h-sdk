@@ -323,7 +323,9 @@ static int colink_energy_status_update(float pv, float vv, float cv, uint64_t ev
         delta = s_colinkEnergyEnv.info.p_val - pv;
     else
         delta = pv - s_colinkEnergyEnv.info.p_val;
-    if(delta >= 1) {//1000 mW
+    //原功率低于10w，变化量超过1w即上报；原功率大于10w，变化量超过3w才上报；
+    if((s_colinkEnergyEnv.info.p_val < 10 && delta >= 1)
+                || (s_colinkEnergyEnv.info.p_val >= 10 && delta >= 3)) {
         status_change = true;
         s_colinkEnergyEnv.info.p_val = pv;
     }

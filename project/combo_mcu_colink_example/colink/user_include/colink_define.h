@@ -30,19 +30,19 @@ typedef enum
 
 
 //mps #1 //ota test en, ver < 2.0.4
-#define COLINK_TEST_PID                 "10026b37d3"
-#define COLINK_TEST_APIKEY              "bfe85cd9-3abd-4647-b754-ee8c3f5b250e"
-#define COLINK_TEST_CHIPID              "03000d845a875401"
-#define COLINK_TEST_MODEL               "LN-882-MPS"//Metered power strip
-#define COLINK_TEST_UIID                (182)
+//#define COLINK_TEST_PID                 "10026b37d3"
+//#define COLINK_TEST_APIKEY              "bfe85cd9-3abd-4647-b754-ee8c3f5b250e"
+//#define COLINK_TEST_CHIPID              "03000d845a875401"
+//#define COLINK_TEST_MODEL               "LN-882-MPS"//Metered power strip
+//#define COLINK_TEST_UIID                (182)
 
 
 //mps #2
-//#define COLINK_TEST_PID                 "10026b37d5"
-//#define COLINK_TEST_APIKEY              "e4200580-e922-4302-96e3-45d27fdf8b97"
-//#define COLINK_TEST_CHIPID              "03000d845a875403"
-//#define COLINK_TEST_MODEL               "LN-882-MPS"//Metered power strip
-//#define COLINK_TEST_UIID                (182)
+#define COLINK_TEST_PID                 "10026b37d5"
+#define COLINK_TEST_APIKEY              "e4200580-e922-4302-96e3-45d27fdf8b97"
+#define COLINK_TEST_CHIPID              "03000d845a875403"
+#define COLINK_TEST_MODEL               "LN-882-MPS"//Metered power strip
+#define COLINK_TEST_UIID                (182)
 
 
 //mps #custom 1

@@ -77,6 +77,7 @@ static int colink_plug_pkt_backlight(char **data);
 static int colink_plug_pkt_locks(char **data);
 static int colink_plug_pkt_fwVersion(char **data);
 static int colink_plug_pkt_common(char **data);
+static int colink_plug_pkt_network(char **data);
 static int colink_plug_pkt_lan(char **data);
 static int colink_plug_pkt_mdns(char **data);
 
@@ -124,6 +125,7 @@ colink_item_pkt_entry_t colink_plug_pkt_map[] = {
 
     COLINK_LIGHT_PKT_ENTRY(common),
     COLINK_LIGHT_PKT_ENTRY(fwVersion),
+    COLINK_LIGHT_PKT_ENTRY(network),
     COLINK_LIGHT_PKT_ENTRY(lan),
     COLINK_LIGHT_PKT_ENTRY(mdns),
 };
@@ -751,7 +753,7 @@ static int colink_plug_set_ssid(cJSON *obj, char **rsp)
     memset(p_lan->wifi_pwd, 0, LAN_WIFI_PWD_MAX_LEN);
     strcpy(p_lan->ssid, ssid->valuestring);
 
-    p_lan->pXcrypt->decrypt(password->valuestring, p_lan->pXcrypt->iv, p_lan->pXcrypt->pKeyMd5, p_lan->wifi_pwd);
+    p_lan->pXcrypt->decrypt(password->valuestring, p_lan->pXcrypt->iv, p_lan->pXcrypt->pKeyMd5, p_lan->wifi_pwd, LAN_WIFI_PWD_MAX_LEN);
     colink_lan_msg_send(COLINK_LAN_MSG_WIFI_CHANGE, 0, NULL);
     Log_i("ssid=%s,pwd=%s\r\n",p_lan->ssid,p_lan->wifi_pwd);
 
@@ -1533,6 +1535,149 @@ static int colink_plug_pkt_common(char **data)
     return 0;
 }
 
+static int colink_plug_pkt_network(char **data)
+{
+    cJSON *root = NULL;
+    cJSON *switches = NULL;
+    cJSON *pulses = NULL;
+    cJSON *configure = NULL;
+    //char *val_str = NULL;
+    COLINK_MCU_DRIVER_ADAPTER *pMcu =  get_colink_mcu_handle();
+    COLINK_WIFI_DRIVER_ADAPTER *pWifi = get_colink_wifi_handle();
+    colink_energy_env_t *pMerengy = get_colink_energy_handle();
+    COLINK_PLUG_DRIVER_ADAPTER *pPlug = colink_plug_get_info();
+
+    char *ssid = NULL;
+    uint8_t *bssid = NULL;
+
+    char tmp_str[20] = {0};
+    int8_t rssi = 0;
+    uint8_t type_idx = 0;
+
+    root = cJSON_CreateObject();
+    if(!root)
+        return -1;
+
+    switches = cJSON_CreateArray();
+    pulses = cJSON_CreateArray();
+    configure = cJSON_CreateArray();
+
+    for(int i=0;i<pPlug->max_outlet;i++) {
+        cJSON *p_switch = cJSON_CreateObject();
+        cJSON *p_pluse = cJSON_CreateObject();
+        cJSON *p_config = cJSON_CreateObject();
+        cJSON_AddNumberToObject(p_switch, "outlet", i);
+        cJSON_AddStringToObject(p_switch, "switch", pPlug->state[i].on_off ? "on" : "off");
+        cJSON_AddItemToArray(switches, p_switch);
+
+        cJSON_AddStringToObject(p_pluse, "pulse", pPlug->state[i].pluse_en ? "on" : "off");
+        cJSON_AddStringToObject(p_pluse, "switch", pPlug->state[i].pluse_switch ? "on" : "off");
+        cJSON_AddNumberToObject(p_pluse, "width", pPlug->state[i].pluse_width);
+        cJSON_AddNumberToObject(p_pluse, "outlet", i);
+        cJSON_AddItemToArray(pulses, p_pluse);
+
+        cJSON_AddNumberToObject(p_config, "outlet", i);
+        cJSON_AddStringToObject(p_config, "startup", g_startup_str_val[pPlug->state[i].startup]);
+        cJSON_AddItemToArray(configure, p_config);
+    }
+    cJSON_AddItemToObject(root, "switches", switches);
+    cJSON_AddItemToObject(root, "pulses",  pulses);
+    cJSON_AddItemToObject(root, "configure", configure);
+
+    cJSON_AddStringToObject(root, "sledOnline", pMcu->cfg.led_online ? "on" : "off");
+    cJSON_AddStringToObject(root, "fwVersion", COLINK_FW_VERSION);
+    wifi_sta_get_rssi(&rssi);
+    cJSON_AddNumberToObject(root, "rssi", rssi);
+    if(WIFI_ERR_NONE != wifi_get_sta_conn_info((const char**)&ssid, (const uint8_t**)&bssid)
+            || NULL == ssid || NULL == bssid) {
+        //获取失败时回退到wifi适配器里保存的连接信息
+        ssid = pWifi->ssid_buf();
+        bssid = pWifi->bssid_buf();
+    }
+    cJSON_AddStringToObject(root, "ssid", ssid);
+    sprintf(tmp_str,"%02x:%02x:%02x:%02x:%02x:%02x", bssid[0],bssid[1],bssid[2],bssid[3],bssid[4],bssid[5]);
+    cJSON_AddStringToObject(root, "bssid", tmp_str);
+
+    if(COLINK_DEV_TYPE_MPS == get_colink_usr_cfg()->type)
+    {
+        memset(tmp_str, 0, sizeof(tmp_str));
+        sprintf(tmp_str,"%.2f", pMerengy->info.p_val);
+        cJSON_AddStringToObject(root, "power", tmp_str);
+        memset(tmp_str, 0, sizeof(tmp_str));
+        sprintf(tmp_str,"%.2f", pMerengy->info.v_val * pMerengy->info.c_val);
+        cJSON_AddStringToObject(root, "appPower", tmp_str);
+        memset(tmp_str, 0, sizeof(tmp_str));
+        sprintf(tmp_str,"%.2f", sqrt(pow(pMerengy->info.v_val * pMerengy->info.c_val, 2) - pow(pMerengy->info.p_val, 2)));
+        cJSON_AddStringToObject(root, "reactPower", tmp_str);
+
+        memset(tmp_str, 0, sizeof(tmp_str));
+        sprintf(tmp_str,"%.2f", pMerengy->info.v_val);
+        cJSON_AddStringToObject(root, "voltage", tmp_str);
+        memset(tmp_str, 0, sizeof(tmp_str));
+        sprintf(tmp_str,"%.2f", pMerengy->info.c_val);
+        cJSON_AddStringToObject(root, "current", tmp_str);
+        memset(tmp_str, 0, sizeof(tmp_str));
+        sprintf(tmp_str,"%.2f", pMerengy->day_energy);
+        cJSON_AddStringToObject(root, "dayKwh", tmp_str);
+        cJSON_AddNumberToObject(root, "dayWorkTime", pMerengy->day_work_time/60);
+
+        memset(tmp_str, 0, sizeof(tmp_str));
+        if(pMerengy->alarm.alarm_type & (COLINK_ENERGY_ALARM_PV_MIN | COLINK_ENERGY_ALARM_PV_MAX))
+            tmp_str[type_idx++] = 'p';
+        if(pMerengy->alarm.alarm_type & (COLINK_ENERGY_ALARM_CV_MIN | COLINK_ENERGY_ALARM_CV_MAX))
+            tmp_str[type_idx++] = 'c';
+        if(pMerengy->alarm.alarm_type & (COLINK_ENERGY_ALARM_VV_MIN | COLINK_ENERGY_ALARM_VV_MAX))
+            tmp_str[type_idx++] = 'v';
+
+        cJSON_AddStringToObject(root, "alarmType", tmp_str);
+        cJSON_AddItemToObject(root, "alarmVValue", colink_alarm_threshold_arr(pMerengy->alarm.alarm_vv));
+        cJSON_AddItemToObject(root, "alarmCValue", colink_alarm_threshold_arr(pMerengy->alarm.alarm_cv));
+        cJSON_AddItemToObject(root, "alarmPValue", colink_alarm_threshold_arr(pMerengy->alarm.alarm_pv));
+    }
+
+    if(COLINK_DEV_TYPE_SW_ONOFF == get_colink_usr_cfg()->type) {
+        cJSON *locks = cJSON_CreateArray();
+        //uint8_t add_lock = 0;
+
+        if(pMcu->backlight_en)
+            cJSON_AddStringToObject(root, "backlight", "on");
+        else
+            cJSON_AddStringToObject(root, "backlight", "off");
+
+        for(int i=0;i<MAX_PLUG_MUTEX_NUM;i++) {
+            if(pPlug->lock[i].num) {
+                cJSON *locks_item = cJSON_CreateObject();
+                cJSON *outlets_arr = cJSON_CreateArray();
+                for(int j=0;j<pPlug->lock[i].num;j++){
+                    cJSON_AddItemToArray(outlets_arr, cJSON_CreateNumber(pPlug->lock[i].ch[j]));
+                }
+                cJSON_AddItemToObject(locks_item, "outlets", outlets_arr);
+                cJSON_AddNumberToObject(locks_item, "enabled", 1);
+                cJSON_AddItemToArray(locks, locks_item);
+                //add_lock = 1;
+            }
+        }
+        cJSON_AddItemToObject(root, "locks", locks);
+        /*if(add_lock) {
+            cJSON_AddItemToObject(root, "locks", locks);
+        } else {
+            cJSON_Delete(locks);
+        }*/
+
+        /*cJSON_AddNumberToObject(root, "swMode", pMcu->sw_cfg.swMode);
+        if(pMcu->sw_cfg.swCtrlReverse)
+            cJSON_AddStringToObject(root, "swCtrlReverse", "on");
+        else
+            cJSON_AddStringToObject(root, "swCtrlReverse", "off");*/
+    }
+    *data = cJSON_PrintUnformatted(root);
+    Log_i("json packet [%s]", *data);
+
+    cJSON_Delete(root);
+
+    return 0;
+}
+
 static int colink_plug_pkt_lan(char **data)
 {
     cJSON *root = NULL;
@@ -1594,14 +1739,14 @@ static int colink_plug_pkt_lan(char **data)
 
         if(rsp_data) {
             if(p_lan->encrypt) {
-                p_lan->pXcrypt->encrypt(rsp_data, p_lan->pXcrypt->iv, p_lan->pXcrypt->pKeyMd5, rsp_data_encrypt);
+                p_lan->pXcrypt->encrypt(rsp_data, p_lan->pXcrypt->iv, p_lan->pXcrypt->pKeyMd5, rsp_data_encrypt, AES_CBC_DST_BUF_LENGTH*2);
             } else {
                 strcpy(rsp_data_encrypt, rsp_data);
             }
             hexdump(LOG_LVL_INFO, "[colink_plug_pkt_lan md5]", (void *)p_lan->pXcrypt->pKeyMd5, 16);
 
             memset(rsp_data, 0, 1024);
-            p_lan->pXcrypt->decrypt(rsp_data_encrypt, p_lan->pXcrypt->iv, p_lan->pXcrypt->pKeyMd5, rsp_data);
+            p_lan->pXcrypt->decrypt(rsp_data_encrypt, p_lan->pXcrypt->iv, p_lan->pXcrypt->pKeyMd5, rsp_data, AES_CBC_DST_BUF_LENGTH);
             Log_i("rsp_data [%s]", rsp_data);
 
             cJSON_AddItemToObject(root, "data", rsp_data_encrypt);
@@ -1623,57 +1768,45 @@ static int colink_plug_pkt_mdns(char **data)
 {
     cJSON *root = NULL;
     cJSON *switches = NULL;
-    cJSON *pulses = NULL;
-    cJSON *configure = NULL;
+    //cJSON *pulses = NULL;
+    //cJSON *configure = NULL;
     //char *val_str = NULL;
-    COLINK_MCU_DRIVER_ADAPTER *pMcu =  get_colink_mcu_handle();
+    //COLINK_MCU_DRIVER_ADAPTER *pMcu =  get_colink_mcu_handle();
     COLINK_WIFI_DRIVER_ADAPTER *pWifi = get_colink_wifi_handle();
     colink_energy_env_t *pMerengy = get_colink_energy_handle();
     COLINK_PLUG_DRIVER_ADAPTER *pPlug = colink_plug_get_info();
 
-    char *ssid = NULL;//pWifi->ssid_buf();
-    char *bssid = NULL;//pWifi->bssid_buf();
+    char *ssid = NULL;
+    uint8_t *bssid = NULL;
 
     char tmp_str[20] = {0};
     int8_t rssi = 0;
-    uint8_t type_idx = 0;
+    //uint8_t type_idx = 0;
 
     root = cJSON_CreateObject();
     if(!root)
         return -1;
 
     switches = cJSON_CreateArray();
-    pulses = cJSON_CreateArray();
-    configure = cJSON_CreateArray();
-
     for(int i=0;i<pPlug->max_outlet;i++) {
         cJSON *p_switch = cJSON_CreateObject();
-        cJSON *p_pluse = cJSON_CreateObject();
-        cJSON *p_config = cJSON_CreateObject();
         cJSON_AddNumberToObject(p_switch, "outlet", i);
         cJSON_AddStringToObject(p_switch, "switch", pPlug->state[i].on_off ? "on" : "off");
         cJSON_AddItemToArray(switches, p_switch);
 
-        cJSON_AddStringToObject(p_pluse, "pulse", pPlug->state[i].pluse_en ? "on" : "off");
-        cJSON_AddStringToObject(p_pluse, "switch", pPlug->state[i].pluse_switch ? "on" : "off");
-        cJSON_AddNumberToObject(p_pluse, "width", pPlug->state[i].pluse_width);
-        cJSON_AddNumberToObject(p_pluse, "outlet", i);
-        cJSON_AddItemToArray(pulses, p_pluse);
-
-        cJSON_AddNumberToObject(p_config, "outlet", i);
-        cJSON_AddStringToObject(p_config, "startup", g_startup_str_val[pPlug->state[i].startup]);
-        cJSON_AddItemToArray(configure, p_config);
     }
     cJSON_AddItemToObject(root, "switches", switches);
-    cJSON_AddItemToObject(root, "pulses",  pulses);
-    cJSON_AddItemToObject(root, "configure", configure);
 
-    cJSON_AddStringToObject(root, "sledOnline", pMcu->cfg.led_online ? "on" : "off");
     cJSON_AddStringToObject(root, "fwVersion", COLINK_FW_VERSION);
     wifi_sta_get_rssi(&rssi);
     cJSON_AddNumberToObject(root, "rssi", rssi);
-    wifi_get_sta_conn_info((const char**)&ssid, (const uint8_t**)&ssid);
-    ssid = pWifi->ssid_buf();
+
+    if(WIFI_ERR_NONE != wifi_get_sta_conn_info((const char**)&ssid, (const uint8_t**)&bssid)
+            || NULL == ssid || NULL == bssid) {
+        //获取失败时回退到wifi适配器里保存的连接信息
+        ssid = pWifi->ssid_buf();
+        bssid = pWifi->bssid_buf();
+    }
     cJSON_AddStringToObject(root, "ssid", ssid);
     sprintf(tmp_str,"%02x:%02x:%02x:%02x:%02x:%02x", bssid[0],bssid[1],bssid[2],bssid[3],bssid[4],bssid[5]);
     cJSON_AddStringToObject(root, "bssid", tmp_str);
@@ -1700,56 +1833,8 @@ static int colink_plug_pkt_mdns(char **data)
         sprintf(tmp_str,"%.2f", pMerengy->day_energy);
         cJSON_AddStringToObject(root, "dayKwh", tmp_str);
         cJSON_AddNumberToObject(root, "dayWorkTime", pMerengy->day_work_time/60);
-
-        memset(tmp_str, 0, sizeof(tmp_str));
-        if(pMerengy->alarm.alarm_type & (COLINK_ENERGY_ALARM_PV_MIN | COLINK_ENERGY_ALARM_PV_MAX))
-            tmp_str[type_idx++] = 'p';
-        if(pMerengy->alarm.alarm_type & (COLINK_ENERGY_ALARM_CV_MIN | COLINK_ENERGY_ALARM_CV_MAX))
-            tmp_str[type_idx++] = 'c';
-        if(pMerengy->alarm.alarm_type & (COLINK_ENERGY_ALARM_VV_MIN | COLINK_ENERGY_ALARM_VV_MAX))
-            tmp_str[type_idx++] = 'v';
-
-        cJSON_AddStringToObject(root, "alarmType", tmp_str);
-        cJSON_AddItemToObject(root, "alarmVValue", colink_alarm_threshold_arr(pMerengy->alarm.alarm_vv));
-        cJSON_AddItemToObject(root, "alarmCValue", colink_alarm_threshold_arr(pMerengy->alarm.alarm_cv));
-        cJSON_AddItemToObject(root, "alarmPValue", colink_alarm_threshold_arr(pMerengy->alarm.alarm_pv));
     }
 
-    if(COLINK_DEV_TYPE_SW_ONOFF == get_colink_usr_cfg()->type) {
-        cJSON *locks = cJSON_CreateArray();
-        uint8_t add_lock = 0;
-
-        if(pMcu->backlight_en)
-            cJSON_AddStringToObject(root, "backlight", "on");
-        else
-            cJSON_AddStringToObject(root, "backlight", "off");
-
-        for(int i=0;i<MAX_PLUG_MUTEX_NUM;i++) {
-            if(pPlug->lock[i].num) {
-                cJSON *locks_item = cJSON_CreateObject();
-                cJSON *outlets_arr = cJSON_CreateArray();
-                for(int j=0;j<pPlug->lock[i].num;j++){
-                    cJSON_AddItemToArray(outlets_arr, cJSON_CreateNumber(pPlug->lock[i].ch[j]));
-                }
-                cJSON_AddItemToObject(locks_item, "outlets", outlets_arr);
-                cJSON_AddNumberToObject(locks_item, "enabled", 1);
-                cJSON_AddItemToArray(locks, locks_item);
-                add_lock = 1;
-            }
-        }
-        cJSON_AddItemToObject(root, "locks", locks);
-        /*if(add_lock) {
-            cJSON_AddItemToObject(root, "locks", locks);
-        } else {
-            cJSON_Delete(locks);
-        }*/
-
-        /*cJSON_AddNumberToObject(root, "swMode", pMcu->sw_cfg.swMode);
-        if(pMcu->sw_cfg.swCtrlReverse)
-            cJSON_AddStringToObject(root, "swCtrlReverse", "on");
-        else
-            cJSON_AddStringToObject(root, "swCtrlReverse", "off");*/
-    }
     *data = cJSON_PrintUnformatted(root);
     Log_i("json packet [%s]", *data);
 
@@ -1892,7 +1977,7 @@ int colink_lan_json_parse(char *data)
         size_t olen = 0;
         uint8_t iv_val[16];
         mbedtls_base64_decode(iv_val, 16, &olen, iv->valuestring, strlen(iv->valuestring));
-        p_lan->pXcrypt->decrypt(data_payload->valuestring, iv_val, p_lan->pXcrypt->pKeyMd5, data_payload_decrypt);
+        p_lan->pXcrypt->decrypt(data_payload->valuestring, iv_val, p_lan->pXcrypt->pKeyMd5, data_payload_decrypt, AES_CBC_DST_BUF_LENGTH);
         //hexdump(LOG_LVL_INFO, "[lan]", (void *)data_payload_decrypt, 64);
     } else {
         strcpy(data_payload_decrypt, data_payload->valuestring);

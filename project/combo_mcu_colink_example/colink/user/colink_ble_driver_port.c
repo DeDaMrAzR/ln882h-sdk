@@ -189,7 +189,7 @@ static void ln_calc_colink_device_secret_code()
 
     p->pXcrypt->uuid((char *)p->pDeviceSrcCode);
     //strcpy(p->pDeviceSrcCode, "31b913db-5b9a-4168-b4a3-9ee7714ceef9");
-    p->pXcrypt->encrypt(p->pDeviceSrcCode, p->iv, p->pKeyMd5, p->pDeviceSecretCode);
+    p->pXcrypt->encrypt(p->pDeviceSrcCode, p->iv, p->pKeyMd5, p->pDeviceSecretCode, AES_CBC_DEVICE_SECRET_CODE_LENGTH);
 }
 
 static void ln_ble_send()
@@ -345,7 +345,7 @@ static void colink_ble_auth_response(void *pDta)
     COLINK_BLE_DRIVER_ADAPTER* p = get_colink_ble_handle();
 
     //decrypt app_src_code
-    p->pXcrypt->decrypt(p->recvBuf.dta, p->iv, p->pKeyMd5, p->pAppSrcCode);
+    p->pXcrypt->decrypt(p->recvBuf.dta, p->iv, p->pKeyMd5, p->pAppSrcCode, AES_CBC_APP_SRC_CODE_LENGTH);
 
     //send msg
     p->send(COLINK_BLE_AUTH_RESP, strlen((char *)p->pDeviceSecretCode), p->pDeviceSecretCode, strlen((char *)p->pDeviceSecretCode));
@@ -357,7 +357,7 @@ static void colink_ble_token_response(void *pDta)
     uint8_t authStat = 0;
 
     //decrypt auth_src_token
-    p->pXcrypt->decrypt(p->recvBuf.dta, p->iv, p->pKeyMd5, p->pAuthSrcCode);
+    p->pXcrypt->decrypt(p->recvBuf.dta, p->iv, p->pKeyMd5, p->pAuthSrcCode, AES_CBC_AUTH_SRC_CODE_LENGTH);
 
     char *pch = strchr((char*)p->pAuthSrcCode, '_');
     if (pch == NULL)
@@ -439,7 +439,7 @@ static void colink_ble_connect_response(void *pDta)
     {
         LN_COLINK_MALLOC(pPwd, pwdLen + 1, 0);
         memcpy(pPwd, p->recvBuf.dta + 9, pwdLen);
-        p->pXcrypt->decrypt((uint8_t*)pPwd, p->iv, p->pKeyMd5, (uint8_t*)pWifi->pwd_buf());
+        p->pXcrypt->decrypt((uint8_t*)pPwd, p->iv, p->pKeyMd5, (uint8_t*)pWifi->pwd_buf(), WLAN_PWD_MAX_LEN + 1);
         OS_Free(pPwd);
     }
     Log_i("ssid == %s  pwd == %s", pWifi->ssid_buf(), pWifi->pwd_buf());
@@ -464,7 +464,7 @@ static void colink_ble_connect_hidden_ap_response(void *pDta)
     uint32_t pwdLen = *(p->recvBuf.dta + 1 + ssidLen + 1 + 1);
     LN_COLINK_MALLOC(pPwd, pwdLen + 1, 0);
     memcpy(pPwd, p->recvBuf.dta + 1 + ssidLen + 3, p->recvBuf.dta[1 + ssidLen + 2]);
-    p->pXcrypt->decrypt((uint8_t*)pPwd, p->iv, p->pKeyMd5, (uint8_t*)get_colink_wifi_handle()->pwd_buf());
+    p->pXcrypt->decrypt((uint8_t*)pPwd, p->iv, p->pKeyMd5, (uint8_t*)get_colink_wifi_handle()->pwd_buf(), WLAN_PWD_MAX_LEN + 1);
     OS_Free(pPwd);
 
     Log_i("ssidLen == %d  pwdLen == %d", ssidLen, pwdLen);
@@ -544,13 +544,13 @@ static void colink_ble_device_info_response(void *pDta)
     p->sendBuf.offset = p->sendBuf.dta[0] + 1;
 
     //apikey
-    p->pXcrypt->encrypt(get_colink_xcrypt_handle()->colinkApikey, p->iv, p->pKeyMd5, p->pDeviceSecretCode);
+    p->pXcrypt->encrypt(get_colink_xcrypt_handle()->colinkApikey, p->iv, p->pKeyMd5, p->pDeviceSecretCode, AES_CBC_DEVICE_SECRET_CODE_LENGTH);
     p->sendBuf.dta[p->sendBuf.offset++] = strlen((char *)p->pDeviceSecretCode);
     memcpy(p->sendBuf.dta + p->sendBuf.offset, p->pDeviceSecretCode, strlen((char *)p->pDeviceSecretCode));
     p->sendBuf.offset += strlen((char *)p->pDeviceSecretCode);
 
     //chip id
-    p->pXcrypt->encrypt(get_colink_xcrypt_handle()->colinkChipid, p->iv, p->pKeyMd5, p->pDeviceSecretCode);
+    p->pXcrypt->encrypt(get_colink_xcrypt_handle()->colinkChipid, p->iv, p->pKeyMd5, p->pDeviceSecretCode, AES_CBC_DEVICE_SECRET_CODE_LENGTH);
     p->sendBuf.dta[p->sendBuf.offset++] = strlen((char *)p->pDeviceSecretCode);
     memcpy(p->sendBuf.dta + p->sendBuf.offset, p->pDeviceSecretCode, strlen((char *)p->pDeviceSecretCode));
     p->sendBuf.offset += strlen((char *)p->pDeviceSecretCode);
