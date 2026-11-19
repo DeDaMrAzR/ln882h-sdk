@@ -712,7 +712,7 @@ __exit:
         bl0937_ratio_get(&ratio);
         ln_kv_set((const char *)DEVICE_COLINK_BL_RATIO, (void *)&ratio, sizeof(ratio));
         colink_light_set_mode(COLINK_LIGHT_MODE_POWER_VERIFY_OK);
-        get_colink_factory_test_handle()->bl0937_verify = 0;
+        get_colink_factory_test_handle()->bl0937_verify = 2;
         get_colink_mcu_handle()->bl0937_verified = 1;
 
         return 0;

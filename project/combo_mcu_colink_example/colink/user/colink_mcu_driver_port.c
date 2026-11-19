@@ -311,7 +311,7 @@ static void ln_scan_key_tmr_cb(void *arg)
     uint32_t key_state = 0;
     colink_usr_config *usr_cfg = get_colink_usr_cfg();
 
-    if(get_colink_factory_test_handle()->bl0937_verify \
+    if(1 == get_colink_factory_test_handle()->bl0937_verify \
             || get_colink_factory_test_handle()->waterlamp_enable \
             || get_colink_factory_test_handle()->enable \
             || !get_colink_mcu_handle()->bl0937_verified \

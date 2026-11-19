@@ -386,6 +386,9 @@ void ln_mdns_update_plug(void)
 
     LOG(LOG_LVL_INFO, "ln_mdns_update_plug\r\n");
 
+    if(!get_colink_wifi_handle()->bGetIpSuc)
+        return;
+
     colink_cmd_json_packet("mdns", &plug_data);
 
     if(plug_data)
