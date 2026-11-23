@@ -44,6 +44,11 @@ uint8_t app_wifi_channel_split(void);
 /* Clear a failed STA join before serving the portal, so the FW does not
  * keep retrying in the background and resetting the MAC / AP BSS. */
 void app_wifi_quiesce_sta(void);
+/* fw61: portal-open request from the AT/proto task. on=1 raises the preempt
+ * flag and aborts any in-flight app_wifi_connect() (the boot auto-join that
+ * otherwise queues the webcfg REQ behind itself for up to 15+ s); on=0
+ * clears it so the portal's own POST join runs unmolested. */
+void app_wifi_portal_preempt(int on);
 /* Pure AP portal bring-up (no STA role): the bench-validated SoftAP path,
  * used while the APSTA data-TX issue is being isolated. */
 int  app_wifi_start_ap_only(void);
@@ -57,6 +62,12 @@ uint8_t app_wifi_join_in_progress(void);
 /* A5: STA scan via wifi_sta_scan() + wifi_manager AP list */
 int app_wifi_scan(app_ap_item_t *out, uint8_t max_items, uint8_t *out_cnt,
                   uint32_t timeout_ms);
+
+/* fw81: last app_wifi_scan() results without touching the radio - the
+ * portal serves this while a client is associated (a live sweep would gap
+ * the SoftAP beacons right under the client). APP_ERR_STATE if never run. */
+int app_wifi_scan_cached(app_ap_item_t *out, uint8_t max_items,
+                         uint8_t *out_cnt);
 
 /* synchronous, caller may block (WebSvr task) */
 int app_wifi_connect(const char *ssid, const char *pwd,

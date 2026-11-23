@@ -17,7 +17,12 @@
                                          * httpsclient/mbedtls TLS path with
                                          * 16K; 8K is not enough for the
                                          * ECDHE+RSA client handshake */
-#define HTTP_RETRY_MAX     (6)
+/* fw40 (bench 21:13:42): every FAILED https attempt leaks ~10-15 KB until
+ * the root cause is pinned (heap hit 96 B -> malloc assert -> crash after 3
+ * consecutive ssl_handshake timeouts, while plain HTTP 80 succeeded). Cap
+ * the in-refresh retries at 2 so one refresh cycle cannot eat the heap;
+ * the per-attempt heap witness below measures the leak for the fix. */
+#define HTTP_RETRY_MAX     (2)
 
 typedef struct {
     OS_Thread_t   thread;
@@ -74,6 +79,12 @@ static int http_get_json(const char *url)
      * attempt (3 locate + 6 weather retries, then an hourly refresh)
      * leaks the struct plus its sub-buffers. */
     httpinfo_delete(hi);
+    /* fw40 heap-leak witness: sample AFTER every free so consecutive
+     * attempts' net loss is directly readable (bench 21:13:42 crashed at
+     * 96 B free after 3 failed https attempts; the [HTTP] fail print from
+     * httpsclient.c samples the pre-close heap). */
+    LOG(LOG_LVL_INFO, "[WEA] attempt ret=%d heap=%ld\r\n",
+        ret, (long)OS_GetFreeHeapSize());
 
     if (ret <= 0) {
         LOG(LOG_LVL_ERROR, "[WEA] http_get failed(%d)\r\n", ret);

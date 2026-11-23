@@ -82,24 +82,50 @@ static void temp_cal_app_task_entry(void *params)
  * ------------------------------------------------------------------------- */
 int usr_app_wifi_mode_bringup(wifi_mode_t mode)
 {
-    int supported = (WIFI_MODE_AP_STATION == mode);
-
     /* AT+CWMODE has already called wifi_stop() and put both netifs down. */
     /* Pure AP origin (no-cred boot portal): the FW is still running the */
-    /* pure-AP image - stop it before the APSTA bring-up.                */
+    /* pure-AP image - stop it before the new mode's bring-up.           */
     if (WIFI_MODE_AP == wifi_current_mode_get()) {
         wifi_stop();
     }
     app_wifi_reset_runtime_state();
+
+    if (WIFI_MODE_STATION == mode) {
+        /* fw56: real STA-only bring-up. Until now only APSTA was wired
+         * here, so AT+CWMODE=1 re-brought APSTA up and still returned -1
+         * (bench 15:14/15:19: "ERROR"). Mirrors the reference bring-up
+         * (wifi_mcu_basic_example): KV MAC + powersave, wifi_sta_start,
+         * idle - AT+CWJAP (which rebuilds the STA role itself in
+         * non-APSTA modes) owns the connect. */
+        uint8_t sta_mac[6] = {0};
+        sta_ps_mode_t ps_mode = WIFI_NO_POWERSAVE;
+
+        if (SYSPARAM_ERR_NONE != sysparam_sta_mac_get(sta_mac)) {
+            LOG(LOG_LVL_ERROR, "[APP] CWMODE=1: no STA MAC in KV\r\n");
+            return -1;
+        }
+        (void)sysparam_sta_powersave_get(&ps_mode);
+        if (WIFI_ERR_NONE != wifi_sta_start(sta_mac, ps_mode)) {
+            LOG(LOG_LVL_ERROR, "[APP] CWMODE=1: wifi_sta_start failed\r\n");
+            return -1;
+        }
+        LOG(LOG_LVL_INFO, "[APP] STA-only mode up (CWJAP owns the join)\r\n");
+        return 0;
+    }
+
+    if (WIFI_MODE_AP == mode) {
+        /* fw56: pure-AP mode - the open portal BSS only (same path the
+         * no-cred boot uses). */
+        if (APP_ERR_NONE != app_wifi_start_ap_only()) {
+            LOG(LOG_LVL_ERROR, "[APP] CWMODE=2: AP-only bring-up failed\r\n");
+            return -1;
+        }
+        return 0;
+    }
+
     if (APP_ERR_NONE != app_wifi_start_apsta() ||
         APP_ERR_NONE != app_wifi_start_softap()) {
         LOG(LOG_LVL_ERROR, "[APP] APSTA re-bringup failed\r\n");
-        return -1;
-    }
-    if (!supported) {
-        /* This firmware is APSTA-only. Keep the working role anyway so a
-         * CWMODE switch never leaves the device with no Wi-Fi at all. */
-        LOG(LOG_LVL_WARN, "[APP] CWMODE=%d unsupported, kept APSTA\r\n", mode);
         return -1;
     }
     return 0;

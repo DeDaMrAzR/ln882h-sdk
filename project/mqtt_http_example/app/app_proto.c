@@ -6,6 +6,7 @@
 #include "app_core.h"
 #include "app_time.h"
 #include "app_weather.h"
+#include "app_wifi.h"
 #include "proj_config.h"
 #include "osal/osal.h"
 #include "utils/debug/log.h"
@@ -179,9 +180,12 @@ static void proto_handle_frame(const uint8_t f[PROTO_FRAME_LEN])
             break;
 
         case PROTO_CMD_Q_REPROV:
-            /* same path as the retired AT+WEBSERVER=1: pure-AP portal */
+            /* same path as AT+WEBSERVER=1 (fw45: APSTA SoftAP portal) */
             {
                 app_msg_t msg;
+                /* fw61: preempt an in-flight boot auto-join so the portal
+                 * REQ is not queued behind its 15 s verdict. */
+                app_wifi_portal_preempt(1);
                 memset(&msg, 0, sizeof(msg));
                 msg.id   = APP_EVT_AT_WEBCFG_REQ;
                 msg.u.u8 = 1;
@@ -254,6 +258,10 @@ static void proto_feed(uint8_t ch)
             buf[10], sum, buf[11]);
         return;
     }
+    /* fw49: a VALID frame used to be handled silently - the MCU-side hex
+     * command looked "dead" in the log. Log every good frame's id+cmd so
+     * bench logs show the frame reached the parser. */
+    LOG(LOG_LVL_INFO, "[PROTO] rx id=%02X cmd=%02X\r\n", buf[2], buf[3]);
     proto_handle_frame(buf);
 }
 

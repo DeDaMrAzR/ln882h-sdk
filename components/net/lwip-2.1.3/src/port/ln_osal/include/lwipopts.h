@@ -166,6 +166,11 @@ a lot of data that needs to be copied, this should be set high. */
 
 /* ----------  DNS options  ----------*/
 #define LWIP_DNS                        1
+/* fw90: apply the DNS option(s) learned from DHCP ACKs. lwip defaults this
+ * to 0, so T's DHCP ACK silently dropped its resolver and the global dns
+ * table stayed empty - dns_gethostbyname then fails without even sending a
+ * query (bench 2026-11-21 16:11:32 http_get -0x0052 UNKNOWN_HOST). */
+#define LWIP_DHCP_GET_DNS               1
 
 /*---------- DEBUG options ----------*/
 #define LWIP_DEBUG                      LWIP_DBG_OFF

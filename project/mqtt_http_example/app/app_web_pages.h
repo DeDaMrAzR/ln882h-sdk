@@ -176,13 +176,33 @@ static const char g_page_ok_html[] =
 #define G_PAGE_OK_HTML_LEN  (sizeof(g_page_ok_html) - 1)
 
 static const char g_page_err_html[] =
-    "\n<!-- saved from url=(0023)http://192.168.4.1/post -->\n<html><head><meta http-eq"
-    "uiv=\"Content-Type\" content=\"text/html; charset=UTF-8\"></head><body><div style=\"t"
-    "ext-align:center;\"><p style=\"font-size:7vw;\">WIFI connection failed</p></div></b"
-    "ody></html>"
+    "<html><head><meta charset=\"UTF-8\">"
+    "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+    "<meta http-equiv=\"refresh\" content=\"8;url=/\">"
+    "<title>DUKA</title></head>"
+    "<body style=\"font-family:sans-serif;text-align:center;padding-top:20%;\">"
+    "<h2 style=\"font-size:7vw;\">WIFI connection failed</h2>"
+    "<p style=\"font-size:4vw;\">Check the Wi-Fi password and try again.</p>"
+    "<p><a href=\"/\" style=\"font-size:5vw;\">Retry setup</a></p>"
+    "</body></html>"
     ;
 
 #define G_PAGE_ERR_HTML_LEN  (sizeof(g_page_err_html) - 1)
+
+/* fw96: instant POST reply while the join runs in the CORE task - the
+ * phone auto-refreshes onto /result every 2 s until the verdict lands. */
+static const char g_page_wait_html[] =
+    "<html><head><meta charset=\"UTF-8\">"
+    "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+    "<meta http-equiv=\"refresh\" content=\"2;url=/result\">"
+    "<title>DUKA</title></head>"
+    "<body style=\"font-family:sans-serif;text-align:center;padding-top:20%;\">"
+    "<h2 style=\"font-size:6vw;\">Connecting to Wi-Fi...</h2>"
+    "<p style=\"font-size:4vw;\">This may take up to 30 s, please wait.</p>"
+    "</body></html>"
+    ;
+
+#define G_PAGE_WAIT_HTML_LEN  (sizeof(g_page_wait_html) - 1)
 
 #ifdef __cplusplus
 }

@@ -5,6 +5,10 @@
 #include "lwip/etharp.h"
 #include "osal/osal.h"
 #include "ln_types.h"
+#include "netif/ethernetif.h"
+#include "lwip/netif.h"
+#include <stdio.h>
+#include <string.h>
 
 #define DHCPD_TASK_STACK_SIZE   256*5
 
@@ -90,6 +94,34 @@ static void dhcpd_task( void *pvParameters )
         DHCPD_ERR("Cannot bind the socket with the address!\r\n");
         goto out;
     }
+
+    /* fw44 (APSTA coexistence): pin this server to the SoftAP netif. lwIP's
+     * broadcast UDP matching otherwise delivers ANY broadcast DHCP heard on
+     * ANY netif to this socket: our own STA's exchange with the upstream
+     * router (NAK'd it, bench 22:20:34) AND the phone's broadcast DHCP on
+     * the ROUTER's network overheard through the STA link - which we then
+     * NAK'd as a rogue server (bench 07:21:53). SO_BINDTODEVICE sets the
+     * pcb's netif_idx; udp_input_local_match() enforces it BEFORE the
+     * broadcast exception, so foreign-netif packets never reach dhcpd. */
+    {
+        struct ifreq ifr;
+        struct netif *ap_nif = netdev_get_netif(NETIF_IDX_AP);
+        if (ap_nif != NULL) {
+            memset(&ifr, 0, sizeof(ifr));
+            snprintf(ifr.ifr_name, sizeof(ifr.ifr_name), "%c%c%d",
+                     ap_nif->name[0], ap_nif->name[1], ap_nif->num);
+            if (setsockopt(dhcpd->dhcp_socket, SOL_SOCKET, SO_BINDTODEVICE,
+                           &ifr, sizeof(ifr)) < 0) {
+                DHCPD_ERR("dhcpd: SO_BINDTODEVICE(%s) failed, cross-netif DHCP leak open!\r\n",
+                          ifr.ifr_name);
+            } else {
+                DHCPD_PRINTF("dhcpd: pinned to netif %s\r\n", ifr.ifr_name);
+            }
+        } else {
+            DHCPD_ERR("dhcpd: AP netif not found, cross-netif DHCP leak open!\r\n");
+        }
+    }
+
 	DHCPD_PRINTF("dhcpd_task start...\r\n");
 
     msg = &(dhcpd->msg);
@@ -286,6 +318,24 @@ void dhcpd_handle_msg(struct raw_msg *msg)
 
     if (!request || !response) {
         return;
+    }
+
+    /* fw43 (APSTA coexistence): our own STA's DHCP client negotiates with
+     * the upstream router, but lwIP's broadcast UDP matching (SO_BROADCAST
+     * on this socket) delivers its 255.255.255.255 DISCOVER/REQUEST to this
+     * server as well even though it arrived on the STA netif - and this
+     * server then NAKs the REQUEST-confirm ("not the allocate IP by OFFER
+     * phase"), killing the join's address acquisition (bench 22:20:34: NAK
+     * for 192.168.1.11 while the router was mid-ACK). Never answer a request
+     * whose chaddr is our own STA MAC: that is us talking to the router,
+     * not a portal client. */
+    {
+        uint8_t sta_mac[6] = {0};
+        if ((0 == netdev_get_mac_addr(NETIF_IDX_STA, sta_mac)) &&
+            (0 == memcmp(request->chaddr, sta_mac, 6))) {
+            DHCPD_PRINTF("dhcpd: ignore own STA dhcp (upstream router owns it)\r\n");
+            return;
+        }
     }
 
     if (LN_TRUE != dhcpd_dispatch(msg, &send_pkt_len, DHCP_MAX_MTU)) {

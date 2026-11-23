@@ -15,6 +15,13 @@ int     app_web_start(void);
 int     app_web_stop(void);
 uint8_t app_web_is_running(void);
 
+/* fw96: async provisioning verdict, written by the CORE task when the
+ * portal-triggered join finishes (the join no longer runs inside the web
+ * task - a 30 s blocking POST starved the phone's captive probes and the
+ * portal window closed). The phone polls GET /result; codes: 0 = success,
+ * >0 = app_wifi_result_t failure code, -1 = join still running. */
+void    app_web_join_verdict_set(int8_t verdict);
+
 #ifdef __cplusplus
 }
 #endif

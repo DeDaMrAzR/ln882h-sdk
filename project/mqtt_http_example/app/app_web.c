@@ -20,6 +20,16 @@
 #define WEB_RECV_TIMEOUT_MS (10000)
 #define WEB_PORTAL_HOST     "http://192.168.4.1/"
 
+/* Result-page hold (bench 2026-11-18): after the STA-join verdict page is
+ * sent, the core stops the web plane and kicks the phone off the SoftAP
+ * (D2, core_handle_connect_result). With only a 300 ms drain delay the
+ * verdict flashed for an instant before the phone was deauthenticated and
+ * its OS yanked the page away. Hold the (already fully sent) page for a
+ * readable window before posting the verdict - the phone keeps the page
+ * on screen for this whole time. This task has nothing else to do until
+ * then (single-connection server). */
+#define WEB_RESULT_HOLD_MS  (6000)
+
 /* Bench aid (2026-11-12): echo the submitted credentials - INCLUDING the
  * password - on the log port right after the POST body is parsed, so the
  * provisioning chain can be debugged end to end (what the page sent vs
@@ -36,6 +46,13 @@ typedef struct {
 typedef struct {
     OS_Thread_t      thread;
     volatile uint8_t running;
+    /* fw63 (bench 2026-11-19 "err connect_refused" after AT+FACTORY): set to
+     * 1 at thread create, cleared by the task as its LAST statement before
+     * OS_ThreadDelete - the real exit marker app_web_stop() waits on.
+     * running alone cannot serve: a fresh start flips it back to 1 while the
+     * previous task is still inside accept(), so "running" says nothing
+     * about whether anyone actually owns :80. */
+    volatile uint8_t task_alive;
     volatile int     listen_fd;
     uint16_t         port;
 } app_web_ctx_t;
@@ -43,6 +60,19 @@ typedef struct {
 static app_web_ctx_t g_web = {0};
 /* single-threaded server: keep the 8KB response off the task stack */
 static char g_scan_resp[APP_WEB_RESP_MAX];
+
+/* fw96 async provisioning verdict: written by the web task at POST time
+ * (pending) and by the CORE task when the join finishes; read by GET
+ * /result. Codes: WEB_JOIN_IDLE (no join), WEB_JOIN_PENDING (running),
+ * 0 = success, >0 = app_wifi_result_t failure code. */
+#define WEB_JOIN_IDLE     ((int8_t)-2)
+#define WEB_JOIN_PENDING  ((int8_t)-1)
+static volatile int8_t g_web_join_verdict = WEB_JOIN_IDLE;
+
+void app_web_join_verdict_set(int8_t verdict)
+{
+    g_web_join_verdict = verdict;
+}
 
 static const char * const g_probe_uris[] = {
     "/generate_204", "/gen_204", "/hotspot-detect.html", "/ncsi.txt",
@@ -145,8 +175,26 @@ static int web_build_scan_list(char *buf, size_t len)
     size_t buf_cap = len - 1;
 
     buf[0] = '\0';
-    if (APP_ERR_NONE != app_wifi_scan(items, APP_SCAN_MAX_ITEMS, &cnt, 3000)) {
-        return APP_ERR_NONE;   /* empty list -> page shows "refresh" hint */
+    {
+        uint8_t sta_num = 0;
+        int     rc      = -1;
+
+        /* fw81: a live sweep here gaps the SoftAP beacons for ~0.7 s right
+         * as the phone is doing its captive checks (bench 2026-11-21 12:45:
+         * page load -> sweep -> probe rsp=0 + EC12 storm -> the phone
+         * auto-left before the user could submit). With a portal client
+         * associated serve the cached results instead; idle-side scans
+         * keep the cache fresh. */
+        (void)app_wifi_get_sta_num(&sta_num);
+        if (sta_num != 0) {
+            rc = app_wifi_scan_cached(items, APP_SCAN_MAX_ITEMS, &cnt);
+        }
+        if (rc != APP_ERR_NONE) {
+            rc = app_wifi_scan(items, APP_SCAN_MAX_ITEMS, &cnt, 3000);
+        }
+        if (rc != APP_ERR_NONE) {
+            return APP_ERR_NONE;   /* empty list -> page shows "refresh" hint */
+        }
     }
 
     for (i = 0; i < cnt; i++) {
@@ -343,10 +391,7 @@ static void web_handle_post(int fd, const web_req_t *req,
                             const char *body, size_t body_len)
 {
     app_wifi_cred_t cred;
-    app_wifi_result_t result = APP_WIFI_ERR_PARAM;
     app_msg_t msg;
-    const char *page;
-    size_t page_len;
 
     (void)body_len;
     if (0 != strcmp(req->uri, "/post")) {
@@ -370,38 +415,55 @@ static void web_handle_post(int fd, const web_req_t *req,
         cred.ssid, cred.pwd, (int)strlen(cred.pwd));
 #endif
 
+    /* fw96: the join runs in the CORE task now (see the CRED handler there)
+     * - the old synchronous app_wifi_connect() here blocked this task for
+     * up to 30 s, the phone's captive probes starved and the portal window
+     * closed ("UI jumps away"), especially on a wrong-password failure.
+     * Answer instantly with the wait page; the phone polls /result. */
     memset(&msg, 0, sizeof(msg));
     msg.id     = APP_EVT_WIFI_CRED_RECEIVED;
     msg.u.cred = cred;
     (void)app_core_post(&msg);
 
-    (void)app_wifi_connect(cred.ssid, cred.pwd, 30000, &result);
-
-    if (result == APP_WIFI_OK) {
-        page     = g_page_ok_html;
-        page_len = G_PAGE_OK_HTML_LEN;
-        LOG(LOG_LVL_INFO, "[WEB] POST /post -> OK\r\n");
-    } else {
-        page     = g_page_err_html;
-        page_len = G_PAGE_ERR_HTML_LEN;
-        LOG(LOG_LVL_INFO, "[WEB] POST /post -> FAIL(%d)\r\n", result);
-    }
-    (void)web_send_page(fd, "text/html; charset=UTF-8", page, page_len);
-
-    /* let the response drain before the core tears the AP down (D2) */
-    OS_MsDelay(300);
-
-    memset(&msg, 0, sizeof(msg));
-    msg.id              = APP_EVT_WIFI_CONNECT_RESULT;
-    msg.u.wifi_result   = result;
-    (void)app_core_post(&msg);
+    g_web_join_verdict = WEB_JOIN_PENDING;
+    LOG(LOG_LVL_INFO, "[WEB] POST /post -> accepted, join async\r\n");
+    (void)web_send_page(fd, "text/html; charset=UTF-8",
+                        g_page_wait_html, G_PAGE_WAIT_HTML_LEN);
 }
 
 static void web_handle_get(int fd, const web_req_t *req)
 {
     const char *uri = req->uri;
+    uint8_t online = 0;
+
+    (void)app_wifi_is_online(&online);
 
     if (0 == strcmp(uri, "/") || 0 == strcmp(uri, "/index.html")) {
+        if (online) {
+            /* fw42: connected status page. The provisioning join kicks the
+             * phone for its whole duration, so the POST verdict page dies
+             * with the phone's TCP - the phone that re-associates and
+             * re-opens the portal sees the verdict HERE instead. */
+            app_ctx_t ctx;
+            char esc[APP_SSID_MAX_LEN * 6];
+
+            memset(&ctx, 0, sizeof(ctx));
+            (void)app_core_get_ctx(&ctx);
+            web_html_escape(ctx.cred.ssid, esc, sizeof(esc));
+            (void)snprintf(g_scan_resp, sizeof(g_scan_resp),
+                "<!DOCTYPE html><html><head><meta charset=\"UTF-8\">"
+                "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+                "<title>DUKA</title></head><body style=\"font-family:sans-serif;"
+                "text-align:center;padding-top:20%%\">"
+                "<h2>\xE2\x9C\x85 \xE9\x85\x8D\xE7\xBD\xAE\xE6\x88\x90\xE5\x8A\x9F</h2>"
+                "<p>\xE8\xAE\xBE\xE5\xA4\x87\xE5\xB7\xB2\xE8\xBF\x9E\xE6\x8E\xA5\xE8\xB7\xAF\xE7\x94\xB1\xE5\x99\xA8\xEF\xBC\x9A<b>%s</b></p>"
+                "<p>\xE6\x89\x8B\xE6\x9C\xBA\xE5\x8F\xAF\xE5\x85\xB3\xE9\x97\xAD\xE6\xAD\xA4\xE9\xA1\xB5\xE9\x9D\xA2\xEF\xBC\x8C\xE8\xAE\xBE\xE5\xA4\x87\xE4\xBC\x9A\xE7\xBB\xA7\xE7\xBB\xAD\xE5\xB7\xA5\xE4\xBD\x9C\xE3\x80\x82</p>"
+                "</body></html>",
+                esc);
+            (void)web_send_page(fd, "text/html; charset=UTF-8",
+                                g_scan_resp, strlen(g_scan_resp));
+            return;
+        }
         (void)web_send_page(fd, "text/html; charset=UTF-8",
                             g_page_index_html, G_PAGE_INDEX_HTML_LEN);
     } else if (0 == strcmp(uri, "/wifi_scan")) {
@@ -414,10 +476,38 @@ static void web_handle_get(int fd, const web_req_t *req)
     } else if (0 == strcmp(uri, "/post_err.htm")) {
         (void)web_send_page(fd, "text/html; charset=UTF-8",
                             g_page_err_html, G_PAGE_ERR_HTML_LEN);
+    } else if (0 == strcmp(uri, "/result")) {
+        /* fw96: the phone polls here while the core task runs the join. */
+        int8_t verdict = g_web_join_verdict;
+
+        if (verdict > 0) {
+            g_web_join_verdict = WEB_JOIN_IDLE;
+            LOG(LOG_LVL_INFO, "[WEB] /result -> FAIL(%d)\r\n", (int)verdict);
+            (void)web_send_page(fd, "text/html; charset=UTF-8",
+                                g_page_err_html, G_PAGE_ERR_HTML_LEN);
+        } else if (verdict == 0) {
+            g_web_join_verdict = WEB_JOIN_IDLE;
+            LOG(LOG_LVL_INFO, "[WEB] /result -> OK\r\n");
+            (void)web_send_page(fd, "text/html; charset=UTF-8",
+                                g_page_ok_html, G_PAGE_OK_HTML_LEN);
+        } else {
+            (void)web_send_page(fd, "text/html; charset=UTF-8",
+                                g_page_wait_html, G_PAGE_WAIT_HTML_LEN);
+        }
     } else {
         /* probe URIs and any unknown path fall through to the portal */
         if (web_is_probe_uri(uri)) {
-            LOG(LOG_LVL_INFO, "[WEB] portal probe %s\r\n", uri);
+            LOG(LOG_LVL_INFO, "[WEB] portal probe %s (online=%d)\r\n", uri, online);
+            /* fw46: ALWAYS redirect the OS captive probe to the portal.
+             * The fw42 "204 when online" answer backfired on the power-on
+             * join: a provisioned device is already online when the phone
+             * connects, the 204 tells Android "internet available", no
+             * captive portal is ever shown and there is no way into the
+             * config UI (bench: phone connected to DUKA, nothing opened).
+             * DUKA is a dedicated provisioning AP - every probe gets the
+             * portal page. The portal index renders the online state
+             * (Chinese success page with the router SSID) when the STA is
+             * up, so a post-join probe still delivers the verdict. */
         }
         (void)web_send_302(fd);
     }
@@ -466,6 +556,7 @@ static void web_task_entry(void *params)
     if (fd < 0) {
         LOG(LOG_LVL_ERROR, "[WEB] listen socket failed\r\n");
         g_web.running = 0;
+        g_web.task_alive = 0;
         OS_ThreadDelete(NULL);
         return;
     }
@@ -475,13 +566,33 @@ static void web_task_entry(void *params)
     addr.sin_family      = AF_INET;
     addr.sin_addr.s_addr = INADDR_ANY;
     addr.sin_port        = htons(g_web.port);
-    if (0 != bind(fd, (struct sockaddr *)&addr, sizeof(addr)) ||
-        0 != listen(fd, APP_WEB_MAX_CONN)) {
-        LOG(LOG_LVL_ERROR, "[WEB] bind/listen:%u failed\r\n", g_web.port);
-        closesocket(fd);
-        g_web.running = 0;
-        OS_ThreadDelete(NULL);
-        return;
+
+    /* fw63: retry the bind - after a flag-only stop the PREVIOUS task's
+     * listening fd can still hold :80 for up to its accept timeout (500 ms)
+     * when stop->start run back to back (factory reset). Failing fast here
+     * used to cascade: this task died, its failure path cleared running,
+     * and the old task then walked out of accept() too - both dead, nobody
+     * listening (bench: "err connect_refused" while ping still answered). */
+    {
+        int up     = 0;
+        int try_n  = 0;
+
+        while ((try_n++ < 6) && g_web.running) {
+            if (0 == bind(fd, (struct sockaddr *)&addr, sizeof(addr)) &&
+                0 == listen(fd, APP_WEB_MAX_CONN)) {
+                up = 1;
+                break;
+            }
+            OS_MsDelay(500);   /* old fd draining away above */
+        }
+        if (!up) {
+            LOG(LOG_LVL_ERROR, "[WEB] bind/listen:%u failed\r\n", g_web.port);
+            closesocket(fd);
+            g_web.running = 0;
+            g_web.task_alive = 0;
+            OS_ThreadDelete(NULL);
+            return;
+        }
     }
     g_web.listen_fd = fd;
     LOG(LOG_LVL_INFO, "[WEB] HTTP server listening on %u\r\n", g_web.port);
@@ -505,6 +616,7 @@ static void web_task_entry(void *params)
     closesocket(fd);
     g_web.listen_fd = -1;
     LOG(LOG_LVL_INFO, "[WEB] HTTP server stopped\r\n");
+    g_web.task_alive = 0;   /* exit marker - LAST statement before delete */
     OS_ThreadDelete(NULL);
 }
 
@@ -512,19 +624,29 @@ int app_web_init(uint16_t port)
 {
     g_web.port      = port ? port : WEB_DEFAULT_PORT;
     g_web.running   = 0;
+    g_web.task_alive = 0;
     g_web.listen_fd = -1;
     return APP_ERR_NONE;
 }
 
 int app_web_start(void)
 {
+    int wait_n = 0;
+
     if (g_web.running) {
         return APP_ERR_NONE;
     }
-    g_web.running = 1;
+    /* fw63: never stack a second thread on a previous one that is still
+     * draining out - see the AT+FACTORY race note in web_task_entry(). */
+    while (g_web.task_alive && (wait_n++ < 60)) {
+        OS_MsDelay(50);
+    }
+    g_web.running   = 1;
+    g_web.task_alive = 1;
     if (OS_OK != OS_ThreadCreate(&g_web.thread, "WebSvr", web_task_entry, NULL,
                                  OS_PRIORITY_BELOW_NORMAL, WEB_TASK_STACK)) {
-        g_web.running = 0;
+        g_web.running   = 0;
+        g_web.task_alive = 0;
         LOG(LOG_LVL_ERROR, "[WEB] thread create failed\r\n");
         return APP_ERR_NO_MEM;
     }
@@ -533,6 +655,8 @@ int app_web_start(void)
 
 int app_web_stop(void)
 {
+    int wait_n = 0;
+
     if (!g_web.running) {
         return APP_ERR_NONE;
     }
@@ -542,6 +666,18 @@ int app_web_stop(void)
      * cross-thread close of an in-use fd (same fault class as the DnsSvr
      * HardFault, bench 18:12:04). accept() has a 500 ms timeout; the task
      * sees running==0 and closes its own fd. */
+    /* fw63: ... and now WAIT for it, so an immediate restart (factory reset
+     * does stop->start in the same breath) binds :80 cleanly instead of
+     * racing the dying fd. Bounded: accept timeout is 500 ms, an in-flight
+     * request can hold the task a few seconds longer (WEB_RECV_TIMEOUT_MS),
+     * 3 s covers the factory-reset case (portal dead = no live request). */
+    while (g_web.task_alive && (wait_n++ < 60)) {
+        OS_MsDelay(50);
+    }
+    if (g_web.task_alive) {
+        LOG(LOG_LVL_ERROR, "[WEB] stop: task still draining (fd=%d)\r\n",
+            g_web.listen_fd);
+    }
     return APP_ERR_NONE;
 }
 

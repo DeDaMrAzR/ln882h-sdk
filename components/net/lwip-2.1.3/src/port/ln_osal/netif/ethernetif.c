@@ -69,6 +69,28 @@ static err_t low_level_output(struct netif *netif, struct pbuf *pkt)
     uint8_t * frame_buf  = NULL;
     uint16_t payload_offset = 0;
 
+    /* fw86: STA TX egress witness. The 15:09 bench (fw85) proved the DHCP
+     * client never puts a single frame on air after the join (44 s, zero
+     * MAC-layer APTX-D prints) while the SoftAP netif's traffic flows
+     * normally. This line tells WHERE the STA frames die: prints here but
+     * no APTX-D -> wifi_send_ethernet_pkt_ex/vhost; no prints here ->
+     * inside lwIP (route/dhcp state machine). First 8 frames per netif,
+     * then every 16th. */
+    {
+        static uint16_t llo_n[2] = {0, 0};
+        int llo_i = (netif == netdev_get_netif(NETIF_IDX_AP)) ? 1 : 0;
+        uint16_t n = llo_n[llo_i]++;
+
+        if ((n < 8) || ((n % 16) == 0)) {
+            uint16_t et = (pkt->tot_len >= 14)
+                          ? (uint16_t)(((uint8_t *)pkt->payload)[12] << 8 |
+                                       ((uint8_t *)pkt->payload)[13])
+                          : 0;
+            LOG(LOG_LVL_INFO, "llout[%s]: n=%u et=%04x len=%u\r\n",
+                (llo_i == 1) ? "AP" : "STA", n, et, (unsigned int)pkt->tot_len);
+        }
+    }
+
     if(!netif_is_link_up(netif)) {
         LOG(LOG_LVL_INFO, "[%s, %d] netif is not link up.\r\n", __func__, __LINE__);
         ret = ERR_IF;

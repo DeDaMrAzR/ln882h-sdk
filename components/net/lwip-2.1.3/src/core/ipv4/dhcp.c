@@ -552,6 +552,18 @@ dhcp_timeout(struct netif *netif)
     }
 #endif /* DHCP_DOES_ARP_CHECK */
   } else if (dhcp->state == DHCP_STATE_REBOOTING) {
+    /* fw86: the 15:09 bench proved the post-join DHCP never puts a frame
+     * on air (44 s, zero llout[STA]/APTX-D prints). This line proves the
+     * DHCP timer machinery itself is alive in that window. DHCP_DEBUG is
+     * OFF in this build, so speak through the port diag directly. */
+    {
+      static uint16_t dhcpw_n = 0;
+      if ((dhcpw_n++ % 4) == 0) {
+        LWIP_PLATFORM_DIAG(("dhcp-wit: REBOOTING tmr tries=%d nif=%c%c%d\r\n",
+                            (int)dhcp->tries, netif->name[0], netif->name[1],
+                            (int)netif->num));
+      }
+    }
     if (dhcp->tries < REBOOT_TRIES) {
       dhcp_reboot(netif);
     } else {

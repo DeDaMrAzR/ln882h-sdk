@@ -96,7 +96,12 @@ static int https_fail(const char *stage, int ret)
 
     _error = ret;
     mbedtls_strerror(ret, errstr, sizeof(errstr));
-    LOG_E("https %s failed: -0x%04X (%s)\r\n", stage, -ret, errstr);
+    /* fw40 heap-leak witness (bench 21:13:42: 3 failed handshakes ate the
+     * whole heap): sample at the failure point - paired with the app's
+     * post-free "[WEA] attempt ... heap=" print, the delta across
+     * https_close() shows whether the TLS contexts come back. */
+    LOG_E("https %s failed: -0x%04X (%s) heap=%ld\r\n", stage, -ret, errstr,
+          (long)OS_GetFreeHeapSize());
     return ret;
 }
 

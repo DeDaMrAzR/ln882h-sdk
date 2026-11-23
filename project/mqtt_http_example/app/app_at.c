@@ -139,6 +139,12 @@ static ln_at_err_t at_webserver_set(uint8_t para_num, const char *name)
     memset(&msg, 0, sizeof(msg));
     msg.id   = APP_EVT_AT_WEBCFG_REQ;
     msg.u.u8 = (uint8_t)en;
+    /* fw61: on an OPEN request also preempt any in-flight boot auto-join -
+     * the core task may be blocked inside it and would otherwise process
+     * this REQ only after its 15 s verdict (bench 19:58: +23 s portal). */
+    if (en) {
+        app_wifi_portal_preempt(1);
+    }
     (void)app_core_post(&msg);
     at_ok();
     return LN_AT_ERR_NONE;
@@ -167,8 +173,12 @@ static ln_at_err_t at_factory_exec(const char *name)
 int app_at_urc_netstate(app_net_state_t st, const char *ssid,
                         const char *ip, int8_t rssi)
 {
-    ln_at_printf("+NETSTATE:%d,\"%s\",\"%s\",%d\r\n",
-                 (int)st, ssid ? ssid : "", ip ? ip : "", (int)rssi);
+    /* fw56: state changes are no longer pushed to the AT command port -
+     * the unsolicited +NETSTATE lines polluted AT sessions (bench 15:14,
+     * reported as "software prints on the AT port"). AT+NETSTATE query
+     * still reports the full state; the transition goes to the log UART. */
+    LOG(LOG_LVL_INFO, "[NET] state=%d ssid=%s ip=%s rssi=%d\r\n",
+        (int)st, ssid ? ssid : "", ip ? ip : "", (int)rssi);
     return APP_ERR_NONE;
 }
 

@@ -11,6 +11,8 @@
 #include "app_at.h"
 #include "osal/osal.h"
 #include "utils/debug/log.h"
+#include "netif/ethernetif.h"
+#include "lwip/dns.h"
 
 #define CORE_QUEUE_LEN        (16)
 #define CORE_POLL_MS          (1000)
@@ -144,20 +146,23 @@ static void core_start_webcfg(void)
     if (g_core.ctx.webcfg_running) {
         return;
     }
-    /* The portal is ALWAYS served from PURE AP on this lib: any AP-role
-     * data frame while the STA role is associated trips HW err EC=1 -
-     * the FW kicks the phone, restarts the BSS on its DEFAULT channel
-     * (invisible channel split) and every later association fails with
-     * status 11. Seen with the DHCP OFFER (18:10) and the DNS reply
-     * (18:18), both while the STA was associated/reconnecting. Pure AP
-     * has no STA role and is proven reliable. start_ap_only() is
-     * idempotent when pure AP is already up; otherwise it tears the
-     * running APSTA (the uplink pauses for the session - the POST join
-     * or the post-stop reconnect brings it back). */
-    if (!app_wifi_in_pure_ap()) {
-        LOG(LOG_LVL_INFO, "[CORE] portal served from pure AP\r\n");
+    /* fw45: the portal is served from the ALWAYS-UP APSTA SoftAP (boot
+     * brings it up before any join; joins no longer tear it down - CSA
+     * first). The old pure-AP switch existed because any AP-role data
+     * frame while the STA was associated tripped HW err EC=1 (bench
+     * 18:10/18:18, October FW); the lib's APSTA data-plane fixes since
+     * (entry role map, staged mgmt RX filter, open-session pin, the
+     * APRX-DROP sec chain) carry that now - watch the bench for EC=1
+     * with the phone passing traffic during/after the join.
+     * Mode-aware ensure, both idempotent: a fallback pure-AP boot keeps
+     * serving from pure AP (no mid-session switch - that would kick the
+     * phone); an APSTA boot just re-raises the SoftAP if it was down. */
+    if (app_wifi_in_pure_ap()) {
+        (void)app_wifi_start_ap_only();
+    } else {
+        (void)app_wifi_start_apsta();
+        (void)app_wifi_start_softap();
     }
-    (void)app_wifi_start_ap_only();
 
     /* While the web plane is up, provisioning owns the STA story: stop
      * the background reconnect loop - every retry's MAC reset tears the
@@ -170,6 +175,10 @@ static void core_start_webcfg(void)
         app_wifi_quiesce_sta();
     }
     app_wifi_reconnect_stop();
+    /* fw61: the portal now owns the STA story - drop the preempt flag the
+     * AT/proto task raised, or the portal's own POST join (which runs
+     * through the same app_wifi_connect()) would abort itself. */
+    app_wifi_portal_preempt(0);
 
     (void)app_config_get_webcfg_timeout(&timeout);
     OS_MutexLock(&g_core.lock, OS_WAIT_FOREVER);
@@ -198,6 +207,9 @@ static void core_stop_webcfg(void)
     OS_MutexUnlock(&g_core.lock);
     g_core.webcfg_elapsed_s = 0;
     g_core.portal_cred_pending = 0;
+    /* fw61: any residual preempt flag goes too - reconnect joins below
+     * must run unmolested. */
+    app_wifi_portal_preempt(0);
 
     (void)app_web_stop();
     (void)app_captive_dns_stop();
@@ -345,6 +357,38 @@ static void core_handle_got_ip(void)
      * present but nothing follows, the break is in SNTP / weather task. */
     LOG(LOG_LVL_INFO, "[CORE] got IP -> SNTP + weather refresh\r\n");
     g_core_got_ip_seen = 1;
+    /* fw90: uplink DNS pin. The lwip port never defined LWIP_DHCP_GET_DNS,
+     * so the resolver option in T's DHCP ACK was dropped and the global
+     * resolver started empty - dns_gethostbyname failed synchronously
+     * without sending a single query (bench 16:11:32: http_get ->
+     * -0x0052 UNKNOWN_HOST, zero DNS frames on llout[STA]). If the primary
+     * slot is still empty at IP-up, pin the STA gateway; slot 1 always
+     * carries a public fallback. lwipopts now also enables
+     * LWIP_DHCP_GET_DNS, so a proper ACK-provided server wins. */
+    {
+        tcpip_ip_info_t st;
+        const ip_addr_t *s0 = dns_getserver(0);
+
+        memset(&st, 0, sizeof(st));
+        if (netdev_get_ip_info(NETIF_IDX_STA, &st) == 0)
+        {
+            if (((s0 == NULL) || (s0->addr == 0)) && (st.gw.addr != 0))
+            {
+                dns_setserver(0, (const ip_addr_t *)&st.gw);
+            }
+            {
+                ip4_addr_t pub;
+                IP4_ADDR(&pub, 223, 5, 5, 5);
+                dns_setserver(1, (const ip_addr_t *)&pub);
+            }
+            s0 = dns_getserver(0);
+            LOG(LOG_LVL_INFO,
+                "[CORE] dns wit: s0=%s s1=223.5.5.5 gw=%s (fw90)\r\n",
+                ((s0 != NULL) && (s0->addr != 0)) ? ip4addr_ntoa(s0)
+                                                  : "0.0.0.0",
+                ip4addr_ntoa(&st.gw));
+        }
+    }
     (void)app_time_sync_sntp(2000);
     /* D6: first attach counts as a (re)connect -> location is refreshed */
     (void)app_weather_refresh_now(1);
@@ -382,12 +426,14 @@ static void core_check_sta_online(void)
     (void)app_core_post_simple(APP_EVT_GOT_IP);
 
     if (snap.webcfg_running && g_core.portal_cred_pending) {
-        /* Late success of a POSTed provisioning join: close the WEB plane
-         * and kick the phone (D2); the SoftAP stays. */
+        /* Late success of a POSTed provisioning join: close the WEB plane;
+         * the SoftAP stays. fw44: NO kick - wifi_softap_deauth_all() also
+         * evicts the B0-mirrored router pseudo-station and destroys the
+         * shared station entry (SE NULL storm, bench 07:21:55), and the
+         * phone must STAY associated to fetch the 204 / success page. */
         g_core.portal_cred_pending = 0;
         (void)app_at_urc_webcfg(APP_WEBCFG_EVT_OK, snap.cred.ssid);
         core_stop_webcfg();
-        app_wifi_softap_kick_stations();
     }
 }
 
@@ -402,13 +448,16 @@ static void core_handle_connect_result(app_wifi_result_t result)
     if (result == APP_WIFI_OK) {
         if (g_core.portal_cred_pending) {
             /* POSTed provisioning success: persist, notify, close the WEB
-             * plane and kick the phone (D2) - the SoftAP itself stays. */
+             * plane - the SoftAP itself stays. fw44: NO kick (see the late
+             * -success handler above for why deauth_all is poison here).
+             * fw96: the phone polls GET /result every 2 s now (async join)
+             * - keep the web plane up long enough for one poll cycle to
+             * fetch the OK page before it stops. */
             g_core.portal_cred_pending = 0;
             (void)app_config_set_cred(&snap.cred);
             (void)app_at_urc_webcfg(APP_WEBCFG_EVT_OK, snap.cred.ssid);
-            OS_MsDelay(WEB_STOP_DELAY_MS);
+            OS_MsDelay(6000);
             core_stop_webcfg();
-            app_wifi_softap_kick_stations();
         } else {
             /* Boot / reconnect join succeeded: AP plane keeps running,
              * web services (if any) untouched. */
@@ -425,10 +474,41 @@ static void core_handle_msg(const app_msg_t *msg)
 {
     switch (msg->id) {
         case APP_EVT_WIFI_CRED_RECEIVED:
+        {
+            /* fw96: the provisioning join runs HERE, not in the web task.
+             * The old synchronous POST blocked the single-threaded HTTP
+             * server for the whole (up to 30 s) join: the phone's captive
+             * probes timed out, the OS closed the portal window and the UI
+             * "jumped away" - exactly on a wrong-password failure, where
+             * the user most needs the retry page. The POST now returns a
+             * wait page instantly; the phone polls GET /result while this
+             * join runs and the web task keeps answering it. */
+            app_wifi_result_t r = APP_WIFI_ERR_TIMEOUT;
+            app_msg_t res_msg;
+
             (void)app_core_set_cred(&msg->u.cred);
             g_core.portal_cred_pending = 1;   /* next OK closes the portal */
-            LOG(LOG_LVL_INFO, "[CORE] credentials received\r\n");
+            LOG(LOG_LVL_INFO, "[CORE] credentials received, join async\r\n");
+
+            (void)app_wifi_connect(msg->u.cred.ssid, msg->u.cred.pwd,
+                                   30000, &r);
+            app_web_join_verdict_set((r == APP_WIFI_OK) ? 0 : (int8_t)r);
+
+            /* fw97: a failed portal join (e.g. wrong password) leaves the
+             * FW join target armed and its rejoin machinery rescanning
+             * forever (bench 07:51: "Target AP found" churn after the
+             * verdict). Quiesce so the radio goes quiet while the phone
+             * reads the retry page. */
+            if (r != APP_WIFI_OK) {
+                app_wifi_quiesce_sta();
+            }
+
+            memset(&res_msg, 0, sizeof(res_msg));
+            res_msg.id            = APP_EVT_WIFI_CONNECT_RESULT;
+            res_msg.u.wifi_result = r;
+            (void)app_core_post(&res_msg);
             break;
+        }
 
         case APP_EVT_NET_STATE_CHANGED:
             core_publish_state(msg->u.net_state);
@@ -483,7 +563,13 @@ static void core_handle_msg(const app_msg_t *msg)
 
         case APP_EVT_AT_WEBCFG_REQ:
             if (msg->u.u8) {
-                core_start_webcfg();
+                /* fw91 (product): entering provisioning wipes the saved
+                 * credentials first - AT+WEBSERVER=1 == AT+FACTORY + portal
+                 * open, so pairing always starts from a clean slate and the
+                 * MCU issues one command, not two. core_factory_reset()
+                 * ends in core_stop_webcfg() + core_start_webcfg(), which
+                 * also restarts a stale portal session cleanly. */
+                core_factory_reset();
             } else {
                 core_stop_webcfg();
             }
@@ -549,8 +635,27 @@ int app_core_init(void)
     (void)app_config_has_cred(&has_cred);
     if (has_cred && APP_ERR_NONE == app_config_get_cred(&cred)) {
         (void)app_core_set_cred(&cred);
-        (void)app_wifi_start_apsta();
-        (void)app_wifi_start_softap();       /* sync, vendor-parity order */
+        /* fw45: unified boot - APSTA + SoftAP up BEFORE any join, then the
+         * join runs with the BSS alive (lib CSA-first: hold at scan-match,
+         * CSA onto the router channel, join co-channel, no MAC reset).
+         * This is the bench-validated CWSAP+CWJAP sequence (30e4f4cb).
+         * The old fw40 pure-AP boot + SoftAP-down join existed because a
+         * join's MAC reset tore the BSS (SE NULL / light-rearm deaths,
+         * bench 21:12) - the CSA-first reset-guard removed that whole
+         * class. If the APSTA bring-up fails, fall back to the proven
+         * pure-AP portal (join from there does the old switch). */
+        /* fw92->fw93 rollback: the fw92 experiment (keep SoftAP on the
+         * configured channel + 2 s pre-start delay) left the SoftAP
+         * beaconless from boot - the phone could not even find the SSID
+         * (bench 18:11, +WEBCFG timeout URCs, zero associations). Back to
+         * the proven bring-up: APSTA + SoftAP immediately; the lib borrows
+         * the strongest scanned channel and CSA-follows the router at
+         * join. */
+        if (APP_ERR_NONE != app_wifi_start_apsta() ||
+            APP_ERR_NONE != app_wifi_start_softap()) {
+            LOG(LOG_LVL_WARN, "[CORE] APSTA boot failed, pure AP fallback\r\n");
+            (void)app_wifi_start_ap_only();
+        }
         (void)app_wifi_connect(cred.ssid, cred.pwd, 15000, &result);
         if (result != APP_WIFI_OK) {
             LOG(LOG_LVL_WARN,
@@ -559,15 +664,43 @@ int app_core_init(void)
             (void)app_wifi_reconnect_start();
         }
     } else {
-        /* No usable credentials: bring the BSS up in PURE AP mode. A
-         * never-joined APSTA boot leaves the deferred-AP data path
-         * unreliable on this FW (bench 17:09: associations rejected;
-         * 17:14: assoc OK but DHCP OFFER never lands - only DISCOVER
-         * loops), while pure AP is the vendor-validated portal path
-         * (13.11). The first POST join switches to APSTA inside
-         * app_wifi_connect(). */
-        (void)app_wifi_start_ap_only();
-        LOG(LOG_LVL_INFO, "[CORE] no credentials, pure AP up, web waits for AT\r\n");
+        /* No usable credentials: same APSTA + SoftAP bring-up (fw45) - the
+         * portal is served from the always-up SoftAP and the first POST
+         * join runs CSA-first with the phone still connected. Pure AP only
+         * as the bring-up fallback (the old fw40 path, still proven).
+         *
+         * fw49 (bench 2026-11-19): with the STA idle the whole MACHW TX
+         * engine stays dead - under sta_with_ap_mode TSF0 starts ONLY by
+         * adopt (the R4 kick proved even a single-pipeline start is inert
+         * in this HW state), and a frozen TSF0 pins TRC tx-done at 1: no
+         * beacon after the first, phone auth/assoc responses never leave
+         * the radio, the dscr pool exhausts. The BSSID0-lend in the lib
+         * (start_bss_ap) feeds TSF0 an adopt source, but a credential-free
+         * boot skips the scan ("Channel scanning not needed") leaving the
+         * table empty - nothing to lend. So run ONE STA scan before the
+         * SoftAP start here: it fills the lib scan table, the lend pins
+         * BSSID0 to the strongest same-channel entry and TSF0 adopts
+         * within one beacon interval (E1-C bench). ~2 s boot cost, this
+         * branch only; a boot WITH credentials joins straight away and
+         * skips all of it. */
+        if (APP_ERR_NONE != app_wifi_start_apsta()) {
+            LOG(LOG_LVL_WARN, "[CORE] APSTA boot failed, pure AP fallback\r\n");
+            (void)app_wifi_start_ap_only();
+        } else {
+            app_ap_item_t items[APP_SCAN_MAX_ITEMS];
+            uint8_t n     = 0;
+            int      rc   = app_wifi_scan(items, APP_SCAN_MAX_ITEMS, &n, 8000);
+
+            LOG(LOG_LVL_INFO,
+                "[CORE] fw49 pre-AP scan: rc=%d APs=%d (TSF0 adopt feed)\r\n",
+                rc, (int)n);
+            if (APP_ERR_NONE != app_wifi_start_softap()) {
+                LOG(LOG_LVL_WARN,
+                    "[CORE] SoftAP start failed, pure AP fallback\r\n");
+                (void)app_wifi_start_ap_only();
+            }
+        }
+        LOG(LOG_LVL_INFO, "[CORE] no credentials, SoftAP up, web waits for AT\r\n");
     }
 
     LOG(LOG_LVL_INFO, "[CORE] init done\r\n");
