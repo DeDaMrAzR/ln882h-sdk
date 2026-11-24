@@ -737,10 +737,39 @@ void wlib_get_xtal_cap_table(uint8_t *tab, uint16_t tab_size)
     memcpy(tab, _xtal_cap_table, tab_size);
 }
 
+#if defined(__CONFIG_RF_LOW_CURRENT) && (__CONFIG_RF_LOW_CURRENT)
+  #define RF0_REG53_VAL  0x06B2
+  #define RF0_REG54_VAL  0x06B2
+#else
+  #define RF0_REG53_VAL  0x0732
+  #define RF0_REG54_VAL  0x0732
+#endif
+
 void wlib_get_tx_scal_table(uint8_t *tab, uint16_t tab_size)
 {
     if (tab == NULL) { return; }
 
+#if defined(__CONFIG_RF_LOW_CURRENT) && (__CONFIG_RF_LOW_CURRENT)
+    const static uint8_t _table[3][20] = {
+        {/* RSSI < LOW_RSSI_LEVEL */
+            16, 16, 8, 8, 8, 8, 8, 0,/* 11n */
+            16, 16, 8, 8, 8, 8, 8, 0,/* 11g */
+            24, 16, 8, 8,            /* tuya long range*/
+        },
+        
+        {/* EVM-test / normal(RSSI >= LOW_RSSI_LEVEL || RSSI <= BIG_RSSI_LEVEL) */
+            16, 16, 8, 8, 8, 8, 8, 0,/* 11n */
+            16, 16, 8, 8, 8, 8, 8, 0,/* 11g */
+            12, 8, 4, 0,              /* FCC_EMC2 */
+        },
+        
+        {/* RSSI > BIG_RSSI_LEVEL */
+            8, 8, 8, 0, 0, 0, 0, 0,/* 11n */
+            8, 0, 0, 8, 8, 8, 8, 0,/* 11g */
+            0, 0, 0, 0,            /* FCC_EMC2 */
+        },
+    };
+#else
     const static uint8_t _table[3][20] = {
         {/* RSSI < LOW_RSSI_LEVEL */
             32, 24, 24, 16, 16, 8, 8, 0,/* 11n */
@@ -760,6 +789,7 @@ void wlib_get_tx_scal_table(uint8_t *tab, uint16_t tab_size)
             0, 0, 0, 0,            /* FCC_EMC2 */
         },
     };
+#endif
 
     memcpy(tab, _table, tab_size);
 }
@@ -802,8 +832,8 @@ void wlib_update_rf_temp_cfg_hook(uint8_t temp_sect)
         _rf_wr_ln882x(0, 0x4A, 0x0C2A);
         _rf_wr_ln882x(0, 0x4C, 0x0032);
         _rf_wr_ln882x(0, 0x52, 0x06B2); //LP=6b2;FCC=732;
-        _rf_wr_ln882x(0, 0x53, 0x0732); //LP=6b2;FCC=732;
-        _rf_wr_ln882x(0, 0x54, 0x0732); //LP=6b2;FCC=732;
+        _rf_wr_ln882x(0, 0x53, RF0_REG53_VAL); //LP=6b2;FCC=732;
+        _rf_wr_ln882x(0, 0x54, RF0_REG54_VAL); //LP=6b2;FCC=732;
         _rf_wr_ln882x(0, 0x56, 0x7E83);
         _rf_wr_ln882x(0, 0x57, 0x7E00);
         _rf_wr_ln882x(0, 0x7F, 0x80EF); //
@@ -818,8 +848,8 @@ void wlib_update_rf_temp_cfg_hook(uint8_t temp_sect)
         _rf_wr_ln882x(0, 0x4A, 0x0C2A);
         _rf_wr_ln882x(0, 0x4C, 0x0032);
         _rf_wr_ln882x(0, 0x52, 0x06B2); //LP=6b2;FCC=732;
-        _rf_wr_ln882x(0, 0x53, 0x0732); //LP=6b2;FCC=732;
-        _rf_wr_ln882x(0, 0x54, 0x0732); //LP=6b2;FCC=732;
+        _rf_wr_ln882x(0, 0x53, RF0_REG53_VAL); //LP=6b2;FCC=732;
+        _rf_wr_ln882x(0, 0x54, RF0_REG54_VAL); //LP=6b2;FCC=732;
         _rf_wr_ln882x(0, 0x56, 0x7E83); 
         _rf_wr_ln882x(0, 0x57, 0x7E08);
         _rf_wr_ln882x(0, 0x7F, 0x80EF); //
@@ -861,7 +891,8 @@ void wlib_update_rf_temp_cfg_hook(uint8_t temp_sect)
 void wlib_rf_init_hook(void)
 {
     _rf_wr_ln882x(0, 0x52, 0x06B2); // //LP=6B2,FCC=732;pa 11b.//0x0018 CLASSC=0763; CLASSAB=0036;
-    _rf_wr_ln882x(0, 0x53, 0x0732); // //LP=6B2,FCC=732;PA 11G.//0x0030
-    _rf_wr_ln882x(0, 0x54, 0x0732); // //LP=6B2,FCC=732;PA 11N.//0x0030
+    _rf_wr_ln882x(0, 0x53, RF0_REG53_VAL); // //LP=6B2,FCC=732;PA 11G.//0x0030
+    _rf_wr_ln882x(0, 0x54, RF0_REG54_VAL); // //LP=6B2,FCC=732;PA 11N.//0x0030
 }
+
 

@@ -62,6 +62,7 @@ static int wsa_init_done = 0;
 
 #include "ca_cert_def.h"
 #include "httpsclient.h"
+#include "mbedtls/debug.h"
 
 static int _error;
 static int http_parse_header_field(HTTP_INFO *hi, char *param);
@@ -729,6 +730,16 @@ static int mbedtls_net_connect_timeout( mbedtls_net_context *ctx,
  * @param port
  * @return int Return 0 on success, others on failure.
  */
+#define HTTPS_TLS_DEBUG_TRACE   0
+
+#if HTTPS_TLS_DEBUG_TRACE
+static void https_tls_dbg_cb(void *ctx, int level, const char *file, int line, const char *str)
+{
+    (void)ctx; (void)level;
+    LOG_I("mbedTLS %s:%d %s", file, line, str);
+}
+#endif
+
 static int https_connect(HTTP_INFO *hi, char *host, char *port)
 {
     int ret, is_https;
@@ -740,13 +751,19 @@ static int https_connect(HTTP_INFO *hi, char *host, char *port)
 
         ret = mbedtls_ctr_drbg_seed( &hi->tls.ctr_drbg, mbedtls_entropy_func, &hi->tls.entropy, NULL, 0);
         if( ret != 0 ) {
+            LOG_E("ctr_drbg_seed ret=-0x%04X\r\n", (unsigned)-ret);
             return ret;
         }
 
-        // ca_crt_rsa[ca_crt_rsa_size - 1] = 0;
-        ret = mbedtls_x509_crt_parse(&hi->tls.cacert, (uint8_t *)ca_crt_rsa, ca_crt_rsa_size);
-        if( ret != 0 ) {
-            return ret;
+        if( hi->tls.verify )
+        {
+
+            // ca_crt_rsa[ca_crt_rsa_size - 1] = 0;
+            ret = mbedtls_x509_crt_parse(&hi->tls.cacert, (uint8_t *)ca_crt_rsa, ca_crt_rsa_size);
+            if( ret != 0 ) {
+                LOG_E("x509_crt_parse(CA) ret=-0x%04X\r\n", (unsigned)-ret);
+                return ret;
+            }
         }
 
         ret = mbedtls_ssl_config_defaults( &hi->tls.conf,
@@ -754,6 +771,7 @@ static int https_connect(HTTP_INFO *hi, char *host, char *port)
                                            MBEDTLS_SSL_TRANSPORT_STREAM,
                                            MBEDTLS_SSL_PRESET_DEFAULT );
         if( ret != 0 ) {
+            LOG_E("ssl_config_defaults ret=-0x%04X\r\n", (unsigned)-ret);
             return ret;
         }
 
@@ -764,14 +782,21 @@ static int https_connect(HTTP_INFO *hi, char *host, char *port)
         mbedtls_ssl_conf_rng( &hi->tls.conf, mbedtls_ctr_drbg_random, &hi->tls.ctr_drbg );
         mbedtls_ssl_conf_read_timeout( &hi->tls.conf, 5000 );
 
+#if HTTPS_TLS_DEBUG_TRACE
+        mbedtls_ssl_conf_dbg( &hi->tls.conf, https_tls_dbg_cb, NULL );
+        mbedtls_debug_set_threshold( 2 );
+#endif
+
         ret = mbedtls_ssl_setup( &hi->tls.ssl, &hi->tls.conf );
         if( ret != 0 ) {
+            LOG_E("ssl_setup ret=-0x%04X\r\n", (unsigned)-ret);
             return ret;
         }
 
         ret = mbedtls_ssl_set_hostname( &hi->tls.ssl, host );
         if( ret != 0 )
         {
+            LOG_E("ssl_set_hostname ret=-0x%04X\r\n", (unsigned)-ret);
             return ret;
         }
     }
@@ -779,6 +804,7 @@ static int https_connect(HTTP_INFO *hi, char *host, char *port)
     // ret = mbedtls_net_connect_timeout(&hi->tls.ssl_fd, host, port, MBEDTLS_NET_PROTO_TCP, 5000);
     ret = mbedtls_net_connect(&hi->tls.ssl_fd, host, port, MBEDTLS_NET_PROTO_TCP);
     if( ret != 0 ) {
+        LOG_E("net_connect ret=-0x%04X\r\n", (unsigned)-ret);
         return ret;
     }
 
@@ -788,6 +814,7 @@ static int https_connect(HTTP_INFO *hi, char *host, char *port)
 
         while ( (ret = mbedtls_ssl_handshake(&hi->tls.ssl)) != 0 ) {
             if (ret != MBEDTLS_ERR_SSL_WANT_READ && ret != MBEDTLS_ERR_SSL_WANT_WRITE) {
+                LOG_E("ssl_handshake ret=-0x%04X\r\n", (unsigned)-ret);
                 return ret;
             }
         }

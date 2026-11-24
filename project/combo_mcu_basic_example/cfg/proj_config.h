@@ -4,19 +4,26 @@
 #define DISABLE                                 (0)
 #define ENABLE                                  (1)
 
-#define __CONFIG_OS_KERNEL
+#define __CONFIG_OS_KERNEL                      RTOS_FREERTOS
+
+// #define __CONFIG_RF_LOW_CURRENT                 (1)
+// #define __CONFIG_CPU_80MHZ                      (1)
 
 /*
  * Clock settings section
  * Note:
- *      
+ *
  */
 #define XTAL_CLOCK                              (40000000)
 #define RCO_CLOCK                               (32000)
-#define PLL_CLOCK                               (160000000)
 
+#if defined(__CONFIG_CPU_80MHZ) && (__CONFIG_CPU_80MHZ)
+  #define PLL_CLOCK                               (80000000)
+#else
+  #define PLL_CLOCK                               (160000000)
+#endif
 //TODO: SystemCoreClock
-#define SYSTEM_CLOCK                            (160000000)
+#define SYSTEM_CLOCK                            PLL_CLOCK
 
 
 /*

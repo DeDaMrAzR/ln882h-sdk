@@ -6,17 +6,24 @@
 
 #define __CONFIG_OS_KERNEL                      RTOS_FREERTOS
 
+// #define __CONFIG_RF_LOW_CURRENT                 (1)
+// #define __CONFIG_CPU_80MHZ                      (1)
+
 /*
  * Clock settings section
  * Note:
- *      
+ *
  */
 #define XTAL_CLOCK                              (40000000)
 #define RCO_CLOCK                               (32000)
-#define PLL_CLOCK                               (160000000)
 
+#if defined(__CONFIG_CPU_80MHZ) && (__CONFIG_CPU_80MHZ)
+  #define PLL_CLOCK                               (80000000)
+#else
+  #define PLL_CLOCK                               (160000000)
+#endif
 //TODO: SystemCoreClock
-#define SYSTEM_CLOCK                            (160000000)
+#define SYSTEM_CLOCK                            PLL_CLOCK
 
 
 /*
@@ -46,14 +53,12 @@
 #define LITTLE_ENDIAN 1234
 #endif
 
-
 /*
  * flash image settings
  */
 #define FLASH_IMAGE_VER_MAJOR       0
 #define FLASH_IMAGE_VER_MINOR       1
 #define SOC_CRP_FLAG                0
-
 
 /*
  * Hardware config
@@ -65,8 +70,9 @@
 #define CFG_UART2_TX_BUF_SIZE      128
 #define CFG_UART2_RX_BUF_SIZE      256
 
-#define CFG_UART_BAUDRATE_LOG      2000000//921600
+#define CFG_UART_BAUDRATE_LOG      921600
 #define CFG_UART_BAUDRATE_CONSOLE  115200
+
 
 #endif /* _PROJ_CONFIG_H_ */
 

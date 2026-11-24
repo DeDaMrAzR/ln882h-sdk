@@ -100,14 +100,16 @@ static int transport_tls_config(NetworkContext_t * nw_context)
 
     nw_context->tls.certProfile = mbedtls_x509_crt_profile_default;
 
+#if defined(MBEDTLS_SSL_ALPN)
     if (nw_context->alpn_protos != NULL) {
         ret = mbedtls_ssl_conf_alpn_protocols(&nw_context->tls.conf, nw_context->alpn_protos);
         if(ret != 0) {
             LogError( ("Set ALPN failed!") );
-            
+
             return ret;
         }
     }
+#endif /* MBEDTLS_SSL_ALPN */
 
     // mbedtls_ssl_conf_max_frag_len(&nw_context->tls.conf, MBEDTLS_SSL_MAX_FRAG_LEN_4096); //MBEDTLS_SSL_MAX_FRAGMENT_LENGTH
     mbedtls_ssl_conf_authmode(&nw_context->tls.conf, MBEDTLS_SSL_VERIFY_NONE); //MBEDTLS_SSL_VERIFY_NONE, MBEDTLS_SSL_VERIFY_OPTIONAL, MBEDTLS_SSL_VERIFY_REQUIRED
@@ -368,6 +370,10 @@ static int transport_tcp_conn(NetworkContext_t *nw_context)
         n->tcp.fd = fd;
         tcp_keepalive_config(fd);
         if (connect(fd, cur->ai_addr, cur->ai_addrlen) == 0) {
+            if (cur->ai_family == AF_INET) {
+                struct sockaddr_in *peer = (struct sockaddr_in *)cur->ai_addr;
+                LogInfo( ("TCP peer addr: %s", inet_ntoa(peer->sin_addr)) );
+            }
             ret = TP_RET_SUCCESS;
             break;
         }

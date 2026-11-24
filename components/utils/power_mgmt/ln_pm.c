@@ -4,6 +4,7 @@
 #include "ln882h.h"
 
 #include "utils/power_mgmt/ln_pm.h"
+#include "proj_config.h"
 
 #define STOP_OS_TICK_MISSED_NS      (220*1000)
 #define PM_OBJ_MAX_COUNT            (4)
@@ -180,7 +181,8 @@ __STATIC_INLINE void pmu_pre_sleep_update(pm_ctl_t * ctrl)
     switch (ctrl->slp_mode)
     {
         case LIGHT_SLEEP:
-            SOC_AWO_PMU_CFG_SET(1, 1, 7, 7, 4, 4, 0, 0, 1, 1, 1, 1); /* 0x600044FF */
+         // SOC_AWO_PMU_CFG_SET(1, 1, 7, 7, 4, 4, 0, 0, 1, 1, 1, 1); /* 0x600044FF */
+            SOC_AWO_PMU_CFG_SET(1, 1, 7, 7, 4, 4, 0, 0, 1, 0, 1, 1); /* 0x600044FF */
             soc_io_pmu_ret_config(0, 0);                             /* no pd cmp, not need retention/unret */
             soc_module_clk_gate_disable(ctrl->clk_gate_cfg);
             soc_pll2xtal();

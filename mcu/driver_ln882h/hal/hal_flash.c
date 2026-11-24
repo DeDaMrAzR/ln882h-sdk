@@ -853,7 +853,11 @@ void hal_flash_lock_otp(uint8_t otp_area_num)
 /**
  * @brief Get Flash OTP State
  * @return if only one OTP ( 1:locked  0:unlock)
- *         TH25Q16UC has 3 OTP areas ( LB1<<1 | LB2<<2 | LB3<<3) will be returned
+ *         TH25Q16UC has 3 OTP areas ( LB1<<0 | LB2<<1 | LB3<<2) will be returned,
+ *         i.e. bit0 is the lock state of OTP area 0 on every supported flash.
+ * @note 2026-10-21: fixed a vendor bug that force-assigned LB1/LB2/LB3 = 1
+ *       before reading them, so 3-LB flashes always reported 0x07 (locked).
+ *       Proven on-target: erase succeeded while the (buggy) state said locked.
  */
 uint8_t hal_flash_get_otp_state(void)
 {
@@ -873,9 +877,6 @@ uint8_t hal_flash_get_otp_state(void)
     uint32_t id = hal_flash_read_id();
     uint8_t lock_bit = 0;
     if (id == TH25Q16UC_ID || id == ZB25VQ16E_ID || id == TH25Q32HA_ID) {
-        status2.bits_3LB.LB1 = 1;
-        status2.bits_3LB.LB2 = 1;
-        status2.bits_3LB.LB3 = 1;
         lock_bit = ((status2.bits_3LB.LB1 << 0) | (status2.bits_3LB.LB2 << 1) | (status2.bits_3LB.LB3 << 2));
     } else {
         lock_bit = status2.bits.LB;
