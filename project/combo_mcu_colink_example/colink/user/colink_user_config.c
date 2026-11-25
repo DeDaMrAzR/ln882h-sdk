@@ -381,23 +381,28 @@ int colink_usr_cfg_init(void)
         end[0] = '\0';
     LOG(LOG_LVL_DEBUG, "usr_hw_cfg:\r\n%s\r\n" , cfg);
 
+    int cfg_parse_ok = 0;
     if(strlen(cfg))
     {
         if(0 == conlin_usr_cfg_parse(cfg))
         {
+            cfg_parse_ok = 1;
             LOG(LOG_LVL_INFO, "read usrcfg success\r\n");
         }
-        else
-        {
-            size_t r_len = 0;
-            int uiid = 0;
-            memset(&g_colink_usr_cfg, 0, sizeof(g_colink_usr_cfg));
+    }
 
-            ln_kv_get((const char *)DEVICE_COLINK_UIID, (void *)(&uiid), sizeof(int), &r_len);
+    //配置为空或解析失败:清除可能的半解析残留,按UIID回退到默认硬件配置
+    if(!cfg_parse_ok)
+    {
+        size_t r_len = 0;
+        int uiid = 0;
+        memset(&g_colink_usr_cfg, 0, sizeof(g_colink_usr_cfg));
 
-            LOG(LOG_LVL_INFO, "uiid %d\r\n", uiid);
+        ln_kv_get((const char *)DEVICE_COLINK_UIID, (void *)(&uiid), sizeof(int), &r_len);
 
-            if(182 == uiid) {
+        LOG(LOG_LVL_INFO, "uiid %d\r\n", uiid);
+
+        if(182 == uiid) {
                 memcpy(&g_colink_usr_cfg.key, &g_key_mps_cfg_arr, sizeof(gpio_config_t));
                 memcpy(&g_colink_usr_cfg.led, &g_led_mps_cfg_arr, sizeof(gpio_config_t));
                 memcpy(g_colink_usr_cfg.mps, g_mps_cfg_arr, sizeof(gpio_config_t)*COLINK_MPS_PIN_MAX);
@@ -409,6 +414,7 @@ int colink_usr_cfg_init(void)
                 g_colink_usr_cfg.led_en = 1;
                 g_colink_usr_cfg.switch_num = 0;
                 g_colink_usr_cfg.relay_num = 1;
+                g_colink_usr_cfg.relay_act_lvl = 1;
             } else if (138 == uiid) {
                 memcpy(&g_colink_usr_cfg.key, &g_key_cfg_arr, sizeof(gpio_config_t));
                 memcpy(&g_colink_usr_cfg.led, &g_led_cfg_arr, sizeof(gpio_config_t));
@@ -421,10 +427,13 @@ int colink_usr_cfg_init(void)
                 g_colink_usr_cfg.led_en = 1;
                 g_colink_usr_cfg.switch_num = 0;
                 g_colink_usr_cfg.relay_num = 1;
+                g_colink_usr_cfg.relay_act_lvl = 1;
+            } else {
+                //未知/缺失UIID:配置保持全零,继电器/按键/LED均不初始化,必须显式暴露出来
+                LOG(LOG_LVL_ERROR, "no usrcfg & unknown uiid %d, hw cfg is empty!\r\n", uiid);
             }
             LOG(LOG_LVL_INFO, "read usrcfg fail\r\n");
         }
-    }
 
     colink_usr_pre_init();
 
