@@ -21,6 +21,7 @@ uint8_t app_web_is_running(void);
  * portal window closed). The phone polls GET /result; codes: 0 = success,
  * >0 = app_wifi_result_t failure code, -1 = join still running. */
 void    app_web_join_verdict_set(int8_t verdict);
+int8_t  app_web_wait_seen(void);   /* fw116: first /result poll ack */
 
 #ifdef __cplusplus
 }

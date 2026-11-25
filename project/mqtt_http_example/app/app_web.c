@@ -69,6 +69,16 @@ static char g_scan_resp[APP_WEB_RESP_MAX];
 #define WEB_JOIN_PENDING  ((int8_t)-1)
 static volatile int8_t g_web_join_verdict = WEB_JOIN_IDLE;
 
+/* fw116: set on the first /result poll - the core task's CRED handler
+ * waits for this before starting the join (CSA window vs first-poll race,
+ * bench 17:01 ERR_CONNECTION_ABORTED). */
+static volatile int8_t g_web_wait_seen = 0;
+
+int8_t app_web_wait_seen(void)
+{
+    return g_web_wait_seen;
+}
+
 void app_web_join_verdict_set(int8_t verdict)
 {
     g_web_join_verdict = verdict;
@@ -419,16 +429,25 @@ static void web_handle_post(int fd, const web_req_t *req,
      * - the old synchronous app_wifi_connect() here blocked this task for
      * up to 30 s, the phone's captive probes starved and the portal window
      * closed ("UI jumps away"), especially on a wrong-password failure.
-     * Answer instantly with the wait page; the phone polls /result. */
+     * Answer instantly with the wait page; the phone polls /result.
+     * fw114: land the wait page BEFORE kicking the join. Bench 16:04: the
+     * cred event fired the join (and its CSA) immediately - the CSA moved
+     * the SoftAP within ~0.5 s of the POST, the wait-page TCP died
+     * mid-flight and the phone never rendered ANY page ("网页无法加载"
+     * right after a successful provisioning). Send the page, give the
+     * phone 1.5 s to render and start polling, THEN start the join - the
+     * CSA-first dance then moves a phone that is already polling (a
+     * polling phone follows the CSA, bench 10:19). */
+    g_web_join_verdict = WEB_JOIN_PENDING;
+    LOG(LOG_LVL_INFO, "[WEB] POST /post -> accepted, join async (fw114)\r\n");
+    (void)web_send_page(fd, "text/html; charset=UTF-8",
+                        g_page_wait_html, G_PAGE_WAIT_HTML_LEN);
+    OS_MsDelay(1500);
+
     memset(&msg, 0, sizeof(msg));
     msg.id     = APP_EVT_WIFI_CRED_RECEIVED;
     msg.u.cred = cred;
     (void)app_core_post(&msg);
-
-    g_web_join_verdict = WEB_JOIN_PENDING;
-    LOG(LOG_LVL_INFO, "[WEB] POST /post -> accepted, join async\r\n");
-    (void)web_send_page(fd, "text/html; charset=UTF-8",
-                        g_page_wait_html, G_PAGE_WAIT_HTML_LEN);
 }
 
 static void web_handle_get(int fd, const web_req_t *req)
@@ -477,16 +496,29 @@ static void web_handle_get(int fd, const web_req_t *req)
         (void)web_send_page(fd, "text/html; charset=UTF-8",
                             g_page_err_html, G_PAGE_ERR_HTML_LEN);
     } else if (0 == strcmp(uri, "/result")) {
-        /* fw96: the phone polls here while the core task runs the join. */
+        /* fw116: poll-ack for the core task's join gate - the first /result
+         * GET proves the phone rendered the wait page and its refresh loop
+         * is live (see the CRED handler in app_core.c). */
+        g_web_wait_seen = 1;
+
+        /* fw96: the phone polls here while the core task runs the join.
+         * fw114: LATCH the verdict - do NOT clear it to IDLE after the
+         * first read. The wait page auto-refreshes every 2 s, so a poll
+         * can land right after the OK page replaced it (scheduled refresh
+         * still fires once): with the verdict cleared that poll got the
+         * WAIT page again, the refresh loop kept running, and the portal
+         * close 6 s later cut it mid-loop - the phone showed the success
+         * page and THEN flipped to a load error (bench 16:10). With the
+         * verdict latched, every subsequent poll re-serves the terminal
+         * page; the OK page has no auto-refresh, so the phone settles on
+         * success and stays there (idempotent, set afresh per POST). */
         int8_t verdict = g_web_join_verdict;
 
         if (verdict > 0) {
-            g_web_join_verdict = WEB_JOIN_IDLE;
             LOG(LOG_LVL_INFO, "[WEB] /result -> FAIL(%d)\r\n", (int)verdict);
             (void)web_send_page(fd, "text/html; charset=UTF-8",
                                 g_page_err_html, G_PAGE_ERR_HTML_LEN);
         } else if (verdict == 0) {
-            g_web_join_verdict = WEB_JOIN_IDLE;
             LOG(LOG_LVL_INFO, "[WEB] /result -> OK\r\n");
             (void)web_send_page(fd, "text/html; charset=UTF-8",
                                 g_page_ok_html, G_PAGE_OK_HTML_LEN);
@@ -561,6 +593,14 @@ static void web_task_entry(void *params)
         return;
     }
     (void)setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &to, sizeof(to));
+    /* fw117: SO_REUSEADDR - a portal re-open right after a completed
+     * session must re-bind :80 while the previous session's connection
+     * PCBs are still in TIME_WAIT (bench 17:37: bind failed after the
+     * 3 s retry ladder, phone got DNS+DHCP but no page). */
+    {
+        int reuse = 1;
+        (void)setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
+    }
 
     memset(&addr, 0, sizeof(addr));
     addr.sin_family      = AF_INET;

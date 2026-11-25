@@ -11,6 +11,8 @@
 #include "app_at.h"
 #include "osal/osal.h"
 #include "utils/debug/log.h"
+#include "utils/reboot_trace/reboot_trace.h"
+#include "hal/hal_wdt.h"
 #include "netif/ethernetif.h"
 #include "lwip/dns.h"
 
@@ -437,6 +439,91 @@ static void core_check_sta_online(void)
     }
 }
 
+/* fw109: layered STA-down recovery. Bench 11:32 proved the wedge is
+ * recoverable IN-BAND (a manual AT+CWJAP joined in 1.2 s - the radio was
+ * already healed by the tx-unwedge FULL MAC reset; only the connect
+ * dispatch was missing). So: 15 s offline -> start the existing
+ * reconnect_task (the exact CWJAP path); only if the link stays down for
+ * 180 s despite those attempts -> SoC reset (the truly-dead-radio case,
+ * cold boot is the last proven cure). False-fire guards:
+ *  - only after at least one GOT_IP since boot (connected-then-lost is
+ *    the wedge signature; a boot that never joins keeps its normal
+ *    backoff);
+ *  - needs configured credentials (AT+WEBSERVER/FACTORY wipes them);
+ *  - the LIVE link probe (app_wifi_is_online: manager status + IP), NOT
+ *    ctx.net_state: net_state is verdict-driven and never notices a
+ *    mid-session drop (bench 11:24: wedge with net_state still READY).
+ * A long router outage rides the reconnect_task's 30 s backoff and only
+ * reboots after 3 minutes; the always-on SoftAP keeps the portal up. */
+#define STA_DOWN_RECONNECT_S      (15)
+#define STA_DOWN_RESET_S          (180)
+#define STA_DOWN_WARN_S           (60)
+/* fw110: only a STABLE online window clears the down-counter. Bench
+ * 13:04: after the EC-19 restart the radio could complete a join (4-way
+ * OK, got IP) but could not HOLD the link - the device flapped
+ * up(<30 s)->down->15 s->rejoin forever, and every brief success reset
+ * the 180 s counter, starving the SoC-reset last resort. Require
+ * STA_ONLINE_STABLE_S of continuous online before forgiving the outage;
+ * a flapping link keeps the counter climbing to the cold-boot cure. */
+#define STA_ONLINE_STABLE_S       (30)
+
+static void core_check_sta_down_watchdog(void)
+{
+    static uint32_t s_down_s       = 0;
+    static uint32_t s_online_streak = 0;
+    app_ctx_t snap;
+    uint8_t online = 0;
+
+    if (!g_core_got_ip_seen) {
+        s_down_s        = 0;
+        s_online_streak = 0;
+        return;
+    }
+    (void)app_core_get_ctx(&snap);
+    if (snap.cred.ssid[0] == '\0') {
+        s_down_s        = 0;
+        s_online_streak = 0;
+        return;
+    }
+    if ((APP_ERR_NONE == app_wifi_is_online(&online)) && online) {
+        if (++s_online_streak >= STA_ONLINE_STABLE_S) {
+            s_down_s = 0;
+        }
+        return;
+    }
+
+    s_online_streak = 0;
+    s_down_s++;
+
+    /* fw109: bench 11:32 - a manual AT+CWJAP revived the wedge in 1.2 s:
+     * the tx-unwedge FULL MAC reset had already healed the radio, the
+     * FW-internal rejoin just never dispatched a connect (manager parked
+     * in CONNECTING, the same-params gate starved every TARGET_BSS). So
+     * the FIRST response to a down link is that same host connect: start
+     * the existing reconnect_task (app_wifi_connect -> force-flag
+     * dispatch, 1->30 s backoff, exits when online). Idempotent. */
+    if (s_down_s == STA_DOWN_RECONNECT_S) {
+        LOG(LOG_LVL_WARN, "[CORE] sta-down %u s - starting reconnect (fw109)\r\n",
+            (unsigned int)s_down_s);
+        (void)app_wifi_reconnect_start();
+        return;
+    }
+
+    if (s_down_s == STA_DOWN_WARN_S) {
+        LOG(LOG_LVL_WARN, "[CORE] sta-down %u s (state=%d) - SoC reset in "
+            "%u s if no rejoin (fw109)\r\n",
+            (unsigned int)s_down_s, (int)snap.net_state,
+            (unsigned int)(STA_DOWN_RESET_S - STA_DOWN_WARN_S));
+    }
+
+    if (s_down_s >= STA_DOWN_RESET_S) {
+        LOG(LOG_LVL_ERROR, "[CORE] sta-down watchdog: %u s without rejoin "
+            "-> SoC reset (fw109)\r\n", (unsigned int)s_down_s);
+        OS_MsDelay(300);   /* let the log drain to the UART */
+        ln_chip_reboot();
+    }
+}
+
 static void core_handle_connect_result(app_wifi_result_t result)
 {
     app_ctx_t snap;
@@ -456,7 +543,23 @@ static void core_handle_connect_result(app_wifi_result_t result)
             g_core.portal_cred_pending = 0;
             (void)app_config_set_cred(&snap.cred);
             (void)app_at_urc_webcfg(APP_WEBCFG_EVT_OK, snap.cred.ssid);
-            OS_MsDelay(6000);
+            /* fw118: hold the portal for 60 s after success (was 6 s). The
+             * phone's BROWSER page often dies in the join churn (zero
+             * /result polls, bench 17:56), but its OS captive probe
+             * (/generate_204) reliably arrives within seconds of the join
+             * and the fw46 always-redirect lands it on "/" - which renders
+             * the Chinese success page while online. 6 s closed the server
+             * before that popup could render. Feed the fw113 WDT during
+             * the hold (plain delay would trip it). */
+            {
+                int held_ms = 0;
+
+                while (held_ms < 60000) {
+                    hal_wdt_cnt_restart(WDT_BASE);
+                    OS_MsDelay(1000);
+                    held_ms += 1000;
+                }
+            }
             core_stop_webcfg();
         } else {
             /* Boot / reconnect join succeeded: AP plane keeps running,
@@ -489,6 +592,33 @@ static void core_handle_msg(const app_msg_t *msg)
             (void)app_core_set_cred(&msg->u.cred);
             g_core.portal_cred_pending = 1;   /* next OK closes the portal */
             LOG(LOG_LVL_INFO, "[CORE] credentials received, join async\r\n");
+
+            /* fw116: gate the join on the phone's FIRST /result poll. The
+             * wait page auto-refreshes every 2 s but Android renders it
+             * slowly - bench 17:01: with only the fw114 1.5 s head start the
+             * CSA fired at exactly the phone's first-poll instant, the
+             * browser's TCP died mid-handshake (ERR_CONNECTION_ABORTED,
+             * zero /result polls ever logged) and a SUCCESSFUL join still
+             * showed as a page error. A phone whose poll loop is RUNNING
+             * rides out the CSA (bench 10:19). Wait up to 8 s for the
+             * poll-ack; feed the fw113 WDT while waiting. */
+            {
+                int waited_ms = 0;
+
+                while ((waited_ms < 8000) && (0 == app_web_wait_seen())) {
+                    hal_wdt_cnt_restart(WDT_BASE);
+                    OS_MsDelay(100);
+                    waited_ms += 100;
+                }
+                if (app_web_wait_seen()) {
+                    LOG(LOG_LVL_INFO,
+                        "[CORE] wait-ack: phone polling, join now "
+                        "(+%d ms, fw116)\r\n", waited_ms);
+                } else {
+                    LOG(LOG_LVL_WARN,
+                        "[CORE] wait-ack timeout 8 s - join anyway (fw116)\r\n");
+                }
+            }
 
             (void)app_wifi_connect(msg->u.cred.ssid, msg->u.cred.pwd,
                                    30000, &r);
@@ -584,12 +714,45 @@ static void core_handle_msg(const app_msg_t *msg)
     }
 }
 
+/* fw113: hardware watchdog. Bench 2026-11-24 15:53: the EC-12 storm during
+ * a portal re-provision ended in a TOTAL silent freeze - both UARTs dead,
+ * no WID rsp-timeout, no reboot: a task/hard-fault class death that no
+ * software watchdog can catch (the software dies with the system). Arm the
+ * independent 32 kHz WDT: fed from the 1 s core loop below; RMOD_1 so the
+ * first overflow raises an IRQ that prints the death signature, the second
+ * (~16 s later) resets the SoC. Freeze -> ~33 s self-recovery instead of a
+ * permanently dead device. */
+static void app_wdt_init(void)
+{
+    wdt_init_t_def wdt_init;
+
+    memset(&wdt_init, 0, sizeof(wdt_init));
+    wdt_init.wdt_rmod = WDT_RMOD_1;       /* interrupt first, then reset */
+    wdt_init.wdt_rpl  = WDT_RPL_32_PCLK;
+    wdt_init.top      = WDT_TOP_VALUE_11; /* 16.38 s per overflow        */
+
+    NVIC_SetPriority(WDT_IRQn, 4);
+    NVIC_EnableIRQ(WDT_IRQn);
+
+    hal_wdt_init(WDT_BASE, &wdt_init);
+    hal_wdt_en(WDT_BASE, HAL_ENABLE);
+    hal_wdt_cnt_restart(WDT_BASE);
+}
+
+void WDT_IRQHandler(void)
+{
+    /* Death signature, then let the second overflow reset the SoC. */
+    LOG(LOG_LVL_ERROR, "[WDT] core stall - system reset imminent (fw113)\r\n");
+    hal_wdt_clr_it_flag(WDT_BASE, WDT_IT_FLAG_ACTIVE);
+}
+
 void app_core_task_entry(void *params)
 {
     app_msg_t msg;
 
     (void)params;
     while (1) {
+        hal_wdt_cnt_restart(WDT_BASE);   /* fw113: feed every loop (~1 s) */
         if (OS_OK == OS_QueueReceive(&g_core.queue, (void *)&msg, CORE_POLL_MS)) {
             core_handle_msg(&msg);
         } else {
@@ -597,6 +760,7 @@ void app_core_task_entry(void *params)
             core_check_softap_health();
             core_check_webcfg_timeout();
             core_check_sta_online();
+            core_check_sta_down_watchdog();
         }
     }
 }
@@ -702,6 +866,13 @@ int app_core_init(void)
         }
         LOG(LOG_LVL_INFO, "[CORE] no credentials, SoftAP up, web waits for AT\r\n");
     }
+
+    /* fw113: freeze-class deaths (bench 15:53) must self-recover. Arm the
+     * hardware watchdog LAST - after this point only the core task loop
+     * feeds it. Also surface the reboot cause so post-mortem boots (WDT,
+     * soft reset, power-on) are distinguishable in the bench log. */
+    LOG(LOG_LVL_INFO, "[CORE] reboot cause=%d\r\n", (int)ln_chip_get_reboot_cause());
+    app_wdt_init();
 
     LOG(LOG_LVL_INFO, "[CORE] init done\r\n");
     return APP_ERR_NONE;

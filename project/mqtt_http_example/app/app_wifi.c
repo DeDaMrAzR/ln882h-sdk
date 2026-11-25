@@ -660,6 +660,15 @@ uint8_t app_wifi_channel_split(void)
     if (!g_wifi.softap_started) {
         return 0;
     }
+
+    /* fw106: adopt the lib MIB channel into the app copy BEFORE comparing.
+     * The single radio means the SoftAP physically sits on the MIB channel,
+     * so a "split" against the stale requested copy (boot value 6 vs CSA'd 11)
+     * is always false - bench 21:09: the false split fired a SoftAP reload
+     * whose deauth path ate the router station entry and killed the uplink
+     * forever (ping dead until power cycle). Sync first; only a genuine
+     * MIB-vs-copy mismatch (cannot happen on this radio) reports a split. */
+    softap_sync_actual_channel();
     if ((WIFI_ERR_NONE != wifi_get_sta_status(&st)) ||
         (WIFI_STA_STATUS_CONNECTED != st)) {
         return 0;

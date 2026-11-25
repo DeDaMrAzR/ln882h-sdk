@@ -152,6 +152,12 @@ a lot of data that needs to be copied, this should be set high. */
 //#define LWIP_NETCONN_FULLDUPLEX         1
 #define LWIP_TCP_KEEPALIVE              1
 #define SO_REUSE                        1
+/* fw117: enable the SOCKET-level SO_REUSEADDR option too (SO_REUSE above
+ * only arms the internal pcb flag; without LWIP_SO_REUSE the setsockopt
+ * is unavailable and a re-opened portal can never re-bind :80 while the
+ * previous session's PCBs sit in TIME_WAIT - bench 17:37: "bind/listen:80
+ * failed", phone associated + DHCP + DNS all fine but no page). */
+#define LWIP_SO_REUSE                   1
 
 
 /*---------- Sequential layer options ----------*/
