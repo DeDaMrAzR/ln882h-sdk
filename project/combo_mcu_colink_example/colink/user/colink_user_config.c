@@ -184,6 +184,33 @@ int conlin_usr_cfg_parse(char *data)
             g_colink_usr_cfg.relay_act_lvl = 1;
     }
 
+    item = cJSON_GetObjectItem(json_root, "remote_type");
+    if(item) {
+        g_colink_usr_cfg.remote_ctl_type = item->valueint;
+        if(COLINK_REMOTE_TYPE_RF433 == g_colink_usr_cfg.remote_ctl_type) {
+            item = cJSON_GetObjectItem(json_root, "rf433");
+            if(!item || str_to_iocfg(item->valuestring, &g_colink_usr_cfg.rf433)) {
+                g_colink_usr_cfg.remote_ctl_type = 0;
+            } else {
+                item = cJSON_GetObjectItem(json_root, "rf433_freq");
+                if(item)
+                    g_colink_usr_cfg.rf433_freq = item->valueint;
+            }
+            LOG(LOG_LVL_INFO, "rf433_freq %d\r\n" , g_colink_usr_cfg.rf433_freq);
+        } else if(COLINK_REMOTE_TYPE_BLE == g_colink_usr_cfg.remote_ctl_type){
+            cJSON *ble_wnd = NULL;
+            cJSON *ble_intv = NULL;
+            ble_intv = cJSON_GetObjectItem(json_root, "ble_scan_intv");
+            if(ble_intv)
+                g_colink_usr_cfg.ble_scan_intv = ble_intv->valueint;
+            ble_wnd = cJSON_GetObjectItem(json_root, "ble_scan_wnd");
+            if(ble_wnd)
+                g_colink_usr_cfg.ble_scan_wnd = ble_wnd->valueint;
+            LOG(LOG_LVL_INFO, "intv %d, wnd %d\r\n" , g_colink_usr_cfg.ble_scan_intv, g_colink_usr_cfg.ble_scan_wnd);
+        }
+        LOG(LOG_LVL_INFO, "remote type %d\r\n" , g_colink_usr_cfg.remote_ctl_type);
+    }
+
     if(0 == colinkStrcmp(dev_type->valuestring, "MPS"))
     {
         cJSON *cf1 = NULL;
@@ -249,21 +276,6 @@ int conlin_usr_cfg_parse(char *data)
                         //goto __exit;
                 }
             }
-        }
-        item = cJSON_GetObjectItem(json_root, "remote_type");
-        if(item) {
-            g_colink_usr_cfg.remote_ctl_type = item->valueint;
-            if(COLINK_REMOTE_TYPE_RF433 == g_colink_usr_cfg.remote_ctl_type) {
-                item = cJSON_GetObjectItem(json_root, "rf433");
-                if(!item || str_to_iocfg(item->valuestring, &g_colink_usr_cfg.rf433)) {
-                    g_colink_usr_cfg.remote_ctl_type = 0;
-                } else {
-                    item = cJSON_GetObjectItem(json_root, "rf433_freq");
-                    if(item)
-                        g_colink_usr_cfg.rf433_freq = item->valueint;
-                }
-            }
-            LOG(LOG_LVL_INFO, "remote type %d, rf433_freq %d\r\n" , g_colink_usr_cfg.remote_ctl_type, g_colink_usr_cfg.rf433_freq);
         }
 
         if(backlight && !str_to_iocfg(backlight->valuestring, &g_colink_usr_cfg.backlight))

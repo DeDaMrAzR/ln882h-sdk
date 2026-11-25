@@ -24,17 +24,17 @@ typedef enum
 #define DEVICE_CONFIG_START_SEC (0x37C)
 
 
-#define COLINK_FW_VERSION               "2.2.5"
+#define COLINK_FW_VERSION               "2.2.6"
 #define COLINK_HW_VERSION               "1.0.0"
 //#define COLINK_DEVELOP_MODE             (1)
 
 
 //mps #1 //ota test en, ver < 2.0.4
-#define COLINK_TEST_PID                 "10026b37d3"
-#define COLINK_TEST_APIKEY              "bfe85cd9-3abd-4647-b754-ee8c3f5b250e"
-#define COLINK_TEST_CHIPID              "03000d845a875401"
-#define COLINK_TEST_MODEL               "LN-882-MPS"//Metered power strip
-#define COLINK_TEST_UIID                (182)
+//#define COLINK_TEST_PID                 "10026b37d3"
+//#define COLINK_TEST_APIKEY              "bfe85cd9-3abd-4647-b754-ee8c3f5b250e"
+//#define COLINK_TEST_CHIPID              "03000d845a875401"
+//#define COLINK_TEST_MODEL               "LN-882-MPS"//Metered power strip
+//#define COLINK_TEST_UIID                (182)
 
 
 //mps #2
@@ -61,11 +61,11 @@ typedef enum
 //#define COLINK_TEST_UIID                (138)
 
 //sw 1 outlet
-//#define COLINK_TEST_PID                 "1002ce161b"
-//#define COLINK_TEST_APIKEY              "847dae63-af6b-47f1-91d7-3cc84285ede4"
-//#define COLINK_TEST_CHIPID              "1002ce161b000001"
-//#define COLINK_TEST_MODEL               "LN-2S-SW"//Metered power strip
-//#define COLINK_TEST_UIID                (160)
+#define COLINK_TEST_PID                 "1002ce161b"
+#define COLINK_TEST_APIKEY              "847dae63-af6b-47f1-91d7-3cc84285ede4"
+#define COLINK_TEST_CHIPID              "1002ce161b000001"
+#define COLINK_TEST_MODEL               "LN-2S-SW"//Metered power strip
+#define COLINK_TEST_UIID                (160)
 
 //ps 1 outlet
 //#define COLINK_TEST_PID                 "100281057f"

@@ -26,6 +26,10 @@
 #define SCAN_INTERVAL_FAST       (0xa0)//(0xc8)
 #define SCAN_WINDOW_FAST         (0x70)//(0x20)
 
+/* BLE spec limits for scan interval/window, unit 0.625ms */
+#define SCAN_INTV_WD_MIN         (0x0010) // 10ms
+#define SCAN_INTV_WD_MAX         (0x4000) // 10240ms
+
 #define SCAN_RPT_DATA_MAX_LENGTH    31
 
 /*! States used internally by the LE Scan Manager Module */

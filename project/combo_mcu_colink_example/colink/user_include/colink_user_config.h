@@ -109,6 +109,8 @@ typedef struct colink_usr_config_t {
     uint8_t relay_num;
     uint8_t relay_act_lvl;
     uint8_t remote_ctl_type;
+    uint16_t ble_scan_intv;
+    uint16_t ble_scan_wnd;
     uint16_t rf433_freq;
 
     gpio_config_t rf433;

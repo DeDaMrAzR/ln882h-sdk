@@ -28,6 +28,7 @@
 #include "ln_ble_rw_app_task.h"
 #include "ln_ble_event_manager.h"
 #include "ln_ble_app_default_cfg.h"
+#include "colink_user_config.h"
 
 
 ln_ble_scan_manager_t ble_scan_mgr;
@@ -260,6 +261,25 @@ uint8_t is_ble_scan_enable(void) {
 
 void __scan_enable(uint8_t type, uint16_t interval, uint16_t wind)
 {
+    colink_usr_config *usr_cfg = get_colink_usr_cfg();
+    if(COLINK_REMOTE_TYPE_BLE == usr_cfg->remote_ctl_type) {
+        if(usr_cfg->ble_scan_intv && usr_cfg->ble_scan_wnd
+                    && SCAN_INTERVAL_FAST == interval && SCAN_WINDOW_FAST == wind) {
+            uint16_t cfg_intv = usr_cfg->ble_scan_intv;
+            uint16_t cfg_wnd  = usr_cfg->ble_scan_wnd;
+            /* invalid user config falls back to defaults */
+            if(cfg_intv < SCAN_INTV_WD_MIN || cfg_intv > SCAN_INTV_WD_MAX || cfg_wnd < SCAN_INTV_WD_MIN
+                        || cfg_wnd > SCAN_INTV_WD_MAX || cfg_wnd > cfg_intv) {
+                interval = SCAN_INTERVAL_FAST;
+                wind = SCAN_WINDOW_FAST;
+            } else {
+                interval = cfg_intv;
+                wind = cfg_wnd;
+            }
+        }
+    }
+    LOG(LOG_LVL_INFO, "interval : %d, wind : %d\r\n", interval, wind);
+
     if(type) {
         if(le_scan_state_get() > LE_SCAN_STATE_STARTED || le_scan_state_get() == LE_SCAN_STATE_INITIALIZED) {
             le_scan_mgr_info_get()->scan_param.scan_intv    = interval;//123;//123;//64; //  //N *0.625 = xxx ms
