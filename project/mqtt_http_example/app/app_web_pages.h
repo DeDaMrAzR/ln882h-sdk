@@ -189,17 +189,32 @@ static const char g_page_err_html[] =
 
 #define G_PAGE_ERR_HTML_LEN  (sizeof(g_page_err_html) - 1)
 
-/* fw96: instant POST reply while the join runs in the CORE task - the
- * phone auto-refreshes onto /result every 2 s until the verdict lands. */
+/* fw96: instant POST reply while the join runs in the CORE task.
+ * fw119: poll via JS fetch, NOT meta-refresh - Android's captive
+ * mini-browser never honored the meta refresh (zero /result polls in
+ * every bench log); the JS timer drives the loop and /rj is the tiny
+ * verdict endpoint (W/O/F). Legacy /result stays for older pages.
+ * fw134: 5 consecutive fetch failures -> full page reload. Bench
+ * 2026-11-26 19:23 (fw133): the poll loop was healthy through the
+ * whole wrong-password join, then the verdict window's quiesce sweep
+ * wedged the phone's TCP while its UDP (OS DNS) kept flowing - every
+ * subsequent fetch died silently and the page froze on "connecting"
+ * forever. A reload remakes the connection AND lands on the fw119
+ * last-fail banner (the error/retry page) when the verdict is already
+ * latched - self-healing regardless of what wedged the transport. */
 static const char g_page_wait_html[] =
     "<html><head><meta charset=\"UTF-8\">"
     "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-    "<meta http-equiv=\"refresh\" content=\"2;url=/result\">"
     "<title>DUKA</title></head>"
     "<body style=\"font-family:sans-serif;text-align:center;padding-top:20%;\">"
-    "<h2 style=\"font-size:6vw;\">Connecting to Wi-Fi...</h2>"
-    "<p style=\"font-size:4vw;\">This may take up to 30 s, please wait.</p>"
-    "</body></html>"
+    "<h2 style=\"font-size:6vw;\">Connecting...</h2>"
+    "<p style=\"font-size:4vw;\">Please wait, up to a minute.</p>"
+    "<script>var ec=0;setInterval(function(){"
+    "fetch('/rj').then(function(r){return r.text();})"
+    ".then(function(t){ec=0;if(t==='O'){window.location='/post_ok.htm';}"
+    "else if(t==='F'){window.location='/post_err.htm';}})"
+    ".catch(function(e){if(++ec>5){window.location='/';}});},2000);"
+    "</script></body></html>"
     ;
 
 #define G_PAGE_WAIT_HTML_LEN  (sizeof(g_page_wait_html) - 1)

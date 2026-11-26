@@ -12,6 +12,9 @@ typedef void (*app_weather_update_cb_t)(const app_weather_t *w, void *arg);
 int app_weather_init(void);
 int app_weather_reg_update_cb(app_weather_update_cb_t cb, void *arg);
 int app_weather_refresh_now(uint8_t relocate);
+/* fw131: skip TLS fetches while the provisioning portal owns the heap;
+ * resume fires one refresh. */
+void app_weather_portal_pause(int on);
 int app_weather_get(app_weather_t *out);
 /* 3-day forecast (today/tomorrow/day-after), serial protocol 0x83-0x85. */
 int app_weather_get_days(app_wx_day_t out[3]);

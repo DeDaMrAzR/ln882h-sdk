@@ -448,6 +448,52 @@ static void web_handle_post(int fd, const web_req_t *req,
         cred.ssid, cred.pwd, (int)strlen(cred.pwd));
 #endif
 
+    /* fw133: SSID existence pre-check. A typo'd SSID ("tt"/"123p" bench
+     * 2026-11-26 18:14/18:28/18:59) used to enter the full 20 s join -
+     * 8 scan sweeps of radio churn right as the wait page starts polling,
+     * then a 20 s PENDING the phone's captive session does not outlive:
+     * the phone hopped networks with the verdict reaching nobody. The
+     * scan cache the LIST was built from is still warm (the user just
+     * picked from it / typed over it) - if a NON-EMPTY scan does not
+     * contain the submitted SSID, fail the attempt INSTANTLY: error page
+     * as the POST response, verdict latched so later /r polls agree.
+     * (Hidden-AP caveat: a hidden network is also absent from the list -
+     * it would be rejected here too; the product portal is list-driven,
+     * revisit if hidden networks must be supported.) */
+    {
+        app_ap_item_t items[APP_SCAN_MAX_ITEMS];
+        uint8_t cnt = 0;
+        uint8_t i;
+        int found = 0;
+
+        if (APP_ERR_NONE == app_wifi_scan_cached(items, APP_SCAN_MAX_ITEMS,
+                                                 &cnt) &&
+            (cnt > 0)) {
+            for (i = 0; i < cnt; i++) {
+                if (0 == strcmp((const char *)items[i].ssid,
+                                (const char *)cred.ssid)) {
+                    found = 1;
+                    break;
+                }
+            }
+
+            if (!found) {
+                LOG(LOG_LVL_WARN, "[WEB] ssid \"%s\" not in scan list - "
+                                  "instant reject (fw133)\r\n", cred.ssid);
+                g_web_join_verdict = (int8_t)APP_WIFI_ERR_AP_NOT_FOUND;
+                g_web_last_fail    = 1;
+                g_web_fail_shown   = 0;
+                (void)web_send_page(fd, "text/html; charset=UTF-8",
+                                    g_page_err_html, G_PAGE_ERR_HTML_LEN);
+                memset(&msg, 0, sizeof(msg));
+                msg.id            = APP_EVT_WIFI_CONNECT_RESULT;
+                msg.u.wifi_result = APP_WIFI_ERR_AP_NOT_FOUND;
+                (void)app_core_post(&msg);
+                return;
+            }
+        }
+    }
+
     /* fw96: the join runs in the CORE task now (see the CRED handler there)
      * - the old synchronous app_wifi_connect() here blocked this task for
      * up to 30 s, the phone's captive probes starved and the portal window
@@ -543,6 +589,17 @@ static void web_handle_get(int fd, const web_req_t *req)
         int8_t verdict = g_web_join_verdict;
         const char letter = (verdict > 0) ? 'F' : ((verdict == 0) ? 'O' : 'W');
 
+        /* fw133 witness (1 in 5): the phone's poll lifecycle was the
+         * blind spot in every "page stuck on connecting" post-mortem -
+         * this line shows whether the loop was even alive when the
+         * verdict landed. */
+        {
+            static uint16_t s_poll_n = 0;
+            if ((++s_poll_n % 5) == 1) {
+                LOG(LOG_LVL_INFO, "[WEB] /r poll #%u -> %c\r\n",
+                    (unsigned int)s_poll_n, letter);
+            }
+        }
         g_web_wait_seen = 1;
         (void)web_send_page(fd, "text/plain; charset=UTF-8", &letter, 1);
     } else if (0 == strcmp(uri, "/result")) {
@@ -695,6 +752,18 @@ static void web_task_entry(void *params)
         if (c < 0) {
             if (!g_web.running) {
                 break;
+            }
+            /* fw134 heartbeat (1 per ~30 s of idle): distinguishes a
+             * wedged web task from "no connections arriving" in the
+             * next stuck-page post-mortem - the fw133 bench showed the
+             * phone's fetches silently dying after the verdict sweep
+             * with UDP still flowing, and this line is the split. */
+            {
+                static uint16_t s_idle_n = 0;
+
+                if ((++s_idle_n % 1500) == 1) {
+                    LOG(LOG_LVL_INFO, "[WEB] alive (idle)\r\n");
+                }
             }
             OS_MsDelay(20);
             continue;

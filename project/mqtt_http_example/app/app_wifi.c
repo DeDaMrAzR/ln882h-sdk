@@ -1090,6 +1090,26 @@ int app_wifi_connect(const char *ssid, const char *pwd,
                 LOG(LOG_LVL_WARN, "[WIFI] join aborted for portal (no retry)\r\n");
                 break;
             }
+            /* fw129: TARGET_AP_NOT_FOUND fails FAST. A completed sweep
+             * without the desired SSID is definitive for this moment -
+             * the classic case is a typo'd SSID from the portal (bench
+             * 2026-11-26 18:08: ssid "123p" burned the FULL 3x20 s
+             * retry window before the failure verdict, the phone's wait
+             * page had long given up and never showed the retry form).
+             * Retrying identical parameters cannot find an AP the sweep
+             * already missed; the reconnect task re-attempts later with
+             * its own backoff anyway. */
+            {
+                wifi_sta_connect_failed_reason_t freason =
+                    WIFI_STA_CONN_TIMEOUT;
+
+                if ((WIFI_ERR_NONE == wifi_get_sta_conn_fail_reason(&freason)) &&
+                    (freason == WIFI_STA_CONN_TARGET_AP_NOT_FOUND)) {
+                    LOG(LOG_LVL_WARN, "[WIFI] target AP not found - "
+                                      "no retry (fw129)\r\n");
+                    break;
+                }
+            }
             (void)wifi_sta_disconnect();
             OS_MsDelay(800);
             /* fw128: insurance for any task that hosts this join

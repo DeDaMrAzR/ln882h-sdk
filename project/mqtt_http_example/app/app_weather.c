@@ -30,6 +30,8 @@ typedef struct {
     OS_Mutex_t    lock;
     volatile uint8_t busy;
     volatile uint8_t req_relocate;
+    volatile uint8_t portal_pause;   /* fw131: skip fetches while the
+                                      * provisioning portal owns the heap */
     app_weather_t  cache;
     app_location_t loc;
     app_weather_update_cb_t cb;
@@ -360,6 +362,20 @@ static void weather_do_refresh(uint8_t relocate)
     app_weather_t  w;
     app_msg_t      msg;
 
+    /* fw131: portal pause. Re-arming the provisioning portal on an
+     * ONLINE device (AT+WEBSERVER=1 after a successful join) must not
+     * race new TLS fetches: bench 2026-11-26 18:21 (fw130) - the locate
+     * + weather chain held its peak wolfSSL footprint while the portal
+     * spawned, the heap hit 176 bytes and the next small allocation
+     * asserted the device dead. While paused, skip the fetch entirely
+     * (the hourly tick re-fires later); a pending relocate request is
+     * kept for the resume. Cleared by the core on join success / web
+     * stop. */
+    if (g_weather.portal_pause) {
+        LOG(LOG_LVL_INFO, "[WEA] fetch skipped - portal active (fw131)\r\n");
+        return;
+    }
+
     g_weather.busy = 1;
     OS_MutexLock(&g_weather.lock, OS_WAIT_FOREVER);
     w = g_weather.cache;
@@ -488,6 +504,17 @@ int app_weather_refresh_now(uint8_t relocate)
     OS_MutexUnlock(&g_weather.lock);
     OS_SemaphoreRelease(&g_weather.sem);
     return APP_ERR_NONE;
+}
+
+void app_weather_portal_pause(int on)
+{
+    /* fw131: see weather_do_refresh - the core pauses the TLS machinery
+     * while the provisioning portal (re)arms on a live device. */
+    g_weather.portal_pause = (on) ? 1 : 0;
+    if (!on) {
+        /* resume: fire one refresh so a paused tick is not lost */
+        (void)app_weather_refresh_now(0);
+    }
 }
 
 int app_weather_get(app_weather_t *out)

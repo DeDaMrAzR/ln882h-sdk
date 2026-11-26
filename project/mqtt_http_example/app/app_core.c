@@ -227,6 +227,10 @@ static void core_stop_webcfg(void)
     (void)app_captive_dns_stop();
     LOG(LOG_LVL_INFO, "[CORE] web services stopped (SoftAP untouched)\r\n");
 
+    /* fw131: the portal gave the heap back - resume the weather/locate
+     * machinery (fires one refresh; a no-op when still offline). */
+    app_weather_portal_pause(0);
+
     /* Resume the background reconnect that core_start_webcfg() paused,
      * unless already online (e.g. provisioning just succeeded - spawning
      * the task there would only fire a redundant reconnect URC). The
@@ -250,6 +254,13 @@ static void core_factory_reset(void)
      * new credentials arrive via the portal POST join. */
     app_wifi_reconnect_stop();
     core_stop_webcfg();   /* restart a clean web session if one was running */
+    /* fw131: entering provisioning pauses the weather/locate TLS machinery
+     * - its peak wolfSSL footprint (bench 2026-11-26 18:21: heap at
+     * 176 B) starves the portal spawns and any small allocation asserts.
+     * AFTER the stop (which resumes on its way down), BEFORE the new
+     * portal session starts. Resumed by the next real web-plane close
+     * (verdict hold end / timeout / AT+WEBSERVER=0). */
+    app_weather_portal_pause(1);
     core_start_webcfg();
 }
 

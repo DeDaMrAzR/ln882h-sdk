@@ -80,11 +80,35 @@ static void dns_task_entry(void *params)
             }
 
             /* Visible proof the hijack is receiving queries (pairs with the
-             * dhcpd "rx DHCP type=" trace): no line here means the phone's DNS
-             * still points somewhere else (DHCP option 6) or DHCP never
+             * dhcpd "dhcpd rx DHCP" trace): no line here means the phone's
+             * DNS still points somewhere else (DHCP option 6) or DHCP never
              * completed - i.e. the popup cannot trigger. */
             LOG(LOG_LVL_INFO, "[DNS] query from %s (%d bytes)\r\n",
                 inet_ntoa(from.sin_addr), n);
+
+            /* fw132: per-second rate limit. Bench 2026-11-26 18:28: the
+             * phone's captive detection + app retries hammered ~12 queries
+             * per second; every forged answer is a PS-buffered unicast to
+             * a dozing phone, and the reply storm drained the shared
+             * packet pool to free=5 (vhost mem_alloc failures - the
+             * phone's own portal polls then starve and the wait page
+             * hangs on "connecting"). The OS needs ONE answer per probe
+             * cycle to keep the captive verdict; extras are pure pool
+             * pressure - drop them silently (the client retries anyway,
+             * and the next second's budget serves it). */
+            {
+                static uint32_t s_sec = 0;
+                static uint16_t s_cnt = 0;
+                uint32_t now = OS_GetTicks() / 1000;
+
+                if (now != s_sec) {
+                    s_sec = now;
+                    s_cnt = 0;
+                }
+                if (++s_cnt > 10) {
+                    continue;
+                }
+            }
 
             /* forged answer: QR + RA, ANCOUNT = 1, name ptr -> original query */
             buf[2] |= 0x80;
