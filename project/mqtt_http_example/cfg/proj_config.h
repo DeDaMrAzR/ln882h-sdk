@@ -64,12 +64,16 @@
 #define CFG_UART2_RX_BUF_SIZE      256
 
 #define CFG_UART_BAUDRATE_LOG      921600
-#define CFG_UART_BAUDRATE_CONSOLE  9600
+/* fw123b bench restore: match the log rate so the console and the log
+ * share COM29 cleanly (product build keeps 9600). */
+#define CFG_UART_BAUDRATE_CONSOLE  921600
 
 /* UART1 (MCU link) mode: 0 = binary serial protocol (see app_proto.c,
  * product default); 1 = classic AT console (bench debug,
- * ln_at + full AT set). */
-#define CFG_AT_CONSOLE_EN          0
+ * ln_at + full AT set). fw123 was accidentally built as the product
+ * shape (AT=0) after proj_config.h reverted to HEAD - that is why AT
+ * went silent, NOT a firmware/hardware fault. Bench build = 1. */
+#define CFG_AT_CONSOLE_EN          1
 
 /*
  * Application config: web provisioning / weather / AT.
