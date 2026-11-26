@@ -42,7 +42,17 @@ int app_core_post(const app_msg_t *msg)
     if (!msg) {
         return APP_ERR_PARAM;
     }
-    if (OS_OK != OS_QueueSend(&g_core.queue, (void *)msg, OS_WAIT_FOREVER)) {
+    /* fw126: bounded send. With OS_WAIT_FOREVER every poster (AT console,
+     * wifi-manager callbacks, timers) blocks one by one once the core task
+     * stalls - bench 2026-11-26 16:43: after AT+FACTORY wedged the core
+     * (vhost pool exhaustion starved the WID path), the queue filled and
+     * the console itself went dead ("AT+WEBSERVER=1" no response), leaving
+     * only the WDT prints speaking. Fail fast instead: the WDT hard-reset
+     * below recovers the device, and a dropped event during that window
+     * costs nothing a reboot does not already cost. */
+    if (OS_OK != OS_QueueSend(&g_core.queue, (void *)msg, 200)) {
+        LOG(LOG_LVL_ERROR, "[CORE] queue full - event %d dropped (fw126)\r\n",
+            (int)msg->id);
         return APP_ERR_STATE;
     }
     return APP_ERR_NONE;
@@ -573,21 +583,48 @@ static void core_handle_connect_result(app_wifi_result_t result)
     }
 }
 
+/* fw121: the blocking portal join runs in this thread - the 20 s
+ * app_wifi_connect() window must never stall the CORE task (the fw113
+ * WDT fired mid-join when it did, bench 19:53). Mirrors reconnect_task:
+ * verdict latch, fw97 quiesce on failure, result event back to core. */
+static uint8_t g_portal_join_running = 0;
+
+static void portal_join_task(void *params)
+{
+    app_wifi_cred_t cred = *(app_wifi_cred_t *)params;
+    app_wifi_result_t r  = APP_WIFI_ERR_TIMEOUT;
+    app_msg_t res_msg;
+
+    /* fw120: 20 s window - the wrong-password verdict must land inside
+     * Android's captive patience (wrong-pwd 4-way fails in seconds,
+     * healthy joins measure 8-15 s). */
+    (void)app_wifi_connect(cred.ssid, cred.pwd, 20000, &r);
+    app_web_join_verdict_set((r == APP_WIFI_OK) ? 0 : (int8_t)r);
+
+    /* fw97: quiesce the FW rejoin churn on failure so the radio rests
+     * while the phone reads the retry page. */
+    if (r != APP_WIFI_OK) {
+        app_wifi_quiesce_sta();
+    }
+
+    memset(&res_msg, 0, sizeof(res_msg));
+    res_msg.id            = APP_EVT_WIFI_CONNECT_RESULT;
+    res_msg.u.wifi_result = r;
+    (void)app_core_post(&res_msg);
+
+    g_portal_join_running = 0;
+    OS_ThreadDelete(NULL);
+}
+
 static void core_handle_msg(const app_msg_t *msg)
 {
     switch (msg->id) {
         case APP_EVT_WIFI_CRED_RECEIVED:
         {
-            /* fw96: the provisioning join runs HERE, not in the web task.
-             * The old synchronous POST blocked the single-threaded HTTP
-             * server for the whole (up to 30 s) join: the phone's captive
-             * probes timed out, the OS closed the portal window and the UI
-             * "jumped away" - exactly on a wrong-password failure, where
-             * the user most needs the retry page. The POST now returns a
-             * wait page instantly; the phone polls GET /result while this
-             * join runs and the web task keeps answering it. */
-            app_wifi_result_t r = APP_WIFI_ERR_TIMEOUT;
-            app_msg_t res_msg;
+            /* fw96: the provisioning join runs async, not in the web
+             * task. The POST returns a wait page instantly; the phone
+             * polls while the fw121 join thread runs and the web task
+             * keeps answering it. */
 
             (void)app_core_set_cred(&msg->u.cred);
             g_core.portal_cred_pending = 1;   /* next OK closes the portal */
@@ -620,23 +657,31 @@ static void core_handle_msg(const app_msg_t *msg)
                 }
             }
 
-            (void)app_wifi_connect(msg->u.cred.ssid, msg->u.cred.pwd,
-                                   30000, &r);
-            app_web_join_verdict_set((r == APP_WIFI_OK) ? 0 : (int8_t)r);
+            /* fw121: run the blocking join in its own thread. The 20 s
+             * app_wifi_connect() window used to block the CORE task with
+             * no WDT feeding - the fw113 watchdog's FIRST overflow fired
+             * mid-join (bench 19:53 "[WDT] core stall" during a wrong-
+             * password attempt; a slower join would have reset the SoC).
+             * The thread posts the verdict + result event exactly like
+             * the old inline path; core keeps polling and feeding. */
+            {
+                static app_wifi_cred_t s_join_cred;
+                static OS_Thread_t     s_join_thread;
 
-            /* fw97: a failed portal join (e.g. wrong password) leaves the
-             * FW join target armed and its rejoin machinery rescanning
-             * forever (bench 07:51: "Target AP found" churn after the
-             * verdict). Quiesce so the radio goes quiet while the phone
-             * reads the retry page. */
-            if (r != APP_WIFI_OK) {
-                app_wifi_quiesce_sta();
+                if (g_portal_join_running) {
+                    LOG(LOG_LVL_WARN, "[CORE] join already running\r\n");
+                    break;
+                }
+                s_join_cred           = msg->u.cred;
+                g_portal_join_running = 1;
+                if (OS_OK != OS_ThreadCreate(&s_join_thread, "PortalJoin",
+                                             portal_join_task, &s_join_cred,
+                                             OS_PRIORITY_BELOW_NORMAL,
+                                             2 * 1024)) {
+                    g_portal_join_running = 0;
+                    LOG(LOG_LVL_ERROR, "[CORE] join thread create failed\r\n");
+                }
             }
-
-            memset(&res_msg, 0, sizeof(res_msg));
-            res_msg.id            = APP_EVT_WIFI_CONNECT_RESULT;
-            res_msg.u.wifi_result = r;
-            (void)app_core_post(&res_msg);
             break;
         }
 
@@ -741,9 +786,22 @@ static void app_wdt_init(void)
 
 void WDT_IRQHandler(void)
 {
-    /* Death signature, then let the second overflow reset the SoC. */
-    LOG(LOG_LVL_ERROR, "[WDT] core stall - system reset imminent (fw113)\r\n");
+    /* Death signature, then let the second overflow reset the SoC.
+     * fw126: the "natural" second-overflow reset does NOT fire as long as
+     * the handler keeps clearing the flag each time - bench 2026-11-26
+     * 16:43+: ten consecutive "reset imminent" prints over minutes while
+     * a wedged core (vhost-starved WID path after AT+FACTORY) sat dead
+     * and the phone bounced assoc/disassoc forever. Count the stalls and
+     * hard-reset on the second one: ~33 s worst case, guaranteed. */
+    static uint8_t s_stall_n = 0;
+
+    LOG(LOG_LVL_ERROR, "[WDT] core stall #%d - system reset imminent "
+                       "(fw113/fw126)\r\n", (int)++s_stall_n);
     hal_wdt_clr_it_flag(WDT_BASE, WDT_IT_FLAG_ACTIVE);
+
+    if (s_stall_n >= 2) {
+        NVIC_SystemReset();
+    }
 }
 
 void app_core_task_entry(void *params)
@@ -768,7 +826,6 @@ void app_core_task_entry(void *params)
 int app_core_init(void)
 {
     app_wifi_cred_t cred;
-    app_wifi_result_t result = APP_WIFI_ERR_TIMEOUT;
     uint8_t has_cred = 0;
 
     memset(&g_core, 0, sizeof(g_core));
@@ -820,13 +877,18 @@ int app_core_init(void)
             LOG(LOG_LVL_WARN, "[CORE] APSTA boot failed, pure AP fallback\r\n");
             (void)app_wifi_start_ap_only();
         }
-        (void)app_wifi_connect(cred.ssid, cred.pwd, 15000, &result);
-        if (result != APP_WIFI_OK) {
-            LOG(LOG_LVL_WARN,
-                "[CORE] auto join failed(%d), background retry started\r\n",
-                result);
-            (void)app_wifi_reconnect_start();
-        }
+        /* fw128: the boot auto-join runs ASYNC. It used to block inside
+         * app_core_init() - synchronously, for the whole 15 s x 3 connect
+         * window plus the FW's internal SAE rejoin backoffs - while the
+         * fw113 WDT is only fed by the core message loop that STARTS AFTER
+         * init returns. Bench 2026-11-26 17:12 (fw127): cred boot + a slow
+         * "123" SAE join = zero feeding for 30 s+ -> double WDT overflow
+         * -> SoC reset 39 s in, with an AT+WEBSERVER=1 that got its OK
+         * from the parser but no +WEBCFG:0 (the event sat queued behind
+         * the stuck init). The reconnect task does the same first join
+         * (1 s initial backoff) in its own thread; the core loop is up
+         * within ~2 s of boot and feeds. */
+        (void)app_wifi_reconnect_start();
     } else {
         /* No usable credentials: same APSTA + SoftAP bring-up (fw45) - the
          * portal is served from the always-up SoftAP and the first POST

@@ -18,6 +18,7 @@
 #include "dhcpd_api.h"
 #include "utils/ln_psk_calc.h"
 #include "hal/hal_flash.h"
+#include "hal/hal_wdt.h"   /* fw127: WDT feed inside the reconnect drain */
 #include "ln_wifi_err.h"
 
 #ifndef CFG_WIFI_CONN_TIMEOUT_MS
@@ -696,10 +697,20 @@ uint8_t app_wifi_channel_split(void)
 void app_wifi_portal_preempt(int on)
 {
     if (on) {
+        /* fw127: FLAG-ONLY. The old path called wifi_sta_disconnect()
+         * synchronously - on the AT task that is a hostage risk: the fw
+         * cfg layer's cmd_lock is held by whatever join is in flight
+         * (the 15 s reconnect connect, an SAE retry chain), and the
+         * disconnect's WID exchange blocks on it with an infinite wait -
+         * bench 2026-11-26 16:58: the second AT+WEBSERVER=1 killed the
+         * whole console this way. The flag unwinds the in-flight join
+         * by itself (app_wifi_connect checks it between retries and
+         * aborts), and the core's factory_reset does the real teardown
+         * AFTER app_wifi_reconnect_stop() has drained the task. */
         g_wifi.portal_preempt = 1;
         if (g_wifi.sta_joining) {
-            LOG(LOG_LVL_INFO, "[WIFI] portal preempt: aborting in-flight join\r\n");
-            (void)wifi_sta_disconnect();
+            LOG(LOG_LVL_INFO, "[WIFI] portal preempt: flag set, in-flight "
+                              "join will unwind\r\n");
         }
     } else {
         g_wifi.portal_preempt = 0;
@@ -1081,6 +1092,11 @@ int app_wifi_connect(const char *ssid, const char *pwd,
             }
             (void)wifi_sta_disconnect();
             OS_MsDelay(800);
+            /* fw128: insurance for any task that hosts this join
+             * synchronously - a join is legitimate progress, the WDT
+             * must not read its wait as a core stall (see the boot-join
+             * note in app_core_init). */
+            hal_wdt_cnt_restart(WDT_BASE);
         }
         if (WIFI_ERR_NONE != jrc) {
             g_wifi.sta_joining = 0;
@@ -1096,6 +1112,8 @@ int app_wifi_connect(const char *ssid, const char *pwd,
     uint32_t sta_up_at = 0;
 
     while (waited < timeout_ms) {
+        /* fw128: feed while polling - see the connect_v2 retry note above. */
+        hal_wdt_cnt_restart(WDT_BASE);
         if (g_wifi.sta_fail) {
             break;
         }
@@ -1443,8 +1461,27 @@ void app_wifi_reconnect_stop(void)
 {
     /* Portal owns the radio from here (AT+WEBSERVER=1 / AT+FACTORY): stop
      * the boot retry loop so it does not fight the portal's POST join with
-     * stale credentials. The task exits within one backoff window. */
+     * stale credentials. The task exits within one backoff window.
+     * fw127: WAIT for it. The old flag-only stop let the task sit inside
+     * its 15 s connect holding the fw cfg cmd_lock while the caller (the
+     * core's factory_reset) immediately ran quiesce -> wifi_sta_disconnect
+     * -> the same cmd_lock with an infinite wait - the core stalled past
+     * the WDT window (bench 2026-11-26 16:58, AT console died with it).
+     * Bounded drain, WDT fed while waiting: the core is progressing, not
+     * stalled. */
+    int wait_n = 0;
+
     g_wifi.reconnect_stop = 1;
+
+    while (g_wifi.reconnect_running && (wait_n++ < 200)) {
+        hal_wdt_cnt_restart(WDT_BASE);
+        OS_MsDelay(100);
+    }
+
+    if (g_wifi.reconnect_running) {
+        LOG(LOG_LVL_WARN, "[WIFI] reconnect task still draining after 20 s "
+                          "(fw127)\r\n");
+    }
 }
 
 void app_wifi_reset_runtime_state(void)

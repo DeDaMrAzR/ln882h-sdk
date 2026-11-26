@@ -118,6 +118,16 @@ int app_captive_dns_start(void)
         return APP_ERR_NONE;
     }
     if (!g_thread_created) {
+        /* fw125: heap pre-flight (same class as the WebSvr 6152-byte crash,
+         * bench 2026-11-26 16:31) - refuse cleanly instead of tripping the
+         * FreeRTOS malloc hook assert when a weather-TLS retry holds the
+         * heap. */
+        if ((uint32_t)OS_GetFreeHeapSize() <
+            (uint32_t)(DNS_THREAD_STACK + 1024)) {
+            LOG(LOG_LVL_ERROR, "[DNS] heap low - DNS server NOT started "
+                               "(fw125)\r\n");
+            return APP_ERR_NO_MEM;
+        }
         if (OS_OK != OS_ThreadCreate(&g_dns_thread, "DnsSvr", dns_task_entry, NULL,
                                      OS_PRIORITY_BELOW_NORMAL, DNS_THREAD_STACK)) {
             LOG(LOG_LVL_ERROR, "[DNS] thread create failed\r\n");

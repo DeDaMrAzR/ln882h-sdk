@@ -15,6 +15,15 @@
 #include "lwip/inet.h"
 
 #define WEB_TASK_STACK      (6 * 1024)
+/* fw125: OS_ThreadCreate allocates the task stack (6144 + TCB) from the
+ * heap in one chunk. Bench 2026-11-26 16:31: re-arming the portal from the
+ * ONLINE state (AT+WEBSERVER=1 after a successful join) collided with an
+ * in-flight weather HTTPS retry (~30 kB TLS) - "Malloc Failed, wanted
+ * size = 6152, freeHeap size = 5096" and the FreeRTOS malloc hook
+ * asserted the whole device down. Pre-flight the heap before spawning
+ * instead of dying: one retry (the TLS attempt settles in ~1 s), then a
+ * clean refusal. Guard covers the spawn chunk + early socket work. */
+#define WEB_HEAP_GUARD      (WEB_TASK_STACK + 2048)
 #define WEB_DEFAULT_PORT    (80)
 #define WEB_REQ_HDR_MAX     (1024)
 #define WEB_RECV_TIMEOUT_MS (10000)
@@ -69,6 +78,15 @@ static char g_scan_resp[APP_WEB_RESP_MAX];
 #define WEB_JOIN_PENDING  ((int8_t)-1)
 static volatile int8_t g_web_join_verdict = WEB_JOIN_IDLE;
 
+/* fw119: last-failure latch for the "/" landing banner. A failed join
+ * leaves the phone with no visible feedback (its captive browser never
+ * ran the wait-page poll loop), but its OS probe redirect DOES land on
+ * "/" - so the first landing after a FAIL serves the error page once,
+ * the next landing (retry link / refresh) returns the form. Cleared by
+ * a new POST. */
+static volatile int8_t g_web_last_fail  = 0;
+static volatile int8_t g_web_fail_shown = 0;
+
 /* fw116: set on the first /result poll - the core task's CRED handler
  * waits for this before starting the join (CSA window vs first-poll race,
  * bench 17:01 ERR_CONNECTION_ABORTED). */
@@ -82,6 +100,11 @@ int8_t app_web_wait_seen(void)
 void app_web_join_verdict_set(int8_t verdict)
 {
     g_web_join_verdict = verdict;
+    if (verdict > 0)
+    {
+        g_web_last_fail  = 1;   /* fw119: "/" landing banner latch */
+        g_web_fail_shown = 0;
+    }
 }
 
 static const char * const g_probe_uris[] = {
@@ -439,6 +462,8 @@ static void web_handle_post(int fd, const web_req_t *req,
      * CSA-first dance then moves a phone that is already polling (a
      * polling phone follows the CSA, bench 10:19). */
     g_web_join_verdict = WEB_JOIN_PENDING;
+    g_web_last_fail    = 0;    /* fw119: fresh attempt clears the banner */
+    g_web_fail_shown   = 0;
     LOG(LOG_LVL_INFO, "[WEB] POST /post -> accepted, join async (fw114)\r\n");
     (void)web_send_page(fd, "text/html; charset=UTF-8",
                         g_page_wait_html, G_PAGE_WAIT_HTML_LEN);
@@ -458,6 +483,21 @@ static void web_handle_get(int fd, const web_req_t *req)
     (void)app_wifi_is_online(&online);
 
     if (0 == strcmp(uri, "/") || 0 == strcmp(uri, "/index.html")) {
+        /* fw119: first landing after a FAILED join serves the error page
+         * once (the phone's OS probe redirect lands here with no other
+         * failure feedback - its browser never ran the poll loop); the
+         * next landing returns the retry form. */
+        if (!online && g_web_last_fail) {
+            if (g_web_fail_shown == 0) {
+                g_web_fail_shown = 1;
+                LOG(LOG_LVL_INFO, "[WEB] / -> last-fail banner (fw119)\r\n");
+                (void)web_send_page(fd, "text/html; charset=UTF-8",
+                                    g_page_err_html, G_PAGE_ERR_HTML_LEN);
+                return;
+            }
+            g_web_last_fail  = 0;
+            g_web_fail_shown = 0;
+        }
         if (online) {
             /* fw42: connected status page. The provisioning join kicks the
              * phone for its whole duration, so the POST verdict page dies
@@ -495,6 +535,16 @@ static void web_handle_get(int fd, const web_req_t *req)
     } else if (0 == strcmp(uri, "/post_err.htm")) {
         (void)web_send_page(fd, "text/html; charset=UTF-8",
                             g_page_err_html, G_PAGE_ERR_HTML_LEN);
+    } else if (0 == strcmp(uri, "/rj")) {
+        /* fw119: tiny JS-poll endpoint - one letter, verdict-latched.
+         * The wait page's fetch loop hits this every 2 s and navigates
+         * to the OK/ERR page on the terminal letters. Also feeds the
+         * fw116 join gate (any poll proves the page loop is live). */
+        int8_t verdict = g_web_join_verdict;
+        const char letter = (verdict > 0) ? 'F' : ((verdict == 0) ? 'O' : 'W');
+
+        g_web_wait_seen = 1;
+        (void)web_send_page(fd, "text/plain; charset=UTF-8", &letter, 1);
     } else if (0 == strcmp(uri, "/result")) {
         /* fw116: poll-ack for the core task's join gate - the first /result
          * GET proves the phone rendered the wait page and its refresh loop
@@ -681,6 +731,36 @@ int app_web_start(void)
     while (g_web.task_alive && (wait_n++ < 60)) {
         OS_MsDelay(50);
     }
+
+    /* fw125: heap pre-flight (see WEB_HEAP_GUARD note). The thread spawn
+     * needs one contiguous 6152-byte chunk; a weather-TLS retry in flight
+     * can hold ~30 kB for seconds. Retry once, then refuse cleanly - the
+     * malloc hook assert is a device-killing response to a recoverable
+     * shortage. */
+    {
+        int try_n;
+
+        for (try_n = 0; try_n < 2; try_n++) {
+            long free_heap = OS_GetFreeHeapSize();
+
+            if ((uint32_t)free_heap >= (uint32_t)WEB_HEAP_GUARD) {
+                break;
+            }
+
+            if (try_n == 0) {
+                LOG(LOG_LVL_ERROR,
+                    "[WEB] heap low (%ld < %u) - retry in 1 s (fw125)\r\n",
+                    free_heap, (unsigned int)WEB_HEAP_GUARD);
+                OS_MsDelay(1000);
+            } else {
+                LOG(LOG_LVL_ERROR,
+                    "[WEB] heap exhausted (%ld free) - portal NOT started "
+                    "(fw125)\r\n", free_heap);
+                return APP_ERR_NO_MEM;
+            }
+        }
+    }
+
     g_web.running   = 1;
     g_web.task_alive = 1;
     if (OS_OK != OS_ThreadCreate(&g_web.thread, "WebSvr", web_task_entry, NULL,
