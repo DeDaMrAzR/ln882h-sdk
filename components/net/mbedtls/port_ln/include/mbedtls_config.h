@@ -3128,7 +3128,13 @@
  * Uncomment to set the maximum plaintext size of the incoming I/O buffer
  * independently of the outgoing I/O buffer.
  */
-// #define MBEDTLS_SSL_IN_CONTENT_LEN              (1024 * 4)
+/* fw143: enable together with mbedtls_ssl_conf_max_frag_len(4096) in
+ * httpsclient so peers cap records to 4K. Bench 2026-11-27 11:08: full
+ * TLS handshake heap peak bottomed the 104K FreeRTOS heap at 160 bytes
+ * right after provisioning (BIGNUM malloc 80B failed, -0x0010) - the
+ * 16K IN buffer was the biggest single shovel. Product talks TLS only
+ * to fixed endpoints (api.open-meteo.com). */
+#define MBEDTLS_SSL_IN_CONTENT_LEN              (1024 * 4)
 
 /** \def MBEDTLS_SSL_OUT_CONTENT_LEN
  *

@@ -967,6 +967,14 @@ static int https_connect(HTTP_INFO *hi, char *host, char *port)
         mbedtls_ssl_conf_ca_chain( &hi->tls.conf, &hi->tls.cacert, NULL );
         mbedtls_ssl_conf_rng( &hi->tls.conf, mbedtls_ctr_drbg_random, &hi->tls.ctr_drbg );
         mbedtls_ssl_conf_read_timeout( &hi->tls.conf, 5000 );
+        /* fw143: advertise MFL 4096 so the peer caps its records to our
+         * 4K IN buffer (MBEDTLS_SSL_IN_CONTENT_LEN). The full-handshake
+         * heap peak sat on a knife edge (bench 2026-11-27 11:08: free
+         * 54080 -> 160 bottom -> BIGNUM malloc 80B failed, -0x0010);
+         * cutting in/out buffers 16K+4K -> 4K+4K trims ~12K off the peak.
+         * Only fixed product endpoints are spoken to over TLS. */
+        mbedtls_ssl_conf_max_frag_len( &hi->tls.conf,
+                                       MBEDTLS_SSL_MAX_FRAG_LEN_4096 );
 #if HTTPS_TLS_TRACE
         mbedtls_ssl_conf_dbg( &hi->tls.conf, _mbedtls_dbg, NULL );
         mbedtls_debug_set_threshold( HTTPS_TLS_TRACE_LEVEL );
