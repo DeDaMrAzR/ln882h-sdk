@@ -10,6 +10,9 @@
 #include "utils/debug/log.h"
 #include "httpsclient.h"
 #include "cJSON.h"
+#include "lwip/dns.h"       /* fw135: dns_getserver for the fail probe */
+#include "lwip/sockets.h"
+#include "lwip/inet.h"
 
 #define LOCATE_URL  "http://ip-api.com/json/?fields=status,message,country,regionName,city,lat,lon,timezone,offset,query"
 #define WEATHER_URL "https://api.open-meteo.com/v1/forecast"
@@ -57,6 +60,132 @@ static void fmt_coord(char *buf, size_t len, float v)
              (long)(x / 10000), (long)(x % 10000));
 }
 
+static int http_get_json(const char *url);
+
+/* fw135: DNS probe on fetch failure. The overnight bench 2026-11-26
+ * 19:35-08:00 showed the exact split: LOCATE (http://ip-api.com) always
+ * resolved, WEATHER (https://api.open-meteo.com) returned
+ * -0x0052 = MBEDTLS_ERR_NET_UNKNOWN_HOST on EVERY attempt - and both
+ * through the same resolver. This probe sends a raw A-query for the
+ * failed URL's host to the lwIP-configured servers with its own socket
+ * and reports what actually happens on the wire: which servers, whether
+ * an answer came back in 2 s, its length and DNS RCODE. One bench round
+ * pins the failing stage (query never sent / response lost / server
+ * refuses). */
+static void weather_dns_probe(const char *url)
+{
+    const char *host;
+    const char *slash;
+    char hostname[64];
+    uint8_t q[64];
+    int qlen;
+    int s;
+    int i;
+    struct sockaddr_in to;
+    struct timeval tv;
+    ip_addr_t s0, s1;
+    const ip_addr_t *srv[2];
+
+    host = strstr(url, "://");
+    if (!host) {
+        return;
+    }
+    host += 3;
+    slash = strchr(host, '/');
+    qlen = (int)((slash != NULL) ? (slash - host) : strlen(host));
+    if (qlen <= 0 || qlen >= (int)sizeof(hostname)) {
+        return;
+    }
+    memcpy(hostname, host, (size_t)qlen);
+    hostname[qlen] = '\0';
+
+    /* lwIP resolver config */
+    s0 = *dns_getserver(0);
+    s1 = *dns_getserver(1);
+    LOG(LOG_LVL_ERROR,
+        "[WEA] dns-probe host=%s s0=%s s1=%s (fw135)\r\n",
+        hostname,
+        ip4addr_ntoa(ip_2_ip4(&s0)),
+        ip4addr_ntoa(ip_2_ip4(&s1)));
+
+    /* minimal A query: header + QNAME + type/class */
+    memset(q, 0, sizeof(q));
+    {
+        const char *p = hostname;
+        int off = 12;
+
+        q[0] = 0x12; q[1] = 0x34;         /* transaction id */
+        q[2] = 0x01; q[3] = 0x00;         /* RD=1 */
+        q[4] = 0;    q[5] = 1;            /* QDCOUNT=1 */
+        while (*p && off < (int)sizeof(q) - 5) {
+            const char *dot = strchr(p, '.');
+            int lab = (dot != NULL) ? (int)(dot - p) : (int)strlen(p);
+            if (lab <= 0 || lab > 63 || off + 1 + lab >= (int)sizeof(q) - 5) {
+                return;
+            }
+            q[off++] = (uint8_t)lab;
+            memcpy(&q[off], p, (size_t)lab);
+            off += lab;
+            p = (dot != NULL) ? dot + 1 : p + lab;
+            if (dot == NULL) {
+                break;
+            }
+        }
+        q[off++] = 0;                     /* root label */
+        q[off++] = 0; q[off++] = 1;       /* TYPE=A */
+        q[off++] = 0; q[off++] = 1;       /* CLASS=IN */
+        qlen = off;
+    }
+
+    srv[0] = &s0;
+    srv[1] = &s1;
+    if (ip_addr_isany(srv[0])) {
+        return;
+    }
+
+    s = socket(AF_INET, SOCK_DGRAM, 0);
+    if (s < 0) {
+        /* fw136: today's 08:38 bench lost the probe's evidence exactly
+         * here - the heap floor (296 B) could not even fund a UDP
+         * socket. Say so instead of returning silently. */
+        LOG(LOG_LVL_ERROR, "[WEA] dns-probe: socket() failed (heap %ld)\r\n",
+            (long)OS_GetFreeHeapSize());
+        return;
+    }
+    tv.tv_sec  = 2;
+    tv.tv_usec = 0;
+    (void)setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+
+    for (i = 0; i < 2; i++) {
+        char rbuf[256];
+        int n;
+
+        if (ip_addr_isany(srv[i])) {
+            continue;
+        }
+        memset(&to, 0, sizeof(to));
+        to.sin_family      = AF_INET;
+        to.sin_len         = sizeof(to);
+        to.sin_addr.s_addr = srv[i]->addr;
+        to.sin_port        = htons(53);
+
+        (void)sendto(s, q, (size_t)qlen, 0,
+                     (const struct sockaddr *)&to, sizeof(to));
+        n = recvfrom(s, rbuf, sizeof(rbuf), 0, NULL, NULL);
+        if (n < 0) {
+            LOG(LOG_LVL_ERROR, "[WEA] dns-probe via %s: TIMEOUT\r\n",
+                ip4addr_ntoa(ip_2_ip4(srv[i])));
+        } else {
+            LOG(LOG_LVL_ERROR,
+                "[WEA] dns-probe via %s: %d bytes rcode=%u ancount=%u\r\n",
+                ip4addr_ntoa(ip_2_ip4(srv[i])), n,
+                (unsigned)(rbuf[3] & 0x0F),
+                (unsigned)((rbuf[6] << 8) | rbuf[7]));
+        }
+    }
+    closesocket(s);
+}
+
 static int http_get_json(const char *url)
 {
     HTTP_INFO *hi = NULL;
@@ -90,6 +219,7 @@ static int http_get_json(const char *url)
 
     if (ret <= 0) {
         LOG(LOG_LVL_ERROR, "[WEA] http_get failed(%d)\r\n", ret);
+        weather_dns_probe(url);
         return APP_ERR_NETWORK;
     }
     if (ret >= (int)sizeof(g_http_buf)) {
@@ -402,6 +532,20 @@ static void weather_do_refresh(uint8_t relocate)
         } else {
             LOG(LOG_LVL_WARN, "[WEA] locate failed, use cached\r\n");
         }
+    }
+
+    /* fw136: mid-refresh pause gate. The fw131 entry gate cannot stop a
+     * refresh that was already running when the portal armed - bench
+     * 2026-11-27 08:38: the boot relocate finished, the weather TLS
+     * handshake was mid-flight when AT+WEBSERVER=1 spawned the web/dns
+     * threads, the heap floor hit 296 bytes and the handshake died on a
+     * BIGNUM alloc (-0x0010). Abort BEFORE the expensive stage so the
+     * portal gets a clean heap; the hourly tick retries later. */
+    if (g_weather.portal_pause) {
+        LOG(LOG_LVL_WARN, "[WEA] fetch aborted mid-refresh - portal "
+                          "active (fw136)\r\n");
+        g_weather.busy = 0;
+        return;
     }
 
     if (loc.valid) {

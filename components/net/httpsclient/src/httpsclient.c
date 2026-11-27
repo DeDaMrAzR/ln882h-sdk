@@ -36,6 +36,8 @@ static int wsa_init_done = 0;
 
     #include "lwip/sockets.h"
     #include "lwip/errno.h"
+    #include "lwip/netdb.h"    /* fw137: getaddrinfo for the resolve fallback */
+    #include "lwip/dns.h"      /* fw137: dns_getserver for the raw query */
 
 #else /* ( _WIN32 || _WIN32_WCE ) && !EFIX64 && !EFI32 */
 
@@ -111,6 +113,167 @@ static int https_close(HTTP_INFO **hi);
 static int https_connect(HTTP_INFO *hi, char *host, char *port);
 static int https_write(HTTP_INFO *hi, char *buffer, int len);
 static int https_read(HTTP_INFO *hi, char *buffer, int len);
+
+/* fw137: raw-socket DNS fallback. Bench 2026-11-27 08:46 (fw136): after a
+ * provisioning session the lwIP-internal resolver starts failing every
+ * getaddrinfo with -0x0052 (UNKNOWN_HOST) while the wire is provably fine
+ * (a raw A-query to both configured servers returns rcode=0 ancount=1,
+ * and the RTOS heap is healthy) - the lwIP dns subsystem wedges (stuck
+ * cache entry / internal pool exhaustion; socket() itself failed once
+ * with 54 KB free). Until that wedge is root-caused, resolve here: the
+ * normal resolver first, and on failure a direct UDP query to the
+ * configured servers. The caller keeps the ORIGINAL hostname for TLS
+ * SNI and the Host header - only the connect target becomes the IP. */
+static int dns_raw_resolve(const char *host, char *ip_out, size_t ip_len)
+{
+    uint8_t q[80];
+    uint8_t rbuf[320];
+    const ip_addr_t *srv;
+    struct sockaddr_in to;
+    struct timeval tv;
+    int s;
+    int qlen;
+    int n;
+    int i;
+    uint32_t tid = (uint32_t)OS_GetTicks() & 0xFFFF;
+
+    if (!host || !ip_out || ip_len < 16) {
+        return -1;
+    }
+
+    /* encode the A-query */
+    {
+        const char *p = host;
+        int off = 12;
+
+        memset(q, 0, sizeof(q));
+        q[0] = (uint8_t)(tid >> 8);
+        q[1] = (uint8_t)(tid & 0xFF);
+        q[2] = 0x01;               /* RD=1 */
+        q[5] = 1;                  /* QDCOUNT=1 */
+        while (*p && off < (int)sizeof(q) - 6) {
+            const char *dot = strchr(p, '.');
+            int lab = (dot != NULL) ? (int)(dot - p) : (int)strlen(p);
+            if (lab <= 0 || lab > 63 || off + 1 + lab >= (int)sizeof(q) - 6) {
+                return -1;
+            }
+            q[off++] = (uint8_t)lab;
+            memcpy(&q[off], p, (size_t)lab);
+            off += lab;
+            if (dot == NULL) {
+                break;
+            }
+            p = dot + 1;
+        }
+        q[off++] = 0;              /* root */
+        q[off++] = 0; q[off++] = 1;/* A */
+        q[off++] = 0; q[off++] = 1;/* IN */
+        qlen = off;
+    }
+
+    s = socket(AF_INET, SOCK_DGRAM, 0);
+    if (s < 0) {
+        LOG_E("dns-fallback: socket() failed\r\n");
+        return -1;
+    }
+    tv.tv_sec  = 2;
+    tv.tv_usec = 0;
+    (void)setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+
+    for (i = 0; i < 2; i++) {
+        srv = dns_getserver(i);
+        if (srv == NULL || ip_addr_isany(srv)) {
+            continue;
+        }
+        memset(&to, 0, sizeof(to));
+        to.sin_family      = AF_INET;
+        to.sin_len         = sizeof(to);
+        to.sin_addr.s_addr = srv->addr;
+        to.sin_port        = htons(53);
+
+        (void)sendto(s, q, (size_t)qlen, 0,
+                     (const struct sockaddr *)&to, sizeof(to));
+        n = recvfrom(s, rbuf, sizeof(rbuf), 0, NULL, NULL);
+        if (n < 12) {
+            continue;
+        }
+        if (((rbuf[0] << 8) | rbuf[1]) != (int)(tid & 0xFFFF)) {
+            continue;              /* not our transaction */
+        }
+        if ((rbuf[3] & 0x0F) != 0) {
+            continue;              /* rcode != NOERROR */
+        }
+
+        /* walk past the question section, then scan the answers for A */
+        {
+            int off = 12;
+            int an = (rbuf[6] << 8) | rbuf[7];
+            int a;
+
+            while (off < n && rbuf[off] != 0) {       /* QNAME */
+                if ((rbuf[off] & 0xC0) == 0xC0) { off += 2; break; }
+                off += 1 + rbuf[off];
+            }
+            if (off >= n || rbuf[off] != 0) { off += 0; } else { off += 1; }
+            off += 4;                                 /* QTYPE + QCLASS */
+
+            for (a = 0; a < an && off + 12 <= n; a++) {
+                if ((rbuf[off] & 0xC0) == 0xC0) {
+                    off += 2;                         /* compressed name */
+                } else {
+                    while (off < n && rbuf[off] != 0) {
+                        off += 1 + rbuf[off];
+                    }
+                    off += 1;
+                }
+                if (off + 10 > n) {
+                    break;
+                }
+                {
+                    int rtype = (rbuf[off] << 8) | rbuf[off + 1];
+                    int rlen  = (rbuf[off + 8] << 8) | rbuf[off + 9];
+
+                    off += 10;
+                    if (rtype == 1 && rlen == 4 && off + 4 <= n) {
+                        snprintf(ip_out, ip_len, "%u.%u.%u.%u",
+                                 rbuf[off], rbuf[off + 1],
+                                 rbuf[off + 2], rbuf[off + 3]);
+                        closesocket(s);
+                        LOG_I("dns-fallback: %s -> %s\r\n", host, ip_out);
+                        return 0;
+                    }
+                    off += rlen;
+                }
+            }
+        }
+    }
+
+    closesocket(s);
+    return -1;
+}
+
+/* fw137: resolve @host for connecting; @ip_out receives either the host
+ * itself (numeric / resolver OK) or a raw-resolved IP. Returns 0 when
+ * @ip_out is usable as the connect target. */
+static int https_resolve_connect_target(const char *host,
+                                        char *ip_out, size_t ip_len)
+{
+    struct addrinfo hints;
+    struct addrinfo *res = NULL;
+
+    memset(&hints, 0, sizeof(hints));
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_STREAM;
+
+    if (getaddrinfo(host, NULL, &hints, &res) == 0 && res != NULL) {
+        freeaddrinfo(res);
+        snprintf(ip_out, ip_len, "%s", host);
+        return 0;
+    }
+
+    LOG_E("dns-fallback: resolver failed for %s, trying raw query\r\n", host);
+    return dns_raw_resolve(host, ip_out, ip_len);
+}
 
 /**
  * @brief Get the first token from @src and copy to @dst.
@@ -822,7 +985,22 @@ static int https_connect(HTTP_INFO *hi, char *host, char *port)
     }
 
     // ret = mbedtls_net_connect_timeout(&hi->tls.ssl_fd, host, port, MBEDTLS_NET_PROTO_TCP, 5000);
-    ret = mbedtls_net_connect(&hi->tls.ssl_fd, host, port, MBEDTLS_NET_PROTO_TCP);
+    /* fw137: resolve first with the raw-DNS fallback - mbedtls's internal
+     * getaddrinfo inherits the wedged lwIP resolver (post-provisioning
+     * -0x0052 with the wire provably fine). SNI above and the Host
+     * header elsewhere still use the ORIGINAL hostname. */
+    {
+        char conn_target[48];
+
+        if (https_resolve_connect_target(host, conn_target,
+                                         sizeof(conn_target)) == 0) {
+            ret = mbedtls_net_connect(&hi->tls.ssl_fd, conn_target, port,
+                                      MBEDTLS_NET_PROTO_TCP);
+        } else {
+            ret = mbedtls_net_connect(&hi->tls.ssl_fd, host, port,
+                                      MBEDTLS_NET_PROTO_TCP);
+        }
+    }
     if( ret != 0 ) {
         return https_fail("net_connect", ret);
     }
@@ -868,6 +1046,12 @@ static int https_write(HTTP_INFO *hi, char *buffer, int len)
         if(ret == MBEDTLS_ERR_SSL_WANT_WRITE) {
             continue;
         } else if(ret <= 0) {
+            /* fw138: name the transport failure - see the http_dump
+             * note. A post-connect send() death with errno (ECONNRESET
+             * / EPIPE / EWOULDBLOCK-after-timeout) points at the peer
+             * or the radio path, not the resolver. */
+            LOG_E("https_write fail ret=%d errno=%d (fw138)\r\n",
+                  ret, errno);
             return ret;
         }
 
@@ -901,6 +1085,16 @@ static int https_read(HTTP_INFO *hi, char *buffer, int len)
             ret = mbedtls_net_recv_timeout(&hi->tls.ssl_fd, (u_char *)buffer, (size_t)len, 5000);
 
         if (ret != MBEDTLS_ERR_SSL_WANT_READ) break;
+    }
+
+    /* fw139: the fw138 bench moved the failure past DNS, connect AND
+     * write - the request IS on the wire, nothing comes back, and the
+     * empty dump carried a stale errno. Name the read failure directly:
+     * MBEDTLS_ERR_SSL_TIMEOUT (-0x6800) = 5 s silence on a connected
+     * socket = response lost on the RX path (co-channel ch11 suspect),
+     * anything else names itself. */
+    if (ret < 0) {
+        LOG_E("https_read fail ret=-0x%04X errno=%d (fw139)\r\n", -ret, errno);
     }
 
     return ret;
@@ -2453,7 +2647,12 @@ void http_dump_err_msg(void)
     }
 
     mbedtls_strerror(_error, errstr, ERR_STR_MAX_SIZE);
-    LOG_E("Error: %s\r\n", errstr);
+    /* fw138: _error is only set by https_fail paths - the post-connect
+     * WRITE/READ failures leave it 0 and the dump printed an EMPTY
+     * "Error: " line (bench 2026-11-27 08:55: DNS ok, TCP connect ok,
+     * first send failed silently - three fetches, zero clues). Carry
+     * errno and the failing socket errno so the stage is identifiable. */
+    LOG_E("Error: %s (_error=-0x%04X errno=%d)\r\n", errstr, -_error, errno);
     hc_free(errstr);
 }
 
